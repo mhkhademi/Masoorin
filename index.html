@@ -1,0 +1,845 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نرم‌افزار مدیریت مزون و خیاطی | پرونده دیجیتال مشتری</title>
+  <meta name="description" content="نرم‌افزار ابری و موبایلی مدیریت مزون و خیاطی شخصی‌دوز. ثبت آسان اندازه‌ها، تقویم موعد تحویل و ارسال خودکار پیامک وضعیت دوخت به مشتری. ۱۴ روز تست رایگان.">
+  
+  <!-- فونت زیبای وزیرمتن -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['IRANSansX', 'Vazirmatn', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fdf4f3',
+              100: '#fbe8e6',
+              200: '#f7d5d2',
+              500: '#8b263e',
+              600: '#751f33',
+              700: '#60192a',
+              800: '#4c1421',
+              900: '#380e18',
+            },
+            gold: {
+              400: '#e5c05c',
+              500: '#d4af37',
+              600: '#b89428',
+            },
+            craft: {
+              900: '#141418',
+              850: '#1a1a21',
+              800: '#23232c',
+              700: '#32323f',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Light'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-Light.ttf'); font-weight: 300; }
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum'), local('IRANSansXFaNum Regular'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-Regular.ttf'); font-weight: 400; }
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Medium'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-Medium.ttf'); font-weight: 500; }
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum DemiBold'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-DemiBold.ttf'); font-weight: 600; }
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Bold'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-Bold.ttf'); font-weight: 700; }
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum ExtraBold'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-ExtraBold.ttf'); font-weight: 800; }
+    @font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Black'), url('file:///C:/Users/Pardis/AppData/Local/Microsoft/Windows/Fonts/IRANSansXFaNum-Black.ttf'); font-weight: 900; }
+
+    body {
+      font-family: 'IRANSansX', 'Vazirmatn', sans-serif;
+      background-color: #141418;
+      color: #f3f4f6;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, .font-heading {
+      font-family: 'IRANSansX', 'Vazirmatn', sans-serif;
+    }
+    .stitch-border {
+      background-image: repeating-linear-gradient(0deg, #8b263e, #8b263e 8px, transparent 8px, transparent 16px);
+    }
+    .tape-measure {
+      background: repeating-linear-gradient(90deg, #d4af37, #d4af37 2px, transparent 2px, transparent 12px);
+    }
+    .glow-effect {
+      box-shadow: 0 0 50px -10px rgba(139, 38, 62, 0.3);
+    }
+    .phone-mockup {
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 40px rgba(224, 83, 71, 0.15);
+    }
+  </style>
+</head>
+<body class="selection:bg-brand-500 selection:text-white">
+
+  <!-- نوار بالای صفحه (Header / Navbar) -->
+  <header class="fixed top-0 left-0 right-0 z-50 bg-[#0f0f13]/85 backdrop-blur-md border-b border-craft-700/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+      
+      <!-- لوگو و نام برند -->
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-tr from-brand-700 to-brand-500 flex items-center justify-center text-white shadow-lg shadow-brand-500/20">
+          <!-- آیکون قیچی و دوخت -->
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="6" cy="6" r="3"></circle>
+            <circle cx="6" cy="18" r="3"></circle>
+            <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+            <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+            <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+          </svg>
+        </div>
+        <div>
+          <span class="text-xl font-black tracking-tight text-white flex items-center gap-1.5">
+            ماسورین
+            <span class="text-xs px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 font-bold border border-brand-500/30">ویژه مزون‌ها</span>
+          </span>
+          <p class="text-[11px] text-gray-400 font-medium">دستیار هوشمند خیاطی و مزون</p>
+        </div>
+      </div>
+
+      <!-- منوی اصلی -->
+      <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-gray-300">
+        <a href="#benefits" class="hover:text-brand-300 transition-colors">مزایا و قابلیت‌ها</a>
+        <a href="#comparison" class="hover:text-brand-300 transition-colors">قبل و بعد از ماسورین</a>
+        <a href="#how-it-works" class="hover:text-brand-300 transition-colors">روش کار</a>
+        <a href="#pricing" class="hover:text-brand-300 transition-colors">تعرفه‌ها</a>
+        <a href="#faq" class="hover:text-brand-300 transition-colors">سوالات متداول</a>
+      </nav>
+
+      <!-- دکمه ورود و شروع -->
+      <div class="flex items-center gap-3">
+        <a href="#pricing" class="hidden sm:inline-flex text-sm text-gray-300 hover:text-white px-4 py-2 font-medium transition-colors">
+          ورود
+        </a>
+        <a href="#cta" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 text-white font-bold text-sm shadow-lg shadow-brand-600/30 hover:shadow-brand-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all">
+          <span>۱۴ روز تست رایگان</span>
+          <svg class="w-4 h-4 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+        </a>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- بخش هیرو (Hero Section) -->
+  <section class="relative pt-32 pb-20 md:pt-40 md:pb-28 overflow-hidden">
+    <!-- افکت نوری پس‌زمینه -->
+    <div class="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[500px] bg-brand-600/15 rounded-full blur-[140px] pointer-events-none"></div>
+    <div class="absolute top-1/3 right-10 w-[350px] h-[350px] bg-gold-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      
+      <!-- نشان بالای تیتر -->
+      <div class="flex justify-center mb-6">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-craft-800 border border-craft-700/80 text-xs font-medium text-gray-200 shadow-sm">
+          <span class="flex h-2 w-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span class="text-amber-300">★</span>
+          <span>ویژه مزون‌های مانتو، لباس شب و خیاطان شخصی‌دوز</span>
+        </div>
+      </div>
+
+      <!-- تیتر اصلی و توضیحات -->
+      <div class="text-center max-w-4xl mx-auto mb-12">
+        <h1 class="text-3xl sm:text-5xl lg:text-6xl font-black text-white leading-[1.3] sm:leading-[1.25] tracking-tight mb-6">
+          دفترچه کاغذی خیاطی را کنار بگذارید؛<br>
+          <span class="bg-gradient-to-l from-brand-300 via-brand-500 to-amber-300 bg-clip-text text-transparent">سفارش‌ها را هوشمند مدیریت کنید</span>
+        </h1>
+        <p class="text-base sm:text-lg text-gray-300 leading-relaxed max-w-2xl mx-auto font-normal">
+          نرم‌افزار ساده و موبایلی ویژه مزون‌ها برای ثبت ابعاد، پیگیری وضعیت دوخت و کاهش چشمگیر زنگ‌های پیگیری مشتریان با پیامک خودکار.
+        </p>
+
+        <!-- دکمه‌های اکشن -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mt-8">
+          <a href="#cta" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-brand-500 text-white font-extrabold text-base shadow-xl shadow-brand-600/40 hover:shadow-brand-500/60 hover:-translate-y-0.5 transition-all">
+            <span>شروع رایگان در ۲ دقیقه</span>
+            <span class="text-xs px-2 py-0.5 rounded bg-black/20 text-white/90">بدون کارت بانکی</span>
+          </a>
+          <a href="#demo-preview" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-craft-800 hover:bg-craft-700 text-gray-200 border border-craft-700 text-base font-bold transition-all">
+            <svg class="w-5 h-5 text-amber-400" fill="currentColor" viewBox="0 0 20 20"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"/></svg>
+            <span>مشاهده دموی تصویری</span>
+          </a>
+        </div>
+
+        <!-- خط اثبات و اعتماد -->
+        <div class="mt-6 flex items-center justify-center gap-2 text-xs text-gray-400">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+          <span>بیش از ۱۲۰ مزون و خیاط شخصی‌دوز در حال استفاده هستند</span>
+        </div>
+      </div>
+
+      <!-- موکاپ جذاب تعاملی (Mobile App Preview) -->
+      <div id="demo-preview" class="max-w-4xl mx-auto relative mt-6">
+        
+        <!-- حاشیه فانتزی متر خیاطی بالای موکاپ -->
+        <div class="h-1.5 w-full tape-measure rounded-t-lg opacity-80 mb-1"></div>
+
+        <div class="phone-mockup rounded-3xl bg-craft-850 border-2 border-craft-700 p-4 sm:p-6 text-right relative overflow-hidden">
+          
+          <!-- نوار وضعیت بالای گوشی مجازی -->
+          <div class="flex items-center justify-between pb-4 border-b border-craft-700/80 mb-5">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-sm border border-brand-500/30">
+                مزون
+              </div>
+              <div>
+                <div class="text-sm font-bold text-white flex items-center gap-2">
+                  <span>مزون ماهور (شعبه ونک)</span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                </div>
+                <div class="text-xs text-gray-400">پنل مدیریت سفارش‌های جاری</div>
+              </div>
+            </div>
+            <div class="text-xs bg-craft-700/80 px-3 py-1.5 rounded-lg text-amber-300 font-mono">
+              امروز: ۴ سفارش تحویل
+            </div>
+          </div>
+
+          <!-- کارت نمونه سفارش مشتری فعال -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+            
+            <!-- ستون مشخصات مشتری و ابعاد -->
+            <div class="md:col-span-7 bg-craft-800/90 rounded-2xl p-5 border border-craft-700">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h4 class="text-base font-extrabold text-white">خانم مریم سعیدی</h4>
+                  <p class="text-xs text-gray-400">لباس مجلسی ابریشم شاین • موعد مراسم: جمعه ۲۸ام</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20 text-xs font-bold">
+                  آماده پرو اول
+                </span>
+              </div>
+
+              <!-- جدول اندازه‌های خیاطی -->
+              <div class="grid grid-cols-3 gap-2 text-center text-xs mb-4">
+                <div class="bg-craft-850 p-2 rounded-lg border border-craft-700">
+                  <span class="text-gray-400 block text-[10px]">دور سینه</span>
+                  <span class="font-bold text-white text-sm">۹۲ cm</span>
+                </div>
+                <div class="bg-craft-850 p-2 rounded-lg border border-craft-700">
+                  <span class="text-gray-400 block text-[10px]">دور کمر</span>
+                  <span class="font-bold text-white text-sm">۷۱ cm</span>
+                </div>
+                <div class="bg-craft-850 p-2 rounded-lg border border-craft-700">
+                  <span class="text-gray-400 block text-[10px]">دور باسن</span>
+                  <span class="font-bold text-white text-sm">۹۹ cm</span>
+                </div>
+                <div class="bg-craft-850 p-2 rounded-lg border border-craft-700">
+                  <span class="text-gray-400 block text-[10px]">قد بالاتنه</span>
+                  <span class="font-bold text-white text-sm">۳۹ cm</span>
+                </div>
+                <div class="bg-craft-850 p-2 rounded-lg border border-craft-700">
+                  <span class="text-gray-400 block text-[10px]">قد آستین</span>
+                  <span class="font-bold text-white text-sm">۵۸ cm</span>
+                </div>
+                <div class="bg-craft-850 p-2 rounded-lg border border-craft-700">
+                  <span class="text-gray-400 block text-[10px]">سرشانه</span>
+                  <span class="font-bold text-white text-sm">۱۲ cm</span>
+                </div>
+              </div>
+
+              <!-- نوار پیشرفت وضعیت دوخت -->
+              <div class="space-y-2">
+                <div class="flex justify-between text-xs text-gray-300">
+                  <span>مرحله فعلی: پرو بالاتنه</span>
+                  <span class="text-brand-400 font-bold">۷۰٪ تکمیل</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-craft-700 overflow-hidden">
+                  <div class="h-full bg-gradient-to-l from-brand-500 to-amber-400 w-[70%] rounded-full"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ستون پیامک زنده ارسال شده به مشتری نهایی -->
+            <div class="md:col-span-5 bg-gradient-to-br from-craft-800 to-craft-900 rounded-2xl p-4 border border-brand-500/30 relative">
+              <div class="flex items-center gap-2 mb-3 text-xs text-brand-300 font-bold">
+                <svg class="w-4 h-4 text-brand-400 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                <span>پیامک خودکار ارسالی به مشتری</span>
+              </div>
+              
+              <!-- حباب شبیه پیامک گوشی مشتری -->
+              <div class="bg-craft-700/90 rounded-xl p-3 text-xs text-gray-200 leading-relaxed border border-craft-600/50 shadow-inner">
+                <p class="font-semibold text-white mb-1">مزون ماهور:</p>
+                <p>خانم سعیدی عزیز، لباس شما آماده پرو اول شد. لطفاً برای هماهنگی ساعت حضور روی لینک اختصاصی زیر بزنید:</p>
+                <div class="mt-2 text-[11px] text-amber-300 bg-craft-850 px-2 py-1 rounded inline-block font-mono border border-amber-400/20">
+                  masoorin.ir/track/m-9821
+                </div>
+              </div>
+
+              <div class="mt-3 flex items-center justify-between text-[11px] text-emerald-400">
+                <span class="flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                  تحویل داده شد (بدون تماس تلفنی!)
+                </span>
+                <span class="text-gray-400 font-mono">11:42 AM</span>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- بخش مشکل و دردسرها (Problem Section) -->
+  <section id="comparison" class="py-20 bg-craft-900 border-y border-craft-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      
+      <div class="text-center max-w-3xl mx-auto mb-16">
+        <span class="text-brand-400 text-xs font-black uppercase tracking-wider">چرا روش‌های سنتی دیگر جواب نمی‌دهند؟</span>
+        <h2 class="text-2xl sm:text-4xl font-black text-white mt-3 mb-4 leading-tight">
+          وقتی چرخ خیاطی می‌چرخد،<br>نباید وقت شما پای تلفن تلف شود
+        </h2>
+        <p class="text-gray-400 text-sm sm:text-base">
+          یک کارگاه خیاطی یا مزون موفق نباید به خاطر بی‌نظمی در اندازه‌ها یا فراموشی تاریخ پرو دچار استرس شود.
+        </p>
+      </div>
+
+      <!-- مقایسه قبل و بعد (Before vs After) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
+        
+        <!-- کارت قبل از ماسورین (روش سنتی) -->
+        <div class="rounded-3xl bg-red-950/20 border border-red-900/40 p-6 sm:p-8 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center gap-3 text-red-400 font-extrabold text-lg mb-6">
+              <div class="w-8 h-8 rounded-full bg-red-900/40 flex items-center justify-center text-sm">✕</div>
+              <span>روش سنتی (دفترچه و سررسید کاغذی)</span>
+            </div>
+
+            <ul class="space-y-5 text-sm text-gray-300">
+              <li class="flex items-start gap-3">
+                <span class="text-red-400 font-bold text-base mt-0.5">•</span>
+                <span><strong>گم شدن اندازه‌ها:</strong> مشتری بعد از ۶ ماه دوباره سفارش می‌دهد و شما باید نیم ساعت سررسیدهای قدیمی پاره و روغنی را ورق بزنید.</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="text-red-400 font-bold text-base mt-0.5">•</span>
+                <span><strong>زنگ‌های مکرر در روز:</strong> روزی ده‌ها بار تلفن مزون زنگ می‌خورد: «خانم فلانی، لباسم برش خورد؟ پرو کی بیام؟» و حواس شما حین دوخت پرت می‌شود.</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="text-red-400 font-bold text-base mt-0.5">•</span>
+                <span><strong>استرس شب قبل از مراسم:</strong> تداخل زمان‌بندی سفارش‌ها باعث می‌شود لباس مشتری شب قبل از تالار آماده نباشد و آبروی کاری مزون به خطر بیفتد.</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="text-red-400 font-bold text-base mt-0.5">•</span>
+                <span><strong>اختلاف حساب بیعانه:</strong> فیش‌های واریزی در پیام‌های واتساپ و ایتا گم می‌شوند و سر تسویه حساب نهایی جروبحث پیش می‌آید.</span>
+              </li>
+            </ul>
+          </div>
+          <div class="mt-8 pt-4 border-t border-red-900/30 text-xs text-red-300 font-medium">
+            نتیجه: خستگی مداوم، بدقولی ناخواسته و از دست رفتن تمرکز هنری خیاط
+          </div>
+        </div>
+
+        <!-- کارت بعد از ماسورین (روش هوشمند) -->
+        <div class="rounded-3xl bg-emerald-950/25 border-2 border-emerald-500/40 p-6 sm:p-8 flex flex-col justify-between glow-effect">
+          <div>
+            <div class="flex items-center justify-between mb-6">
+              <div class="flex items-center gap-3 text-emerald-400 font-extrabold text-lg">
+                <div class="w-8 h-8 rounded-full bg-emerald-900/50 flex items-center justify-center text-sm">✓</div>
+                <span>با نرم‌افزار هوشمند ماسورین</span>
+              </div>
+              <span class="text-xs bg-emerald-500/20 text-emerald-300 font-bold px-3 py-1 rounded-full border border-emerald-500/30">
+                آرامش کامل کارگاه
+              </span>
+            </div>
+
+            <ul class="space-y-5 text-sm text-gray-200">
+              <li class="flex items-start gap-3">
+                <span class="text-emerald-400 font-bold text-base mt-0.5">✓</span>
+                <span><strong>جستجوی ۵ ثانیه‌ای اندازه‌ها:</strong> با نوشتن نام یا شماره مشتری، تمام ابعاد، عکس پارچه و مدل‌های قبلی روی صفحه گوشی ظاهر می‌شود.</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="text-emerald-400 font-bold text-base mt-0.5">✓</span>
+                <span><strong>قطع ۶۰٪ تماس‌های پیگیری:</strong> با تغییر هر مرحله (برش، پرو، آماده‌سازی)، پیامک خودکار حاوی لینک مشاهده وضعیت برای مشتری می‌رود.</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="text-emerald-400 font-bold text-base mt-0.5">✓</span>
+                <span><strong>تقویم دقیق موعد تحویل و پرو:</strong> سیستم هر روز اول صبح به شما یادآوری می‌کند چه لباس‌هایی برای چه تاریخی باید آماده تحویل باشند.</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="text-emerald-400 font-bold text-base mt-0.5">✓</span>
+                <span><strong>فاکتور و بیعانه مشخص:</strong> مانده‌حساب در پرتال اختصاصی مشتری ثبت است و سر تحویل لباس همه چیز شفاف و محترمانه است.</span>
+              </li>
+            </ul>
+          </div>
+          <div class="mt-8 pt-4 border-t border-emerald-500/30 text-xs text-emerald-300 font-medium">
+            نتیجه: حفظ اعتبار برند مزون، رضایت حداکثری مشتریان و دوخت باکیفیت‌تر
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- بخش قابلیت‌های کلیدی و منافع (Benefits & Features) -->
+  <section id="benefits" class="py-24 relative overflow-hidden">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      
+      <div class="text-center max-w-3xl mx-auto mb-16">
+        <span class="text-brand-400 text-xs font-black uppercase tracking-wider">ساده‌تر از دفترچه کاغذی</span>
+        <h2 class="text-2xl sm:text-4xl font-black text-white mt-3 mb-4">
+          امکاناتی که دقیقاً برای نیاز خیاط طراحی شده‌اند
+        </h2>
+        <p class="text-gray-400 text-sm sm:text-base">
+          بدون اصطلاحات پیچیده حسابداری؛ همه‌چیز در چند لمس ساده با گوشی موبایل انجام می‌شود.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        
+        <!-- کارت ویژگی ۱ -->
+        <div class="bg-craft-850 rounded-2xl p-7 border border-craft-700/80 hover:border-brand-500/50 transition-all hover:-translate-y-1">
+          <div class="w-12 h-12 rounded-xl bg-brand-500/10 text-brand-400 flex items-center justify-center mb-6 border border-brand-500/20">
+            <!-- آیکون پرونده ابعاد -->
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          </div>
+          <h3 class="text-lg font-extrabold text-white mb-3">پرونده دیجیتال و ابعاد استاندارد</h3>
+          <p class="text-sm text-gray-300 leading-relaxed">
+            جدول استانداردهای خیاطی ایرانی (کارور، دور سینه، دور باسن، قد آستین، فاق شلوار). حتی بعد از چند سال، اندازه‌های مشتری قبلی با یک جستجوی ساده باز می‌شود.
+          </p>
+          <div class="mt-4 pt-3 border-t border-craft-700 text-xs text-amber-300 font-medium">
+            ⏱ دسترسی به سایزها در کمتر از ۵ ثانیه
+          </div>
+        </div>
+
+        <!-- کارت ویژگی ۲ -->
+        <div class="bg-craft-850 rounded-2xl p-7 border border-craft-700/80 hover:border-brand-500/50 transition-all hover:-translate-y-1">
+          <div class="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center mb-6 border border-amber-500/20">
+            <!-- آیکون پیامک خودکار -->
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
+          </div>
+          <h3 class="text-lg font-extrabold text-white mb-3">پرتال پیگیری پیامکی مشتری</h3>
+          <p class="text-sm text-gray-300 leading-relaxed">
+            مشتری نیازی به نصب هیچ اپلیکیشنی ندارد! با تغییر وضعیت لباس، پیامکی با نام مزون و لینک اختصاصی برایش می‌رود تا مراحل دوخت را روی وب ببیند.
+          </p>
+          <div class="mt-4 pt-3 border-t border-craft-700 text-xs text-emerald-400 font-medium">
+            📉 کاهش ۶۰٪ تماس‌های تکراری پیگیری
+          </div>
+        </div>
+
+        <!-- کارت ویژگی ۳ -->
+        <div class="bg-craft-850 rounded-2xl p-7 border border-craft-700/80 hover:border-brand-500/50 transition-all hover:-translate-y-1">
+          <div class="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mb-6 border border-indigo-500/20">
+            <!-- آیکون تقویم و تحویل -->
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+          </div>
+          <h3 class="text-lg font-extrabold text-white mb-3">تقویم هوشمند پرو و تحویل کار</h3>
+          <p class="text-sm text-gray-300 leading-relaxed">
+            مشاهده سفارش‌های این هفته بر اساس تاریخ مراسم و اولویت دوخت. سیستم اجازه نمی‌دهد کاری از قلم بیفتد یا مشتری بدون پرو به مراسم خود برود.
+          </p>
+          <div class="mt-4 pt-3 border-t border-craft-700 text-xs text-brand-300 font-medium">
+            🎯 تضمین ۱۰۰٪ تحویل سر وقت لباس‌ها
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- روش کار در ۴ گام (How it works) -->
+  <section id="how-it-works" class="py-20 bg-craft-900 border-t border-craft-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      
+      <div class="text-center max-w-2xl mx-auto mb-16">
+        <h2 class="text-2xl sm:text-3xl font-black text-white">
+          راه‌اندازی در کمتر از ۵ دقیقه
+        </h2>
+        <p class="text-gray-400 text-sm mt-2">بدون نیاز به آموزش، کلاس یا سواد کامپیوتری</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        
+        <div class="bg-craft-850 p-6 rounded-2xl border border-craft-700 relative">
+          <div class="text-3xl font-black text-brand-500/30 mb-2 font-mono">01</div>
+          <h4 class="font-bold text-white text-base mb-2">ثبت‌نام با شماره موبایل</h4>
+          <p class="text-xs text-gray-400 leading-relaxed">کد پیامکی را وارد کنید و نام مزون خود را ثبت کنید. (زیر ۳۰ ثانیه)</p>
+        </div>
+
+        <div class="bg-craft-850 p-6 rounded-2xl border border-craft-700 relative">
+          <div class="text-3xl font-black text-brand-500/30 mb-2 font-mono">02</div>
+          <h4 class="font-bold text-white text-base mb-2">ثبت ابعاد و عکس مدل</h4>
+          <p class="text-xs text-gray-400 leading-relaxed">نام مشتری، سایزها و عکس ژورنالی یا پارچه را با دوربین گوشی اضافه کنید.</p>
+        </div>
+
+        <div class="bg-craft-850 p-6 rounded-2xl border border-craft-700 relative">
+          <div class="text-3xl font-black text-brand-500/30 mb-2 font-mono">03</div>
+          <h4 class="font-bold text-white text-base mb-2">ارسال پیامک خودکار</h4>
+          <p class="text-xs text-gray-400 leading-relaxed">لینک اختصاصی پیگیری برای مشتری ارسال می‌شود و او وضعیت را می‌بیند.</p>
+        </div>
+
+        <div class="bg-craft-850 p-6 rounded-2xl border border-craft-700 relative">
+          <div class="text-3xl font-black text-brand-500/30 mb-2 font-mono">04</div>
+          <h4 class="font-bold text-white text-base mb-2">تحویل و تسویه آسان</h4>
+          <p class="text-xs text-gray-400 leading-relaxed">بیعانه و مانده حساب مشخص است؛ لباس را بدون استرس تحویل دهید.</p>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- بخش قیمت‌گذاری (Pricing Section) -->
+  <section id="pricing" class="py-24 relative">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      
+      <div class="text-center max-w-3xl mx-auto mb-14">
+        <span class="text-brand-400 text-xs font-black uppercase tracking-wider">سرمایه‌گذاری روی آرامش کارگاه</span>
+        <h2 class="text-2xl sm:text-4xl font-black text-white mt-3 mb-4">
+          تعرفه‌های شفاف و متناسب با اندازه مزون شما
+        </h2>
+        <p class="text-gray-400 text-sm">
+          هزینه یک ماه اشتراک، کمتر از دستمزد دوخت یک زیپ یا کوتاهی قد مانتو است!
+        </p>
+
+        <!-- سوییچ پرداخت سالانه / ماهانه -->
+        <div class="inline-flex items-center gap-3 bg-craft-800 p-1.5 rounded-2xl border border-craft-700 mt-8">
+          <button id="monthly-btn" onclick="setBilling('monthly')" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-craft-700 transition-all">
+            پرداخت ماهانه
+          </button>
+          <button id="annual-btn" onclick="setBilling('annual')" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-gray-400 hover:text-white transition-all flex items-center gap-1.5">
+            <span>پرداخت سالانه</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-black">۲ ماه رایگان</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ۳ کارت قیمت‌گذاری -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch max-w-6xl mx-auto">
+        
+        <!-- پلن شروع -->
+        <div class="bg-craft-850 rounded-3xl p-8 border border-craft-700/80 flex flex-col justify-between">
+          <div>
+            <div class="mb-4">
+              <span class="text-xs text-gray-400 font-bold">برای خیاطان خانگی و مستقل</span>
+              <h3 class="text-xl font-extrabold text-white mt-1">پلن شروع</h3>
+            </div>
+            
+            <div class="mb-6">
+              <span class="text-3xl font-black text-white price-starter">۴۹۰,۰۰۰</span>
+              <span class="text-xs text-gray-400">تومان / ماه</span>
+              <div class="text-[11px] text-amber-300 mt-1 price-starter-sub hidden">۴,۷۰۰,۰۰۰ تومان در سال</div>
+            </div>
+
+            <ul class="space-y-3.5 text-xs sm:text-sm text-gray-300 border-t border-craft-700 pt-6">
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>حداکثر <strong>۳۰ سفارش فعال</strong> در ماه</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span><strong>۵۰ پیامک رایگان</strong> در ماه</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>ثبت ابعاد و عکس مدل و پارچه</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>تقویم موعد پرو و تحویل</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>پرتال وب پیگیری برای مشتریان</span>
+              </li>
+            </ul>
+          </div>
+
+          <a href="#cta" class="mt-8 block text-center py-3 rounded-xl bg-craft-700 hover:bg-craft-600 text-white font-bold text-sm transition-all">
+            شروع ۱۴ روز رایگان
+          </a>
+        </div>
+
+        <!-- پلن حرفه‌ای (Target Tier - با برجسته‌سازی ویژه) -->
+        <div class="bg-gradient-to-b from-craft-800 to-craft-850 rounded-3xl p-8 border-2 border-brand-500 relative flex flex-col justify-between shadow-2xl shadow-brand-500/20 scale-105">
+          <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-brand-600 to-amber-500 text-white text-[11px] font-black shadow-md">
+            ★ انتخاب ۸۵٪ مزون‌ها
+          </div>
+
+          <div>
+            <div class="mb-4">
+              <span class="text-xs text-brand-300 font-bold">برای مزون‌های پرکار و شناخته‌شده</span>
+              <h3 class="text-2xl font-black text-white mt-1">پلن حرفه‌ای</h3>
+            </div>
+            
+            <div class="mb-6">
+              <span class="text-4xl font-black text-white price-pro">۷۹۰,۰۰۰</span>
+              <span class="text-xs text-gray-300">تومان / ماه</span>
+              <div class="text-[11px] text-amber-300 mt-1 price-pro-sub hidden">۷,۵۰۰,۰۰۰ تومان در سال (صرفه اقتصادی بالا)</div>
+            </div>
+
+            <ul class="space-y-3.5 text-xs sm:text-sm text-gray-200 border-t border-craft-700 pt-6">
+              <li class="flex items-center gap-2.5">
+                <span class="text-brand-400 font-bold">✓</span>
+                <span>تا <strong>۱۰۰ سفارش فعال</strong> در ماه</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-brand-400 font-bold">✓</span>
+                <span><strong>۱۵۰ پیامک رایگان</strong> در ماه</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-brand-400 font-bold">✓</span>
+                <span><strong>درج برند و نام مزون شما</strong> در پرتال مشتری</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-brand-400 font-bold">✓</span>
+                <span>مدیریت بیعانه، مانده‌حساب و بدهی</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-brand-400 font-bold">✓</span>
+                <span>امکان ویرایش متن پیامک‌های ارسالی</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-brand-400 font-bold">✓</span>
+                <span>دسترسی هم‌زمان ۲ کاربر (مدیر + برش‌کار)</span>
+              </li>
+            </ul>
+          </div>
+
+          <a href="#cta" class="mt-8 block text-center py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 text-white font-black text-sm shadow-lg shadow-brand-500/30 transition-all">
+            شروع رایگان با پلن حرفه‌ای
+          </a>
+        </div>
+
+        <!-- پلن تجاری -->
+        <div class="bg-craft-850 rounded-3xl p-8 border border-craft-700/80 flex flex-col justify-between">
+          <div>
+            <div class="mb-4">
+              <span class="text-xs text-gray-400 font-bold">کارگاه‌های بزرگ و تولیدی‌ها</span>
+              <h3 class="text-xl font-extrabold text-white mt-1">پلن تجاری</h3>
+            </div>
+            
+            <div class="mb-6">
+              <span class="text-3xl font-black text-white price-business">۱,۴۹۰,۰۰۰</span>
+              <span class="text-xs text-gray-400">تومان / ماه</span>
+              <div class="text-[11px] text-amber-300 mt-1 price-business-sub hidden">۱۴,۲۰۰,۰۰۰ تومان در سال</div>
+            </div>
+
+            <ul class="space-y-3.5 text-xs sm:text-sm text-gray-300 border-t border-craft-700 pt-6">
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span><strong>سفارش کاملاً نامحدود</strong></span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span><strong>۳۵۰ پیامک رایگان</strong> در ماه</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>دسترسی ۵ کاربر با سطوح مختلف</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>خروجی اکسل از تمام مشتریان و اندازه‌ها</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="text-emerald-400">✓</span>
+                <span>پشتیبانی اختصاصی تلفنی و آنبوردینگ</span>
+              </li>
+            </ul>
+          </div>
+
+          <a href="#cta" class="mt-8 block text-center py-3 rounded-xl bg-craft-700 hover:bg-craft-600 text-white font-bold text-sm transition-all">
+            شروع ۱۴ روز رایگان
+          </a>
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- سوالات متداول (FAQ Section) -->
+  <section id="faq" class="py-20 bg-craft-900 border-t border-craft-800">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      
+      <div class="text-center mb-14">
+        <h2 class="text-2xl sm:text-3xl font-black text-white">سوالاتی که شاید برای شما هم پیش بیاید</h2>
+        <p class="text-gray-400 text-sm mt-2">شفاف‌ترین پاسخ‌ها به متداول‌ترین دغدغه‌های خیاطان</p>
+      </div>
+
+      <div class="space-y-4">
+        
+        <details class="group bg-craft-850 rounded-2xl p-5 border border-craft-700/80 [&_summary::-webkit-details-marker]:hidden" open>
+          <summary class="flex items-center justify-between cursor-pointer font-bold text-white text-base">
+            <span>آیا برای کار با این برنامه به کامپیوتر یا لپ‌تاپ نیاز دارم؟</span>
+            <span class="transition duration-300 group-open:-rotate-180 text-brand-400 text-lg">▾</span>
+          </summary>
+          <p class="mt-3 text-sm text-gray-300 leading-relaxed pt-2 border-t border-craft-700/50">
+            خیر. این نرم‌افزار ۱۰۰٪ برای کار با گوشی هوشمند شما طراحی شده است. می‌توانید آن را مستقیماً داخل مرورگر موبایل باز کنید یا با یک دکمه به صفحه اصلی گوشی اضافه کنید تا مانند یک اپلیکیشن کار کند.
+          </p>
+        </details>
+
+        <details class="group bg-craft-850 rounded-2xl p-5 border border-craft-700/80 [&_summary::-webkit-details-marker]:hidden">
+          <summary class="flex items-center justify-between cursor-pointer font-bold text-white text-base">
+            <span>آیا مشتریان من هم باید برنامه‌ای روی گوشی خود نصب کنند؟</span>
+            <span class="transition duration-300 group-open:-rotate-180 text-brand-400 text-lg">▾</span>
+          </summary>
+          <p class="mt-3 text-sm text-gray-300 leading-relaxed pt-2 border-t border-craft-700/50">
+            به هیچ عنوان. مشتری شما فقط یک پیامک کوتاه دریافت می‌کند و با زدن روی لینک پیامک، صفحه زیبا و اختصاصی وضعیت لباسش را در مرورگر اینترنت می‌بیند بدون اینکه نیاز به نصب هیچ برنامه‌ای داشته باشد.
+          </p>
+        </details>
+
+        <details class="group bg-craft-850 rounded-2xl p-5 border border-craft-700/80 [&_summary::-webkit-details-marker]:hidden">
+          <summary class="flex items-center justify-between cursor-pointer font-bold text-white text-base">
+            <span>امنیت عکس‌های مدل‌ها و شماره‌های مشتریان من چگونه تضمین می‌شود؟</span>
+            <span class="transition duration-300 group-open:-rotate-180 text-brand-400 text-lg">▾</span>
+          </summary>
+          <p class="mt-3 text-sm text-gray-300 leading-relaxed pt-2 border-t border-craft-700/50">
+            اطلاعات، عکس‌ها و دفترچه مشتریان شما کاملاً رمزنگاری شده و روی سرورهای اختصاصی و امن نگهداری می‌شوند. هیچ شخص، رقیب یا حتی خیاط دیگری به دفترچه مشتریان شما دسترسی ندارد.
+          </p>
+        </details>
+
+        <details class="group bg-craft-850 rounded-2xl p-5 border border-craft-700/80 [&_summary::-webkit-details-marker]:hidden">
+          <summary class="flex items-center justify-between cursor-pointer font-bold text-white text-base">
+            <span>اگر اینترنت قطع شد یا گوشی‌ام شکست، اطلاعاتم از بین می‌رود؟</span>
+            <span class="transition duration-300 group-open:-rotate-180 text-brand-400 text-lg">▾</span>
+          </summary>
+          <p class="mt-3 text-sm text-gray-300 leading-relaxed pt-2 border-t border-craft-700/50">
+            خیر. برخلاف سررسید کاغذی که با یک فنجان چای یا گم شدن از بین می‌رود، تمام اطلاعات شما به طور خودکار در فضای ابری پشتیبان‌گیری می‌شوند. حتی اگر گوشی جدیدی بخرید، با وارد کردن شماره موبایلتان تمام داده‌ها برمی‌گردند.
+          </p>
+        </details>
+
+        <details class="group bg-craft-850 rounded-2xl p-5 border border-craft-700/80 [&_summary::-webkit-details-marker]:hidden">
+          <summary class="flex items-center justify-between cursor-pointer font-bold text-white text-base">
+            <span>آیا واقعاً می‌توانم ابتدا ۱۴ روز رایگان تست کنم؟</span>
+            <span class="transition duration-300 group-open:-rotate-180 text-brand-400 text-lg">▾</span>
+          </summary>
+          <p class="mt-3 text-sm text-gray-300 leading-relaxed pt-2 border-t border-craft-700/50">
+            بله! شما ۱۴ روز مهلت تست کامل و رایگان با تمام امکانات دارید و نیازی به وارد کردن هیچ شماره کارت یا پرداخت حتی یک ریال نیست. اگر نپسندیدید، بدون هیچ تعهدی برنامه را کنار می‌گذارید.
+          </p>
+        </details>
+
+      </div>
+
+    </div>
+  </section>
+
+  <!-- بخش اقدام پایانی (Final CTA Section) -->
+  <section id="cta" class="py-24 relative overflow-hidden bg-gradient-to-t from-craft-950 to-craft-900 border-t border-craft-800">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
+      
+      <div class="w-16 h-16 rounded-2xl bg-brand-500/20 text-brand-400 flex items-center justify-center mx-auto mb-6 border border-brand-500/30 shadow-xl shadow-brand-500/20">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+      </div>
+
+      <h2 class="text-3xl sm:text-5xl font-black text-white mb-6 leading-tight">
+        همین امروز کارگاه خیاطی خود را<br>
+        <span class="bg-gradient-to-l from-brand-300 via-brand-500 to-amber-300 bg-clip-text text-transparent">منظم، مدرن و حرفه‌ای کنید</span>
+      </h2>
+      <p class="text-gray-300 text-base sm:text-lg max-w-2xl mx-auto mb-10 leading-relaxed">
+        به جمع خیاطان پیشرو بپیوندید. با دفترچه کاغذی خداحافظی کنید و لذت دوخت بدون حواس‌پرتی تلفنی را تجربه کنید.
+      </p>
+
+      <!-- فرم ساده شروع سریع -->
+      <div class="max-w-md mx-auto bg-craft-850 p-4 sm:p-5 rounded-3xl border border-craft-700 shadow-2xl">
+        <form onsubmit="handleDemoSubmit(event)" class="space-y-3">
+          <div>
+            <input type="tel" id="phone-input" required placeholder="شماره موبایل خود را وارد کنید (مثال: 09121234567)" class="w-full px-4 py-3.5 rounded-xl bg-craft-800 border border-craft-600 text-white placeholder-gray-500 text-center text-sm focus:outline-none focus:border-brand-500 transition-colors font-mono" dir="ltr">
+          </div>
+          <button type="submit" class="w-full py-4 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 text-white font-black text-base shadow-lg shadow-brand-600/40 hover:scale-[1.01] active:scale-[0.99] transition-all">
+            شروع دوره رایگان ۱۴ روزه
+          </button>
+        </form>
+        <div id="submit-success" class="hidden mt-3 text-xs text-emerald-400 font-bold">
+          ✓ کد فعال‌سازی برای شماره شما ارسال خواهد شد!
+        </div>
+      </div>
+
+      <p class="text-xs text-gray-500 mt-4">
+        بدون نیاز به کارت بانکی • فعال‌سازی آنی در کمتر از ۲ دقیقه • پشتیبانی تلفنی
+      </p>
+
+    </div>
+  </section>
+
+  <!-- پاورقی (Footer) -->
+  <footer class="bg-craft-950 py-12 border-t border-craft-800/80 text-xs text-gray-500">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
+      
+      <div class="flex items-center gap-3">
+        <div class="w-7 h-7 rounded-lg bg-brand-500 flex items-center justify-center text-white font-bold text-xs">
+          د
+        </div>
+        <span class="text-gray-300 font-bold text-sm">ماسورین | سامانه هوشمند مدیریت مزون</span>
+      </div>
+
+      <div class="flex items-center gap-6">
+        <a href="#benefits" class="hover:text-gray-300 transition-colors">امکانات</a>
+        <a href="#pricing" class="hover:text-gray-300 transition-colors">قیمت‌ها</a>
+        <a href="#faq" class="hover:text-gray-300 transition-colors">پاسخ به سوالات</a>
+      </div>
+
+      <div>
+        تمامی حقوق برای پلتفرم ماسورین محفوظ است © ۲۰۲۶
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- اسکریپت تعاملی برای سوییچ ماهانه/سالانه و فرم -->
+  <script>
+    function setBilling(mode) {
+      const monthlyBtn = document.getElementById('monthly-btn');
+      const annualBtn = document.getElementById('annual-btn');
+      const starterPrice = document.querySelector('.price-starter');
+      const proPrice = document.querySelector('.price-pro');
+      const busPrice = document.querySelector('.price-business');
+      
+      const starterSub = document.querySelector('.price-starter-sub');
+      const proSub = document.querySelector('.price-pro-sub');
+      const busSub = document.querySelector('.price-business-sub');
+
+      if (mode === 'annual') {
+        annualBtn.className = 'px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-craft-700 transition-all flex items-center gap-1.5';
+        monthlyBtn.className = 'px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-gray-400 hover:text-white transition-all';
+        
+        starterPrice.innerText = '۳۹۰,۰۰۰';
+        proPrice.innerText = '۶۲۵,۰۰۰';
+        busPrice.innerText = '۱,۱۸۰,۰۰۰';
+
+        starterSub.classList.remove('hidden');
+        proSub.classList.remove('hidden');
+        busSub.classList.remove('hidden');
+      } else {
+        monthlyBtn.className = 'px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-craft-700 transition-all';
+        annualBtn.className = 'px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-gray-400 hover:text-white transition-all flex items-center gap-1.5';
+        
+        starterPrice.innerText = '۴۹۰,۰۰۰';
+        proPrice.innerText = '۷۹۰,۰۰۰';
+        busPrice.innerText = '۱,۴۹۰,۰۰۰';
+
+        starterSub.classList.add('hidden');
+        proSub.classList.add('hidden');
+        busSub.classList.add('hidden');
+      }
+    }
+
+    function handleDemoSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('phone-input');
+      const success = document.getElementById('submit-success');
+      if (input.value.length >= 10) {
+        success.classList.remove('hidden');
+        input.value = '';
+      }
+    }
+
+  </script>
+
+</body>
+</html>
+
