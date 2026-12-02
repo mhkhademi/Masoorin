@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}داشبورد مزون | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">داشبورد مزون</h1>
+    <a href="/admin/atelier/order/add/" class="btn btn-primary">+ ثبت سفارش جدید</a>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">کل مشتریان</div>
+        <div class="stat-value">{{ total_customers }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">سفارش‌های فعال</div>
+        <div class="stat-value">{{ active_orders }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">آماده پرو</div>
+        <div class="stat-value">{{ ready_for_fitting }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">
+        <span>سفارش‌ها و نوبت‌های پرو</span>
+        <a href="/admin/atelier/customer/add/" class="btn btn-outline">+ مشتری جدید</a>
+    </div>
+
+    {% if orders %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>مشتری</th>
+                    <th>نوع لباس</th>
+                    <th>تاریخ پرو</th>
+                    <th>وضعیت</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.customer.full_name }}</td>
+                    <td>{{ order.garment_type }}</td>
+                    <td>{{ order.fitting_date|default:"تعیین نشده" }}</td>
+                    <td>
+                        <span class="badge {% if order.status == 'delivered' %}badge-success{% endif %}">
+                            {{ order.get_status_display }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        هنوز سفارشی ثبت نشده است. از دکمه «ثبت سفارش جدید» اولین سفارش را وارد کنید.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

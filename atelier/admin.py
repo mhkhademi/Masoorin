@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Atelier, Customer, Measurement, Order
+from .models import Atelier, ConsultationRequest, Customer, Measurement, Order
 
 
 @admin.register(Atelier)
@@ -27,3 +27,11 @@ class OrderAdmin(admin.ModelAdmin):
     list_display = ("garment_type", "customer", "status", "fitting_date", "delivery_date", "total_price")
     list_filter = ("status", "atelier", "fitting_date")
     search_fields = ("garment_type", "customer__full_name", "customer__phone")
+
+
+@admin.register(ConsultationRequest)
+class ConsultationRequestAdmin(admin.ModelAdmin):
+    list_display = ("phone", "is_contacted", "created_at")
+    list_filter = ("is_contacted",)
+    search_fields = ("phone",)
+

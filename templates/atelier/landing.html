@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}ماسورین | دستیار هوشمند مدیریت مزون و خیاطی{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/landing.css' %}">
+{% endblock %}
+
+{% block full_content %}
+<section class="hero">
+    <div class="hero-inner">
+        <div class="hero-top">
+            <div class="hero-pill">
+                <span class="hero-pill-dot"></span>
+                <span>ویژه مزون‌های مانتو، لباس شب و خیاطان سفارشی‌دوز</span>
+            </div>
+            <h1>دفترچه کاغذی خیاطی را کنار بگذارید؛ <span>سفارش‌ها را هوشمند مدیریت کنید</span></h1>
+            <p class="hero-desc">
+                نرم‌افزار ساده و موبایلی برای ثبت سریع اندازه‌های مشتری، تقویم موعد پرو و تحویل، و کاهش زنگ‌های پیگیری با ارسال پیامک خودکار.
+            </p>
+            <div class="hero-ctas">
+                <a href="#pricing" class="btn btn-gold">شروع ۱۴ روز رایگان</a>
+                <a href="#how" class="btn btn-outline">نحوه کار در ۳ قدم</a>
+            </div>
+            <div class="trust-row">
+                <span class="trust-item">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    بدون نیاز به نصب برنامه
+                </span>
+                <span class="trust-item">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    راه‌اندازی در کمتر از ۲ دقیقه
+                </span>
+                <span class="trust-item">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    پیامک خودکار با نام مزون شما
+                </span>
+            </div>
+        </div>
+
+        <div class="demo-showcase">
+        <div class="demo-topbar">
+            <div class="demo-atelier-info">
+                <div class="demo-avatar">مزون</div>
+                <div>
+                    <div class="demo-title">مزون رویال (نمونه محیط کاربری)</div>
+                    <div class="demo-sub">مدیریت سفارش‌های جاری و اندازه‌ها</div>
+                </div>
+            </div>
+            <div class="demo-badge">امروز: ۴ نوبت پرو</div>
+        </div>
+
+        <div class="demo-grid">
+            <div class="demo-card">
+                <div class="client-head">
+                    <div>
+                        <div class="client-name">سفارش #۱۰۴۲ — مانتو مجلسی مزونی</div>
+                        <div class="client-meta">مشتری: خانم سعیدی | موعد تحویل: پنج‌شنبه ۲۸ام</div>
+                    </div>
+                    <span class="status-pill">آماده پرو اول</span>
+                </div>
+
+                <div class="measure-grid">
+                    <div class="measure-box"><span>ساعت پرو</span><strong>۱۶:۳۰ عصر</strong></div>
+                    <div class="measure-box"><span>بیعانه ثبت‌شده</span><strong>۱,۵۰۰,۰۰۰ ت</strong></div>
+                    <div class="measure-box"><span>فایل اندازه‌ها</span><strong style="display:inline-flex;align-items:center;justify-content:center;gap:4px;">ثبت‌شده <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></strong></div>
+                </div>
+
+                <div class="progress-row">
+                    <span>مرحله فعلی: پرو بالاتنه</span>
+                    <span>۷۰٪ تکمیل</span>
+                </div>
+                <div class="progress-bar"><div class="progress-fill"></div></div>
+            </div>
+
+            <div class="sms-card">
+                <div>
+                    <div class="sms-header">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                        <span>پیامک خودکار ارسالی به مشتری</span>
+                    </div>
+                    <div class="sms-bubble">
+                        <strong>مزون رویال:</strong><br>
+                        خانم سعیدی عزیز، لباس شما آماده پرو اول شد. لطفاً برای هماهنگی ساعت حضور به مزون مراجعه فرمایید.
+                        <div class="sms-link">masoorin.ir/track/m-9821</div>
+                    </div>
+                </div>
+                <div class="sms-footer">
+                    <span>ارسال خودکار (بدون نیاز به تماس تلفنی)</span>
+                    <span>۱۱:۴۲ ق.ظ</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
+</section>
+
+<div class="tape-divider"></div>
+
+<section class="section" id="benefits">
+    <div class="section-header">
+        <span class="section-kicker">امکانات کلیدی</span>
+        <h2>فقط ابزارهایی که پای میز برش و پرو لازم دارید</h2>
+        <p>بدون پیچیدگی نرم‌افزارهای حسابداری؛ ساده، سریع و کاملاً فارسی.</p>
+    </div>
+
+    <div class="grid-3">
+        <div class="feature-card">
+            <div class="icon-box">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+            </div>
+            <h3>پرونده دیجیتال اندازه‌ها</h3>
+            <p>با جستجوی نام یا شماره موبایل مشتری، کل سوابق اندازه و یادداشت‌های الگو در ۲ ثانیه باز می‌شود.</p>
+        </div>
+        <div class="feature-card">
+            <div class="icon-box">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            </div>
+            <h3>تقویم هوشمند پرو و تحویل</h3>
+            <p>هر روز صبح دقیقاً می‌بینید کدام لباس‌ها وقت پرو دارند و کدام سفارش‌ها باید تحویل داده شوند.</p>
+        </div>
+        <div class="feature-card">
+            <div class="icon-box">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+            <h3>پیامک خودکار به مشتری</h3>
+            <p>قبل از وقت پرو یا هنگام آماده شدن لباس، پیامک شیک با نام مزون شما برای مشتری ارسال می‌شود.</p>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="compare">
+    <div class="section-header">
+        <span class="section-kicker">مقایسه واقعی</span>
+        <h2>مزون شما قبل و بعد از ماسورین</h2>
+    </div>
+
+    <div class="compare-grid">
+        <div class="compare-card compare-old">
+            <div class="compare-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <span>روش سنتی (دفترچه و واتساپ)</span>
+            </div>
+            <ul class="compare-list">
+                <li><svg class="icon-x" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg><span>گم شدن برگه اندازه یا ناخوانا بودن خط‌ها در شلوغی مزون</span></li>
+                <li><svg class="icon-x" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg><span>فراموشی تاریخ پرو توسط مشتری و معطل شدن خیاط</span></li>
+                <li><svg class="icon-x" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg><span>تماس‌های مکرر مشتری برای پرسیدن «لباسم آماده شد؟»</span></li>
+                <li><svg class="icon-x" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg><span>پیدا نکردن اندازه مشتری‌های ۶ ماه پیش هنگام سفارش مجدد</span></li>
+            </ul>
+        </div>
+        <div class="compare-card compare-new">
+            <div class="compare-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <span>با سیستم هوشمند ماسورین</span>
+            </div>
+            <ul class="compare-list">
+                <li><svg class="icon-check-gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>ذخیره دائمی اندازه‌ها و تاریخچه مدل‌ها روی گوشی و لپ‌تاپ</span></li>
+                <li><svg class="icon-check-gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>ارسال خودکار پیامک یادآوری ۲۴ ساعت قبل از نوبت پرو</span></li>
+                <li><svg class="icon-check-gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>اطلاع‌رسانی پیامکی وضعیت دوخت و آماده شدن لباس با یک کلیک</span></li>
+                <li><svg class="icon-check-gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>تجربه لوکس و حرفه‌ای که مشتری را به مشتری دائمی تبدیل می‌کند</span></li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="how">
+    <div class="section-header">
+        <span class="section-kicker">شروع ساده</span>
+        <h2>در ۳ قدم کل مزون را منظم کنید</h2>
+    </div>
+    <div class="grid-3">
+        <div class="step-card">
+            <div class="icon-box">۰۱</div>
+            <h3>ثبت سریع مشتری</h3>
+            <p>نام، شماره موبایل و اندازه‌های اصلی را یک بار در کمتر از ۳۰ ثانیه وارد کنید.</p>
+        </div>
+        <div class="step-card">
+            <div class="icon-box">۰۲</div>
+            <h3>تعیین تاریخ پرو و تحویل</h3>
+            <p>نوع لباس، مبلغ بیعانه و تاریخ پرو را ثبت کنید تا در تقویم مزون قرار بگیرد.</p>
+        </div>
+        <div class="step-card">
+            <div class="icon-box">۰۳</div>
+            <h3>پیامک خودکار ماسورین</h3>
+            <p>بقیه هماهنگی‌ها و یادآوری پرو به مشتری را ماسورین خودکار انجام می‌دهد.</p>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="pricing">
+    <div class="section-header">
+        <span class="section-kicker">تعرفه‌ها</span>
+        <h2>تعرفه‌های شفاف، متناسب با کار مزون شما</h2>
+        <p>۱۴ روز رایگان در مزون خود امتحان کنید؛ تنها در صورت رضایت اشتراک ماهانه را فعال کنید.</p>
+
+        <div class="billing-switch">
+            <button type="button" id="btn-monthly" class="billing-btn active" onclick="toggleBilling('monthly')">پرداخت ماهانه</button>
+            <button type="button" id="btn-annual" class="billing-btn" onclick="toggleBilling('annual')">
+                پرداخت سالانه <span class="save-tag">۲ ماه رایگان</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="grid-3">
+        <div class="price-card">
+            <div class="price-top">
+                <div class="price-kicker-row">
+                    <span class="price-audience">برای خیاطی‌های تک‌نفره</span>
+                </div>
+                <div class="price-name">پلن شروع</div>
+                <div class="price-sub">جایگزینی سریع و تمیز دفترچه کاغذی</div>
+                <div class="price-value"><span id="p-starter">۴۹۰,۰۰۰</span> <span>تومان / ماه</span></div>
+                <div class="price-note" id="n-starter"></div>
+                <a href="{% url 'atelier:dashboard' %}" class="price-cta">
+                    <span>شروع ۱۴ روز رایگان</span>
+                    <span class="cta-arrow-circle">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                    </span>
+                </a>
+                <div class="price-micro">شروع فوری در کمتر از ۲ دقیقه</div>
+            </div>
+            <div class="price-bottom">
+                <div class="included-label">امکانات شامل شده:</div>
+                <ul class="price-features">
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>ثبت <strong>نامحدود</strong> مشتری و پرونده اندازه</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>پیوست <strong>عکس مدل و پارچه</strong> برای هر سفارش</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>تقویم هوشمند موعد پرو و تحویل روزانه</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span><strong>۵۰ پیامک</strong> اطلاع‌رسانی در ماه + لینک پیگیری</span></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="price-card featured">
+            <div class="price-top">
+                <div class="price-kicker-row">
+                    <span class="price-audience">برای مزون‌های فعال و عروس</span>
+                    <span class="popular-pill">★ محبوب‌ترین</span>
+                </div>
+                <div class="price-name">پلن حرفه‌ای</div>
+                <div class="price-sub">نظم کامل پروها، بیعانه و پیامک اختصاصی</div>
+                <div class="price-value"><span id="p-pro">۷۹۰,۰۰۰</span> <span>تومان / ماه</span></div>
+                <div class="price-note" id="n-pro"></div>
+                <a href="{% url 'atelier:dashboard' %}" class="price-cta">
+                    <span>شروع ۱۴ روز رایگان</span>
+                    <span class="cta-arrow-circle">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                    </span>
+                </a>
+                <div class="price-micro">فعال‌سازی آنی • تمدید در صورت رضایت</div>
+            </div>
+            <div class="price-bottom">
+                <div class="included-label">امکانات شامل شده:</div>
+                <ul class="price-features">
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>تمام امکانات پلن شروع</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span><strong>۱۵۰ پیامک</strong> اطلاع‌رسانی در ماه</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>پیامک <strong>یادآوری خودکار ۲۴ ساعت قبل از پرو</strong></span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>ثبت و پیگیری <strong>بیعانه، مانده‌حساب و تسویه</strong></span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>درج <strong>نام اختصاصی مزون شما</strong> در پیامک</span></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="price-card">
+            <div class="price-top">
+                <div class="price-kicker-row">
+                    <span class="price-audience">برای مزون‌های چندنفره</span>
+                </div>
+                <div class="price-name">پلن ویژه</div>
+                <div class="price-sub">هماهنگی هم‌زمان خیاط، برش‌کار و منشی</div>
+                <div class="price-value"><span id="p-bus">۱,۴۹۰,۰۰۰</span> <span>تومان / ماه</span></div>
+                <div class="price-note" id="n-bus"></div>
+                <a href="{% url 'atelier:dashboard' %}" class="price-cta">
+                    <span>شروع ۱۴ روز رایگان</span>
+                    <span class="cta-arrow-circle">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                    </span>
+                </a>
+                <div class="price-micro">همراه با راه‌اندازی و انتقال لیست مشتریان</div>
+            </div>
+            <div class="price-bottom">
+                <div class="included-label">امکانات شامل شده:</div>
+                <ul class="price-features">
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>تمام امکانات پلن حرفه‌ای</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>دسترسی هم‌زمان <strong>تا ۵ کاربر</strong> (خیاط، برش‌کار، منشی)</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span><strong>۳۵۰ پیامک</strong> اطلاع‌رسانی در ماه</span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>گزارش <strong>درآمد ماهانه و سفارش‌های معوق</strong></span></li>
+                    <li><span class="feat-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span><span>پشتیبانی اختصاصی تلفنی</span></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section" id="faq">
+    <div class="faq-layout">
+        <div class="faq-intro">
+            <span class="section-kicker">سوالات متداول</span>
+            <h2>پاسخ شفاف به سوالاتی که شاید برای شما پیش بیاید</h2>
+            <p>اگر قبل از شروع تست ۱۴ روزه ابهامی درباره نحوه کار، امنیت اطلاعات یا پشتیبانی دارید، این پاسخ‌ها راهنماییتان می‌کند.</p>
+            <a href="#pricing" class="btn btn-outline">مشاهده پلن‌ها و شروع رایگان</a>
+        </div>
+
+        <div class="faq-list">
+            <div class="faq-item open">
+                <button type="button" class="faq-btn" onclick="toggleFaq(this)">
+                    <span>آیا برای استفاده حتماً باید لپ‌تاپ یا کامپیوتر داشته باشم؟</span>
+                    <span class="faq-chevron"></span>
+                </button>
+                <div class="faq-body">
+                    <div class="faq-body-inner">
+                        <p>خیر. ماسورین کاملاً برای کار با گوشی موبایل طراحی شده و به راحتی در مرورگر گوشی باز می‌شود.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="faq-item">
+                <button type="button" class="faq-btn" onclick="toggleFaq(this)">
+                    <span>آیا مشتریان من هم باید برنامه‌ای نصب کنند؟</span>
+                    <span class="faq-chevron"></span>
+                </button>
+                <div class="faq-body">
+                    <div class="faq-body-inner">
+                        <p>خیر. مشتری فقط یک پیامک اطلاع‌رسانی دریافت می‌کند و بدون نیاز به نصب هیچ برنامه‌ای، نوبت پرو و وضعیت لباسش را می‌بیند.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="faq-item">
+                <button type="button" class="faq-btn" onclick="toggleFaq(this)">
+                    <span>اگر گوشی‌ام خراب یا گم شود، اطلاعات مشتریان پاک می‌شود؟</span>
+                    <span class="faq-chevron"></span>
+                </button>
+                <div class="faq-body">
+                    <div class="faq-body-inner">
+                        <p>خیر. تمام اندازه‌ها و سفارش‌ها روی سرور امن ذخیره می‌شوند و با ورود از گوشی جدید بلافاصله در دسترس هستند.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="faq-item">
+                <button type="button" class="faq-btn" onclick="toggleFaq(this)">
+                    <span>آیا می‌توانم بعد از ۱۴ روز رایگان بدون هیچ هزینه‌ای منصرف شوم؟</span>
+                    <span class="faq-chevron"></span>
+                </button>
+                <div class="faq-body">
+                    <div class="faq-body-inner">
+                        <p>بله. در دوره آزمایشی هیچ مبلغی دریافت نمی‌شود و تنها در صورتی که از کارکرد سیستم راضی بودید اشتراک ماهانه را فعال می‌کنید.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="final-cta-section" id="consultation">
+    <div class="final-cta-card">
+        <span class="final-cta-badge">مشاوره و راهنمایی رایگان</span>
+        <h2>هنوز مطمئن نیستید ماسورین مناسب مزون شماست؟</h2>
+        <p>شماره موبایل خود را وارد کنید تا همکاران ما با شما تماس بگیرند، سوالاتتان را پاسخ دهند و مزون شما را راه‌اندازی کنند.</p>
+        <form class="consult-form" hx-post="{% url 'atelier:consultation' %}" hx-target="#consult-result" hx-swap="innerHTML">
+            {% csrf_token %}
+            <input type="tel" name="phone" class="consult-input" placeholder="شماره موبایل (مثلاً 09123456789)" required>
+            <button type="submit" class="btn btn-gold">درخواست مشاوره</button>
+        </form>
+        <div id="consult-result"></div>
+    </div>
+</section>
+
+<footer class="site-footer">
+    <div class="footer-inner">
+        <div>
+            <div class="brand">
+                <div class="brand-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="6" cy="6" r="3"></circle>
+                        <circle cx="6" cy="18" r="3"></circle>
+                        <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+                        <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+                        <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+                    </svg>
+                </div>
+                <div>
+                    <div class="brand-name">ماسورین</div>
+                    <div class="brand-sub">دستیار هوشمند خیاطی و مزون</div>
+                </div>
+            </div>
+            <p class="footer-brand-desc">
+                نرم‌افزار ابری و موبایلی برای مدیریت اندازه‌ها، نوبت‌های پرو و ارسال خودکار پیامک به مشتریان مزون‌ها و خیاطی‌های سفارشی‌دوز.
+            </p>
+        </div>
+
+        <div class="footer-col">
+            <h4>دسترسی سریع</h4>
+            <ul class="footer-links">
+                <li><a href="#benefits">امکانات کلیدی</a></li>
+                <li><a href="#compare">قبل و بعد از ماسورین</a></li>
+                <li><a href="#pricing">تعرفه‌ها و پلن‌ها</a></li>
+                <li><a href="#faq">سوالات متداول</a></li>
+            </ul>
+        </div>
+
+        <div class="footer-col">
+            <h4>پشتیبانی و ارتباط</h4>
+            <ul class="footer-links">
+                <li>پاسخگویی: شنبه تا پنج‌شنبه (۹ تا ۱۸)</li>
+                <li>همدان و سراسر ایران</li>
+                <li><a href="#consultation">درخواست مشاوره تلفنی</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="footer-bottom">
+        <span>© ۱۴۰۵ ماسورین — تمامی حقوق محفوظ است.</span>
+        <span>ساخته شده با عشق برای مزون‌های ایران</span>
+    </div>
+</footer>
+
+<script>
+function toggleFaq(btn) {
+    btn.closest('.faq-item').classList.toggle('open');
+}
+
+function toggleBilling(mode) {
+    const mBtn = document.getElementById('btn-monthly');
+    const aBtn = document.getElementById('btn-annual');
+    if (mode === 'annual') {
+        aBtn.classList.add('active');
+        mBtn.classList.remove('active');
+        document.getElementById('p-starter').innerText = '۳۹۰,۰۰۰';
+        document.getElementById('p-pro').innerText = '۶۲۵,۰۰۰';
+        document.getElementById('p-bus').innerText = '۱,۱۸۰,۰۰۰';
+        document.getElementById('n-starter').innerText = 'پرداخت سالانه: ۴,۷۰۰,۰۰۰ تومان';
+        document.getElementById('n-pro').innerText = 'پرداخت سالانه: ۷,۵۰۰,۰۰۰ تومان';
+        document.getElementById('n-bus').innerText = 'پرداخت سالانه: ۱۴,۲۰۰,۰۰۰ تومان';
+    } else {
+        mBtn.classList.add('active');
+        aBtn.classList.remove('active');
+        document.getElementById('p-starter').innerText = '۴۹۰,۰۰۰';
+        document.getElementById('p-pro').innerText = '۷۹۰,۰۰۰';
+        document.getElementById('p-bus').innerText = '۱,۴۹۰,۰۰۰';
+        document.getElementById('n-starter').innerText = '';
+        document.getElementById('n-pro').innerText = '';
+        document.getElementById('n-bus').innerText = '';
+    }
+}
+</script>
+{% endblock %}

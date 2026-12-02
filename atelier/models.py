@@ -129,3 +129,20 @@ class Order(models.Model):
 
     def __str__(self) -> str:
         return f"{self.garment_type} - {self.customer.full_name}"
+
+
+class ConsultationRequest(models.Model):
+    """Stores phone numbers submitted for free consultation callbacks."""
+
+    phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    is_contacted = models.BooleanField(default=False, verbose_name="تماس گرفته شد")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
+
+    class Meta:
+        verbose_name = "درخواست مشاوره"
+        verbose_name_plural = "درخواست‌های مشاوره"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.phone} ({'تماس گرفته شد' if self.is_contacted else 'در انتظار تماس'})"
+
