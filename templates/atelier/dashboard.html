@@ -180,17 +180,17 @@
             <div class="m-group">
                 <label class="m-label">انتخاب مشتری</label>
                 {% if customers %}
-                <input type="hidden" name="customer_id" id="selected-customer-id" value="{{ customers.0.id }}">
+                <input type="hidden" name="customer_id" id="selected-customer-id" value="">
                 <div class="c-picker" id="customer-picker">
                     <button type="button" class="c-picker-trigger" onclick="toggleCustomerPicker(event)">
-                        <span id="c-picker-label">{{ customers.0.full_name }} ({{ customers.0.phone }})</span>
+                        <span id="c-picker-label">یک مشتری انتخاب کنید...</span>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                     </button>
                     <div class="c-picker-dropdown" onclick="event.stopPropagation()">
                         <input type="text" class="c-picker-search" placeholder="جستجوی نام یا شماره موبایل..." oninput="filterCustomers(this.value)">
                         <div class="c-picker-list" id="c-picker-list">
                             {% for c in customers %}
-                            <button type="button" class="c-picker-item {% if forloop.first %}selected{% endif %}" data-id="{{ c.id }}" data-text="{{ c.full_name }} {{ c.phone }}" onclick="selectCustomer(this, '{{ c.id }}', '{{ c.full_name }} ({{ c.phone }})')">
+                            <button type="button" class="c-picker-item" data-id="{{ c.id }}" data-text="{{ c.full_name }} {{ c.phone }}" onclick="selectCustomer(this, '{{ c.id }}', '{{ c.full_name }} ({{ c.phone }})')">
                                 <span>{{ c.full_name }}</span>
                                 <span class="c-picker-phone">{{ c.phone }}</span>
                             </button>
@@ -205,7 +205,7 @@
             </div>
             <div class="m-group">
                 <label class="m-label">نوع لباس / مدل سفارش</label>
-                <input type="text" name="garment_type" class="m-input" placeholder="مثلاً مانتو مجلسی کرپ" required>
+                <input type="text" name="garment_type" class="m-input" placeholder="مثلاً مانتو مجلسی کرپ" required oninput="validateOrderForm()">
             </div>
             <div class="modal-grid-2">
                 <div class="m-group">
@@ -265,29 +265,30 @@ function validateOrderForm() {
     const errBox = document.getElementById('order-form-error');
     const submitBtn = document.getElementById('order-submit-btn');
     const custId = document.getElementById('selected-customer-id').value;
+    const garment = (document.querySelector('#modal-order input[name="garment_type"]').value || '').trim();
     const total = parseMoneyVal('total_price');
     const deposit = parseMoneyVal('deposit');
     const fit = document.querySelector('#modal-order input[name="fitting_date"]').value;
     const deliv = document.querySelector('#modal-order input[name="delivery_date"]').value;
 
-    let msg = '';
-    if (!custId) {
-        msg = 'لطفاً یک مشتری انتخاب کنید.';
-    } else if (deposit > total) {
-        msg = 'مبلغ بیعانه نمی‌تواند از مبلغ کل سفارش بیشتر باشد.';
+    let logicErr = '';
+    if (deposit > total && (total > 0 || deposit > 0)) {
+        logicErr = 'مبلغ بیعانه نمی‌تواند از مبلغ کل سفارش بیشتر باشد.';
     } else if (fit && deliv && deliv < fit) {
-        msg = 'تاریخ تحویل نمی‌تواند قبل از تاریخ پرو باشد.';
+        logicErr = 'تاریخ تحویل نمی‌تواند قبل از تاریخ پرو باشد.';
     }
 
-    if (msg) {
-        errBox.textContent = msg;
+    if (logicErr) {
+        errBox.textContent = logicErr;
         errBox.classList.add('show');
-        if (submitBtn) submitBtn.disabled = true;
-        return false;
+    } else {
+        errBox.classList.remove('show');
     }
-    errBox.classList.remove('show');
-    if (submitBtn && custId) submitBtn.disabled = false;
-    return true;
+
+    const allFilled = Boolean(custId && garment && fit && deliv && total > 0);
+    const isValid = allFilled && !logicErr;
+    if (submitBtn) submitBtn.disabled = !isValid;
+    return isValid;
 }
 function toggleCustomerPicker(e) {
     e.stopPropagation();
@@ -299,6 +300,7 @@ function selectCustomer(btn, id, label) {
     document.querySelectorAll('.c-picker-item').forEach(el => el.classList.remove('selected'));
     btn.classList.add('selected');
     document.getElementById('customer-picker').classList.remove('open');
+    validateOrderForm();
 }
 function filterCustomers(q) {
     const term = q.trim().toLowerCase();
