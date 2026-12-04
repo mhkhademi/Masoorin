@@ -17,6 +17,7 @@ urlpatterns = [
     path("auth/reset/verify/", views.reset_verify_otp, name="reset_verify_otp"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/customers/add/", views.create_customer, name="create_customer"),
+    path("dashboard/customers/<int:customer_id>/", views.customer_detail, name="customer_detail"),
     path("dashboard/orders/add/", views.create_order, name="create_order"),
     path("dashboard/orders/<int:order_id>/status/", views.update_order_status, name="update_order_status"),
     path("track/<str:tracking_code>/", views.track_order, name="track_order"),

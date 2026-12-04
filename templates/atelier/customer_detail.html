@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% load static humanize jalali_tags %}
+
+{% block title %}{{ customer.full_name }} | پرونده مشتری{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/customer_detail.css' %}">
+{% endblock %}
+
+{% block content %}
+<a href="{% url 'atelier:dashboard' %}" class="profile-back">→ بازگشت به داشبورد</a>
+
+<section class="profile-header">
+    <div class="profile-stitch"></div>
+    <div>
+        <h1 class="profile-name">{{ customer.full_name }}</h1>
+        <div class="profile-meta">
+            <span dir="ltr">{{ customer.phone }}</span>
+            <span>عضویت: {{ customer.created_at|to_jalali }}</span>
+        </div>
+    </div>
+    <a href="tel:{{ customer.phone }}" class="btn btn-outline">تماس با مشتری</a>
+</section>
+
+<div class="profile-grid">
+    <section class="profile-card">
+        <h2 class="profile-card-title">اندازه‌های ثبت‌شده و ویرایش</h2>
+        <form method="post">
+            {% csrf_token %}
+            <div class="mannequin-split">
+                <div>
+                    <div class="m-grid">
+                        <div class="m-box">
+                            <div class="m-box-head"><span>دور سینه</span><span>cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="bust" value="{{ measurement.bust|default_if_none:'' }}" onkeydown="blockNeg(event)" onfocus="hlZone('bust','دور سینه',this.value)" oninput="hlZone('bust','دور سینه',this.value)">
+                        </div>
+                        <div class="m-box">
+                            <div class="m-box-head"><span>دور کمر</span><span>cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="waist" value="{{ measurement.waist|default_if_none:'' }}" onkeydown="blockNeg(event)" onfocus="hlZone('waist','دور کمر',this.value)" oninput="hlZone('waist','دور کمر',this.value)">
+                        </div>
+                        <div class="m-box">
+                            <div class="m-box-head"><span>دور باسن</span><span>cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="hip" value="{{ measurement.hip|default_if_none:'' }}" onkeydown="blockNeg(event)" onfocus="hlZone('hip','دور باسن',this.value)" oninput="hlZone('hip','دور باسن',this.value)">
+                        </div>
+                        <div class="m-box">
+                            <div class="m-box-head"><span>سرشانه</span><span>cm</span></div>
+                            <input type="number" min="0" max="150" step="0.5" name="shoulder" value="{{ measurement.shoulder|default_if_none:'' }}" onkeydown="blockNeg(event)" onfocus="hlZone('shoulder','سرشانه',this.value)" oninput="hlZone('shoulder','سرشانه',this.value)">
+                        </div>
+                        <div class="m-box">
+                            <div class="m-box-head"><span>قد آستین</span><span>cm</span></div>
+                            <input type="number" min="0" max="200" step="0.5" name="sleeve_length" value="{{ measurement.sleeve_length|default_if_none:'' }}" onkeydown="blockNeg(event)" onfocus="hlZone('sleeve_length','قد آستین',this.value)" oninput="hlZone('sleeve_length','قد آستین',this.value)">
+                        </div>
+                        <div class="m-box">
+                            <div class="m-box-head"><span>قد لباس</span><span>cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="garment_length" value="{{ measurement.garment_length|default_if_none:'' }}" onkeydown="blockNeg(event)" onfocus="hlZone('garment_length','قد لباس',this.value)" oninput="hlZone('garment_length','قد لباس',this.value)">
+                        </div>
+                    </div>
+
+                    <textarea name="notes" class="m-notes" placeholder="یادداشت الگو و فرم بدن...">{{ customer.notes }}</textarea>
+                    <button type="submit" class="btn btn-gold" style="width:100%;">ذخیره بروزرسانی اندازه‌ها</button>
+                </div>
+
+                <div class="m-stage">
+                    <div class="m-readout" id="p-readout">مانکن اندازه‌های مشتری</div>
+                    <svg class="m-svg" viewBox="0 0 200 320" xmlns="http://www.w3.org/2000/svg">
+                        <line x1="100" y1="245" x2="100" y2="305" stroke="var(--text-muted)" stroke-width="2.5" opacity="0.5"/>
+                        <path d="M72 305 L128 305" stroke="var(--text-muted)" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+                        <rect x="90" y="22" width="20" height="10" rx="4" fill="var(--gold)" opacity="0.7"/>
+                        <path class="m-body" d="M88 32 L112 32 L116 48 L149 63 L140 104 L125 148 L142 205 L136 245 L64 245 L58 205 L75 148 L60 104 L51 63 L84 48 Z"/>
+                        <line x1="100" y1="33" x2="100" y2="245" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 4" opacity="0.5"/>
+
+                        <path id="pz-shoulder" class="m-zone" d="M52 63 Q70 53 86 49 M114 49 Q130 53 148 63" onclick="focusP('shoulder','سرشانه')"/>
+                        <path id="pz-bust" class="m-zone" d="M62 103 Q100 114 138 103" onclick="focusP('bust','دور سینه')"/>
+                        <path id="pz-waist" class="m-zone" d="M76 148 Q100 156 124 148" onclick="focusP('waist','دور کمر')"/>
+                        <path id="pz-hip" class="m-zone" d="M59 205 Q100 216 141 205" onclick="focusP('hip','دور باسن')"/>
+                        <path id="pz-sleeve_length" class="m-zone" d="M155 66 Q162 115 165 168" onclick="focusP('sleeve_length','قد آستین')"/>
+                        <path id="pz-garment_length" class="m-zone" d="M36 58 L36 246" onclick="focusP('garment_length','قد لباس')"/>
+
+                        <g id="pv-shoulder" class="m-val-group {% if measurement.shoulder %}visible{% endif %}"><rect class="m-val-bg" x="80" y="40" width="40" height="16" rx="8"/><text id="pt-shoulder" class="m-val-text" x="100" y="48">{{ measurement.shoulder|default_if_none:'' }}</text></g>
+                        <g id="pv-bust" class="m-val-group {% if measurement.bust %}visible{% endif %}"><rect class="m-val-bg" x="80" y="100.5" width="40" height="16" rx="8"/><text id="pt-bust" class="m-val-text" x="100" y="108.5">{{ measurement.bust|default_if_none:'' }}</text></g>
+                        <g id="pv-waist" class="m-val-group {% if measurement.waist %}visible{% endif %}"><rect class="m-val-bg" x="80" y="144" width="40" height="16" rx="8"/><text id="pt-waist" class="m-val-text" x="100" y="152">{{ measurement.waist|default_if_none:'' }}</text></g>
+                        <g id="pv-hip" class="m-val-group {% if measurement.hip %}visible{% endif %}"><rect class="m-val-bg" x="80" y="202.5" width="40" height="16" rx="8"/><text id="pt-hip" class="m-val-text" x="100" y="210.5">{{ measurement.hip|default_if_none:'' }}</text></g>
+                        <g id="pv-sleeve_length" class="m-val-group {% if measurement.sleeve_length %}visible{% endif %}"><rect class="m-val-bg" x="150" y="110" width="40" height="16" rx="8"/><text id="pt-sleeve_length" class="m-val-text" x="170" y="118">{{ measurement.sleeve_length|default_if_none:'' }}</text></g>
+                        <g id="pv-garment_length" class="m-val-group {% if measurement.garment_length %}visible{% endif %}"><rect class="m-val-bg" x="10" y="144" width="42" height="16" rx="8"/><text id="pt-garment_length" class="m-val-text" x="31" y="152">{{ measurement.garment_length|default_if_none:'' }}</text></g>
+                    </svg>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <section class="profile-card">
+        <h2 class="profile-card-title">تاریخچه سفارش‌ها ({{ orders.count }})</h2>
+        {% if orders %}
+        <div class="history-list">
+            {% for o in orders %}
+            <div class="history-item">
+                <div class="history-top">
+                    <span class="history-garment">{{ o.garment_type }}</span>
+                    <span class="history-badge">{{ o.get_status_display }}</span>
+                </div>
+                <div class="history-meta">
+                    <span>پرو: {{ o.fitting_date|to_jalali|default:"نامشخص" }}</span>
+                    <span>مبلغ: {{ o.total_price|intcomma }} تومان</span>
+                </div>
+                <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" class="history-vip">مشاهده پرتال VIP ({{ o.tracking_code }})</a>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="font-size:13.5px;color:var(--text-muted);">هنوز سفارشی برای این مشتری ثبت نشده است.</p>
+        {% endif %}
+    </section>
+</div>
+
+<script>
+function blockNeg(e) {
+    if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault();
+}
+function hlZone(zone, label, val) {
+    document.querySelectorAll('.m-zone').forEach(el => el.classList.remove('active'));
+    const z = document.getElementById('pz-' + zone);
+    if (z) z.classList.add('active');
+    document.getElementById('p-readout').textContent = val ? `${label}: ${val} cm` : label;
+    const g = document.getElementById('pv-' + zone);
+    const t = document.getElementById('pt-' + zone);
+    if (g && t) {
+        if (val) { t.textContent = val; g.classList.add('visible'); }
+        else { g.classList.remove('visible'); }
+    }
+}
+function focusP(zone, label) {
+    const inp = document.querySelector(`input[name="${zone}"]`);
+    if (inp) { inp.focus(); hlZone(zone, label, inp.value); }
+}
+</script>
+{% endblock %}

@@ -4,7 +4,7 @@
     {% for order in orders %}
     <div class="order-row {% if order.status == 'delivered' %}is-delivered{% endif %}">
         <div>
-            <div class="order-client">{{ order.customer.full_name }}</div>
+            <a href="{% url 'atelier:customer_detail' order.customer.id %}" class="order-client" style="display:block;">{{ order.customer.full_name }}</a>
             <span class="order-phone">{{ order.customer.phone }}</span>
         </div>
 

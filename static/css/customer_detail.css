@@ -1,0 +1,308 @@
+/* Customer Profile & Saved Mannequin Styles - Masoorin (Dark & Light) */
+.profile-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+    transition: color 0.2s ease;
+}
+
+.profile-back:hover {
+    color: var(--gold-text);
+}
+
+.profile-header {
+    position: relative;
+    background: var(--featured-bg);
+    border: 1px solid var(--wine-border);
+    border-radius: 20px;
+    padding: 24px 26px;
+    margin-bottom: 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+}
+
+.profile-stitch {
+    position: absolute;
+    top: 0;
+    left: 24px;
+    right: 24px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0px, var(--gold) 7px, transparent 7px, transparent 14px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    opacity: 0.7;
+}
+
+.profile-name {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--heading);
+}
+
+.profile-meta {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.profile-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.profile-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: var(--card-shadow);
+}
+
+.profile-card-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--heading);
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.mannequin-split {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.m-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.m-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 9px 12px;
+    transition: border-color 0.2s ease;
+}
+
+.m-box:focus-within {
+    border-color: var(--gold);
+}
+
+[data-theme="light"] .m-box:focus-within {
+    border-color: var(--wine);
+}
+
+.m-box-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.m-box-head span:last-child {
+    color: var(--gold-text);
+    font-family: monospace;
+}
+
+.m-box input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--heading);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 800;
+    direction: ltr;
+    text-align: right;
+}
+
+.m-notes {
+    width: 100%;
+    background: var(--surface-deep);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 10px 12px;
+    color: var(--heading);
+    font-family: inherit;
+    font-size: 13.5px;
+    resize: vertical;
+    min-height: 70px;
+    max-height: 140px;
+    outline: none;
+    margin-bottom: 14px;
+}
+
+.m-stage {
+    background:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px),
+        var(--surface-deep);
+    background-size: 20px 20px;
+    border: 1px solid var(--wine-border);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.m-readout {
+    background: var(--surface);
+    border: 1px solid var(--gold);
+    color: var(--heading);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+}
+
+.m-svg {
+    width: 100%;
+    max-width: 195px;
+    height: auto;
+}
+
+.m-body {
+    fill: var(--wine-soft);
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
+    stroke-linejoin: miter;
+}
+
+.m-zone {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-dasharray: 4 4;
+    opacity: 0.45;
+    transition: all 0.25s ease;
+    cursor: pointer;
+}
+
+.m-zone.active {
+    stroke: var(--gold-light);
+    stroke-width: 2.8;
+    stroke-dasharray: none;
+    opacity: 1;
+}
+
+[data-theme="light"] .m-zone.active {
+    stroke: var(--wine);
+}
+
+.m-val-group {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+}
+
+.m-val-group.visible {
+    opacity: 1;
+}
+
+.m-val-bg {
+    fill: var(--surface);
+    stroke: var(--gold);
+    stroke-width: 1;
+}
+
+[data-theme="light"] .m-val-bg {
+    stroke: var(--wine);
+}
+
+.m-val-text {
+    fill: var(--heading);
+    font-size: 9.5px;
+    font-weight: 800;
+    font-family: inherit;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* Client Order History */
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.history-item {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-right: 3px solid var(--wine);
+    border-radius: 14px;
+    padding: 14px 16px;
+}
+
+.history-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.history-garment {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.history-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--gold-soft);
+    color: var(--gold-text);
+}
+
+.history-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.history-vip {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold-text);
+}
+
+@media (max-width: 900px) {
+    .profile-grid, .mannequin-split {
+        grid-template-columns: 1fr;
+    }
+    .m-stage {
+        order: -1;
+    }
+}

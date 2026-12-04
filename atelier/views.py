@@ -426,3 +426,34 @@ def update_order_status(request, order_id):
         "atelier/partials/orders_list.html",
         _dashboard_orders_context(atelier),
     )
+
+
+@login_required
+def customer_detail(request, customer_id):
+    """Display and update a single customer's mannequin measurements and order history."""
+    atelier = _get_user_atelier(request.user)
+    customer = get_object_or_404(Customer, id=customer_id, atelier=atelier)
+
+    if request.method == "POST":
+        notes = request.POST.get("notes", "").strip()
+        measure_fields = {
+            f: request.POST.get(f) or None
+            for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
+        }
+        Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+        customer.notes = notes
+        customer.save(update_fields=["notes"])
+        return redirect("atelier:customer_detail", customer_id=customer.id)
+
+    measurement = customer.measurements.first()
+    orders = customer.orders.all()
+    return render(
+        request,
+        "atelier/customer_detail.html",
+        {
+            "atelier": atelier,
+            "customer": customer,
+            "measurement": measurement,
+            "orders": orders,
+        },
+    )
