@@ -87,3 +87,12 @@ def to_jalali(value):
         value = value.date()
     jy, jm, jd = gregorian_to_jalali(value.year, value.month, value.day)
     return f"{jy:04d}/{jm:02d}/{jd:02d}"
+
+
+@register.filter
+def toman(value):
+    """Format an integer amount with 3-digit comma separators."""
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return value

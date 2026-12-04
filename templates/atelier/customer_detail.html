@@ -100,7 +100,7 @@
                 </div>
                 <div class="history-meta">
                     <span>پرو: {{ o.fitting_date|to_jalali|default:"نامشخص" }}</span>
-                    <span>مبلغ: {{ o.total_price|intcomma }} تومان</span>
+                    <span>مبلغ: {{ o.total_price|toman }} تومان</span>
                 </div>
                 <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" class="history-vip">مشاهده پرتال VIP ({{ o.tracking_code }})</a>
             </div>

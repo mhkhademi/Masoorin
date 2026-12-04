@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static humanize %}
+{% load static jalali_tags %}
 
 {% block title %}پنل مدیریت مزون | ماسورین{% endblock %}
 
@@ -36,7 +36,7 @@
     </div>
     <div class="stat-card">
         <div class="stat-label">مانده‌حساب جاری</div>
-        <div class="stat-value">{{ pending_balance|intcomma }} <span class="stat-unit">تومان</span></div>
+        <div class="stat-value">{{ pending_balance|toman }} <span class="stat-unit">تومان</span></div>
     </div>
 </section>
 

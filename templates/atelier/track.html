@@ -94,18 +94,18 @@
                 <div class="vip-finance">
                     <div class="vip-fin-row">
                         <span>مبلغ کل سفارش</span>
-                        <strong>{{ order.total_price|intcomma }} تومان</strong>
+                        <strong>{{ order.total_price|toman }} تومان</strong>
                     </div>
                     <div class="vip-fin-row">
                         <span>بیعانه پرداخت‌شده</span>
-                        <strong>{{ order.deposit|intcomma }} تومان</strong>
+                        <strong>{{ order.deposit|toman }} تومان</strong>
                     </div>
                     <div class="vip-fin-row total">
                         <span>مانده‌حساب هنگام تحویل</span>
                         {% if order.remaining_balance == 0 %}
                         <strong>تسویه کامل</strong>
                         {% else %}
-                        <strong>{{ order.remaining_balance|intcomma }} تومان</strong>
+                        <strong>{{ order.remaining_balance|toman }} تومان</strong>
                         {% endif %}
                     </div>
                 </div>

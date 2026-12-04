@@ -1,48 +1,80 @@
-{% load humanize jalali_tags %}
+{% load jalali_tags %}
 {% if orders %}
 <div class="orders-stack">
     {% for order in orders %}
-    <div class="order-row {% if order.status == 'delivered' %}is-delivered{% endif %}">
-        <div>
-            <a href="{% url 'atelier:customer_detail' order.customer.id %}" class="order-client" style="display:block;">{{ order.customer.full_name }}</a>
-            <span class="order-phone">{{ order.customer.phone }}</span>
+    <article class="order-card {% if order.status == 'delivered' %}is-delivered{% endif %}">
+        <div class="order-card-top">
+            <div class="order-identity">
+                <a href="{% url 'atelier:customer_detail' order.customer.id %}" class="order-client">
+                    {{ order.customer.full_name }}
+                </a>
+                <span class="order-dot">•</span>
+                <span class="order-phone">{{ order.customer.phone }}</span>
+                <span class="order-dot">•</span>
+                <span class="order-garment-pill">{{ order.garment_type }}</span>
+            </div>
+
+            <div class="order-top-actions">
+                <span class="order-code-tag">{{ order.tracking_code }}</span>
+                <a href="{% url 'atelier:track_order' order.tracking_code %}" target="_blank" class="order-vip-btn">
+                    پرتال VIP
+                </a>
+            </div>
         </div>
 
-        <div>
-            <div class="order-garment">{{ order.garment_type }}</div>
-            <div class="order-meta">ثبت: {{ order.created_at|to_jalali }}</div>
-        </div>
+        <div class="order-card-body">
+            <div class="order-info-block">
+                <div class="info-mini-row">
+                    <span>موعد پرو:</span>
+                    <strong>{{ order.fitting_date|to_jalali|default:"تعیین نشده" }}</strong>
+                </div>
+                <div class="info-mini-row">
+                    <span>تاریخ تحویل:</span>
+                    <strong>{{ order.delivery_date|to_jalali|default:"تعیین نشده" }}</strong>
+                </div>
+            </div>
 
-        <div>
-            <div class="order-meta">موعد پرو</div>
-            <div class="order-price">{{ order.fitting_date|to_jalali|default:"تعیین نشده" }}</div>
-        </div>
+            <div class="order-info-block">
+                <div class="info-mini-row">
+                    <span>مبلغ کل:</span>
+                    <strong>{{ order.total_price|toman }} تومان</strong>
+                </div>
+                <div class="info-mini-row">
+                    <span>بیعانه:</span>
+                    <strong>{{ order.deposit|toman }} تومان</strong>
+                </div>
+                <div class="info-mini-row balance">
+                    <span>مانده‌حساب:</span>
+                    {% if order.remaining_balance == 0 %}
+                    <strong class="settled">تسویه کامل ✓</strong>
+                    {% else %}
+                    <strong>{{ order.remaining_balance|toman }} تومان</strong>
+                    {% endif %}
+                </div>
+            </div>
 
-        <div>
-            <div class="order-meta">مبلغ کل / بیعانه</div>
-            <div class="order-price">{{ order.total_price|intcomma }} / {{ order.deposit|intcomma }}</div>
+            <div class="order-stages">
+                <span class="stages-label">وضعیت سفارش:</span>
+                <div class="stage-pills">
+                    {% for val, label in status_choices %}
+                    <button type="button"
+                            class="stage-pill {% if order.status == val %}active{% endif %}"
+                            hx-post="{% url 'atelier:update_order_status' order.id %}"
+                            hx-vals='{"status": "{{ val }}"}'
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#orders-list"
+                            hx-swap="innerHTML">
+                        {{ label }}
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
         </div>
-
-        <div>
-            <select class="status-select"
-                    name="status"
-                    hx-post="{% url 'atelier:update_order_status' order.id %}"
-                    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-                    hx-target="#orders-list"
-                    hx-swap="innerHTML">
-                {% for val, label in status_choices %}
-                <option value="{{ val }}" {% if order.status == val %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
-            <a href="{% url 'atelier:track_order' order.tracking_code %}" target="_blank" class="order-track-link">
-                لینک VIP ({{ order.tracking_code }})
-            </a>
-        </div>
-    </div>
+    </article>
     {% endfor %}
 </div>
 {% else %}
 <div class="empty-state">
-    هنوز سفارشی مطابق این فیلتر ثبت نشده است. از دکمه «+ سفارش جدید» اولین سفارش را ثبت کنید.
+    هنوز سفارشی مطابق این فیلتر ثبت نشده است. از دکمه «+ ثبت سفارش جدید» اولین سفارش را ثبت کنید.
 </div>
 {% endif %}
