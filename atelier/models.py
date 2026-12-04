@@ -160,6 +160,20 @@ class Order(models.Model):
     def progress_percent(self) -> int:
         return {1: 25, 2: 55, 3: 80, 4: 100}.get(self.progress_step, 25)
 
+    @property
+    def next_status(self) -> str | None:
+        transitions = {
+            self.Status.REGISTERED: self.Status.CUTTING,
+            self.Status.CUTTING: self.Status.READY_FOR_FITTING,
+            self.Status.READY_FOR_FITTING: self.Status.DELIVERED,
+        }
+        return transitions.get(self.status)
+
+    @property
+    def next_status_label(self) -> str | None:
+        nxt = self.next_status
+        return dict(self.Status.choices).get(nxt) if nxt else None
+
     def __str__(self) -> str:
         return f"{self.garment_type} - {self.customer.full_name}"
 

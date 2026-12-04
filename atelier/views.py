@@ -414,11 +414,11 @@ def create_order(request):
 @login_required
 @require_POST
 def update_order_status(request, order_id):
-    """Update order status inline via HTMX."""
+    """Advance an order strictly to its next sequential status via HTMX."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
     new_status = request.POST.get("status", "")
-    if new_status in dict(Order.Status.choices):
+    if order.next_status and new_status == order.next_status:
         order.status = new_status
         order.save(update_fields=["status"])
     return render(
