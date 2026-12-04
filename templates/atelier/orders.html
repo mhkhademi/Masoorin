@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}همه سفارش‌ها | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">آرشیو و مدیریت کامل</div>
+        <h1 class="cockpit-title">همه سفارش‌های {{ atelier.name|default:"مزون" }}</h1>
+        <div class="cockpit-sub">جستجو، فیلتر وضعیت و مدیریت تمام سفارش‌ها</div>
+    </div>
+    <div class="cockpit-actions">
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+    </div>
+</section>
+
+<section class="panel-card">
+    <div class="panel-toolbar">
+        <div class="search-box">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="q"
+                   class="search-input"
+                   placeholder="جستجوی نام مشتری، شماره یا نوع لباس..."
+                   hx-get="{% url 'atelier:orders_page' %}"
+                   hx-trigger="keyup changed delay:250ms, search"
+                   hx-target="#orders-list"
+                   hx-include="#status-filter-input">
+        </div>
+
+        <input type="hidden" id="status-filter-input" name="status" value="">
+        <div class="filter-pills">
+            <button type="button" class="filter-pill active" onclick="filterOrders(this, '')">همه</button>
+            {% for val, label in status_choices %}
+            <button type="button" class="filter-pill" onclick="filterOrders(this, '{{ val }}')">{{ label }}</button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div id="orders-list">
+        {% include "atelier/partials/orders_list.html" %}
+    </div>
+</section>
+
+<script>
+function filterOrders(btn, statusVal) {
+    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('status-filter-input').value = statusVal;
+    const q = document.querySelector('.search-input').value;
+    htmx.ajax('GET', `{% url 'atelier:orders_page' %}?status=${encodeURIComponent(statusVal)}&q=${encodeURIComponent(q)}`, '#orders-list');
+}
+</script>
+{% endblock %}

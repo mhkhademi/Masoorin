@@ -40,33 +40,80 @@
     </div>
 </section>
 
-<section class="panel-card">
-    <div class="panel-toolbar">
-        <div class="search-box">
-            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input type="search"
-                   name="q"
-                   class="search-input"
-                   placeholder="جستجوی نام مشتری، شماره یا نوع لباس..."
-                   hx-get="{% url 'atelier:dashboard' %}"
-                   hx-trigger="keyup changed delay:250ms, search"
-                   hx-target="#orders-list"
-                   hx-include="#status-filter-input">
-        </div>
+<div class="cockpit-grid">
+    <div style="display:flex;flex-direction:column;gap:20px;">
+        <section class="panel-card">
+            <div class="panel-head-row">
+                <h2 class="panel-head-title">نوبت‌های پرو پیش‌رو</h2>
+                <a href="{% url 'atelier:orders_page' %}" class="panel-link">همه سفارش‌ها ←</a>
+            </div>
+            {% if upcoming_fittings %}
+            <div class="fittings-grid">
+                {% for f in upcoming_fittings %}
+                <a href="{% url 'atelier:customer_detail' f.customer.id %}" class="fitting-mini-card">
+                    <div>
+                        <div class="fitting-mini-name">{{ f.customer.full_name }}</div>
+                        <div class="fitting-mini-sub">{{ f.garment_type }}</div>
+                    </div>
+                    <span class="fitting-mini-date">{{ f.fitting_date|to_jalali|default:"آماده پرو" }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding:20px;">نوبت پرو نزدیک ثبت نشده است.</div>
+            {% endif %}
+        </section>
 
-        <input type="hidden" id="status-filter-input" name="status" value="">
-        <div class="filter-pills">
-            <button type="button" class="filter-pill active" onclick="filterOrders(this, '')">همه</button>
-            {% for val, label in status_choices %}
-            <button type="button" class="filter-pill" onclick="filterOrders(this, '{{ val }}')">{{ label }}</button>
-            {% endfor %}
-        </div>
+        <section class="panel-card">
+            <div class="panel-head-row">
+                <h2 class="panel-head-title">سفارش‌های جاری اخیر</h2>
+                <a href="{% url 'atelier:orders_page' %}" class="panel-link">مشاهده همه ({{ active_orders }}) ←</a>
+            </div>
+            <div id="orders-list">
+                {% include "atelier/partials/orders_list.html" %}
+            </div>
+        </section>
     </div>
 
-    <div id="orders-list">
-        {% include "atelier/partials/orders_list.html" %}
-    </div>
-</section>
+    <aside class="cockpit-side">
+        <section class="panel-card">
+            <div class="panel-head-row">
+                <h2 class="panel-head-title">وضعیت کارگاه در یک نگاه</h2>
+            </div>
+            <div class="pipeline-list">
+                {% for s in stage_stats %}
+                <div>
+                    <div class="pipeline-row-head">
+                        <span>{{ s.label }}</span>
+                        <strong>{{ s.count }}</strong>
+                    </div>
+                    <div class="pipeline-track">
+                        <div class="pipeline-fill" style="width: {{ s.pct }}%;"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="panel-card">
+            <div class="panel-head-row">
+                <h2 class="panel-head-title">مشتریان اخیر</h2>
+            </div>
+            {% if recent_customers %}
+            <div class="recent-cust-list">
+                {% for c in recent_customers %}
+                <a href="{% url 'atelier:customer_detail' c.id %}" class="recent-cust-item">
+                    <span class="recent-cust-name">{{ c.full_name }}</span>
+                    <span class="recent-cust-phone">{{ c.phone }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state" style="padding:16px;">هنوز مشتری ثبت نشده است.</div>
+            {% endif %}
+        </section>
+    </aside>
+</div>
 
 <!-- Modal: New Customer & Interactive Mannequin Measurement -->
 <div id="modal-customer" class="modal-backdrop" onclick="if(event.target===this) closeModal('modal-customer')">

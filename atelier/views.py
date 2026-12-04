@@ -293,7 +293,66 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
 
 @login_required
 def dashboard(request):
-    """Render the main atelier cockpit dashboard with HTMX search/filter."""
+    """Render the focused daily atelier cockpit dashboard (urgent fittings, top 4 active orders, pipeline)."""
+    atelier = _get_user_atelier(request.user)
+    today = timezone.localdate()
+
+    if atelier:
+        customers = Customer.objects.filter(atelier=atelier)
+        all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
+        active_qs = all_orders.exclude(status=Order.Status.DELIVERED)
+        pending_balance = active_qs.aggregate(
+            total=Sum(F("total_price") - F("deposit"))
+        )["total"] or 0
+
+        upcoming_fittings = active_qs.filter(
+            Q(fitting_date__gte=today) | Q(status=Order.Status.READY_FOR_FITTING)
+        ).order_by("fitting_date")[:4]
+
+        total_orders_count = all_orders.count() or 1
+        stage_stats = [
+            {
+                "label": label,
+                "count": all_orders.filter(status=val).count(),
+                "pct": round((all_orders.filter(status=val).count() / total_orders_count) * 100),
+            }
+            for val, label in Order.Status.choices
+        ]
+
+        context = {
+            "atelier": atelier,
+            "customers": customers[:50],
+            "recent_customers": customers[:5],
+            "total_customers": customers.count(),
+            "active_orders": active_qs.count(),
+            "ready_for_fitting": all_orders.filter(status=Order.Status.READY_FOR_FITTING).count(),
+            "pending_balance": max(pending_balance, 0),
+            "upcoming_fittings": upcoming_fittings,
+            "orders": active_qs[:4],
+            "stage_stats": stage_stats,
+            "status_choices": Order.Status.choices,
+        }
+    else:
+        context = {
+            "atelier": None,
+            "customers": [],
+            "recent_customers": [],
+            "total_customers": 0,
+            "active_orders": 0,
+            "ready_for_fitting": 0,
+            "pending_balance": 0,
+            "upcoming_fittings": [],
+            "orders": [],
+            "stage_stats": [],
+            "status_choices": Order.Status.choices,
+        }
+
+    return render(request, "atelier/dashboard.html", context)
+
+
+@login_required
+def orders_page(request):
+    """Dedicated full orders list page with search and status filters."""
     atelier = _get_user_atelier(request.user)
     q = request.GET.get("q", "").strip()
     status_filter = request.GET.get("status", "").strip()
@@ -305,36 +364,14 @@ def dashboard(request):
             _dashboard_orders_context(atelier, q, status_filter),
         )
 
-    if atelier:
-        customers = Customer.objects.filter(atelier=atelier)
-        active_qs = Order.objects.filter(atelier=atelier).exclude(status=Order.Status.DELIVERED)
-        pending_balance = active_qs.aggregate(
-            total=Sum(F("total_price") - F("deposit"))
-        )["total"] or 0
-        context = {
+    return render(
+        request,
+        "atelier/orders.html",
+        {
             "atelier": atelier,
-            "customers": customers[:50],
-            "total_customers": customers.count(),
-            "active_orders": active_qs.count(),
-            "ready_for_fitting": Order.objects.filter(
-                atelier=atelier, status=Order.Status.READY_FOR_FITTING
-            ).count(),
-            "pending_balance": max(pending_balance, 0),
             **_dashboard_orders_context(atelier, q, status_filter),
-        }
-    else:
-        context = {
-            "atelier": None,
-            "customers": [],
-            "total_customers": 0,
-            "active_orders": 0,
-            "ready_for_fitting": 0,
-            "pending_balance": 0,
-            "orders": [],
-            "status_choices": Order.Status.choices,
-        }
-
-    return render(request, "atelier/dashboard.html", context)
+        },
+    )
 
 
 @login_required
