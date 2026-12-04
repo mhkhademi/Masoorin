@@ -312,6 +312,9 @@ document.addEventListener('click', () => {
 });
 function openModal(id) {
     document.getElementById(id).classList.add('open');
+    if (id === 'modal-order') {
+        validateOrderForm();
+    }
 }
 function closeModal(id) {
     document.getElementById(id).classList.remove('open');

@@ -284,6 +284,14 @@ textarea:-webkit-autofill {
     transition: transform 0.28s ease, box-shadow 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, filter 0.28s ease;
 }
 
+.btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    transform: none !important;
+    box-shadow: none !important;
+    filter: grayscale(0.25);
+}
+
 .btn-primary {
     background-color: var(--wine);
     color: #fff;
