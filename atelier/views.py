@@ -306,7 +306,7 @@ def dashboard(request):
         )["total"] or 0
 
         upcoming_fittings = active_qs.filter(
-            Q(fitting_date__gte=today) | Q(status=Order.Status.READY_FOR_FITTING)
+            status=Order.Status.READY_FOR_FITTING
         ).order_by("fitting_date")[:4]
 
         total_orders_count = all_orders.count() or 1
