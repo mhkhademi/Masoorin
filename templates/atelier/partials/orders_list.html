@@ -24,10 +24,10 @@
         </div>
 
         <div class="order-card-body">
-            <div class="order-info-block">
-                <div class="order-garment-box">
-                    <span class="garment-label">نوع لباس</span>
-                    <strong class="garment-title">{{ order.garment_type }}</strong>
+            <div class="order-subcard">
+                <div class="info-mini-row">
+                    <span>نوع لباس:</span>
+                    <strong>{{ order.garment_type }}</strong>
                 </div>
                 <div class="info-mini-row">
                     <span>موعد پرو:</span>
@@ -39,7 +39,7 @@
                 </div>
             </div>
 
-            <div class="order-info-block">
+            <div class="order-subcard">
                 <div class="info-mini-row">
                     <span>مبلغ کل:</span>
                     <strong>{{ order.total_price|toman }} تومان</strong>
@@ -58,9 +58,18 @@
                 </div>
             </div>
 
-            <div class="order-next-action">
+            <div class="order-subcard order-action-card">
+                <div class="stage-dots-row">
+                    <span class="stages-label">پیشرفت دوخت</span>
+                    <div class="stage-dots">
+                        <span class="s-dot {% if order.progress_step >= 1 %}on{% endif %}"></span>
+                        <span class="s-dot {% if order.progress_step >= 2 %}on{% endif %}"></span>
+                        <span class="s-dot {% if order.progress_step >= 3 %}on{% endif %}"></span>
+                        <span class="s-dot {% if order.progress_step >= 4 %}on{% endif %}"></span>
+                    </div>
+                </div>
+
                 {% if order.next_status %}
-                <span class="stages-label">تغییر به مرحله بعد:</span>
                 <button type="button"
                         class="btn btn-gold next-stage-btn"
                         hx-post="{% url 'atelier:update_order_status' order.id %}"
@@ -68,7 +77,7 @@
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                         hx-target="#orders-list"
                         hx-swap="innerHTML">
-                    <span>{{ order.next_status_label }}</span>
+                    <span>مرحله بعد: {{ order.next_status_label }}</span>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                 </button>
                 {% else %}

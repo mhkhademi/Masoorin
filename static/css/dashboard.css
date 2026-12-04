@@ -275,74 +275,22 @@
     border-color: rgba(16, 185, 129, 0.35);
 }
 
-.order-garment-box {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 12px;
-    margin-bottom: 4px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-}
-
-.garment-label {
-    font-size: 11.5px;
-    color: var(--text-muted);
-    font-weight: 600;
-}
-
-.garment-title {
-    font-size: 13.5px;
-    font-weight: 800;
-    color: var(--heading);
-}
-
-.order-top-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.order-code-tag {
-    font-family: monospace;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--text-muted);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    padding: 4px 10px;
-    border-radius: 8px;
-    direction: ltr;
-}
-
-.order-vip-btn {
-    font-size: 12px;
-    font-weight: 700;
-    padding: 5px 12px;
-    border-radius: 8px;
-    background: var(--gold-soft);
-    color: var(--gold-text);
-    border: 1px solid rgba(212, 175, 55, 0.35);
-    transition: opacity 0.2s ease;
-}
-
-.order-vip-btn:hover {
-    opacity: 0.85;
-}
-
 .order-card-body {
     display: grid;
-    grid-template-columns: 0.85fr 1fr 1.35fr;
-    gap: 16px;
-    align-items: center;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    align-items: stretch;
 }
 
-.order-info-block {
+.order-subcard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 13px 15px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    justify-content: space-between;
+    gap: 8px;
 }
 
 .info-mini-row {
@@ -368,29 +316,54 @@
     color: var(--success);
 }
 
-.order-next-action {
+.order-action-card {
+    justify-content: space-between;
+}
+
+.stage-dots-row {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
+    justify-content: space-between;
+    align-items: center;
 }
 
 .stages-label {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--text-muted);
     font-weight: 600;
 }
 
+.stage-dots {
+    display: flex;
+    gap: 5px;
+}
+
+.s-dot {
+    width: 18px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+}
+
+.s-dot.on {
+    background: var(--gold);
+    border-color: transparent;
+}
+
+[data-theme="light"] .s-dot.on {
+    background: var(--wine);
+}
+
 .next-stage-btn {
-    padding: 9px 16px;
-    font-size: 13px;
+    padding: 9px 14px;
+    font-size: 12.5px;
     border-radius: 10px;
     width: 100%;
     justify-content: space-between;
 }
 
 .order-done-pill {
-    padding: 8px 14px;
+    padding: 9px 14px;
     border-radius: 10px;
     background: var(--success-bg);
     color: var(--success);
