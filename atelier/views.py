@@ -309,12 +309,11 @@ def dashboard(request):
             status=Order.Status.READY_FOR_FITTING
         ).order_by("fitting_date")[:4]
 
-        total_orders_count = all_orders.count() or 1
         stage_stats = [
             {
+                "status": val,
                 "label": label,
                 "count": all_orders.filter(status=val).count(),
-                "pct": round((all_orders.filter(status=val).count() / total_orders_count) * 100),
             }
             for val, label in Order.Status.choices
         ]
@@ -369,6 +368,7 @@ def orders_page(request):
         "atelier/orders.html",
         {
             "atelier": atelier,
+            "active_status": status_filter,
             **_dashboard_orders_context(atelier, q, status_filter),
         },
     )

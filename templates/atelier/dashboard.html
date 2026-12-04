@@ -80,17 +80,12 @@
             <div class="panel-head-row">
                 <h2 class="panel-head-title">وضعیت کارگاه در یک نگاه</h2>
             </div>
-            <div class="pipeline-list">
+            <div class="pipeline-grid">
                 {% for s in stage_stats %}
-                <div>
-                    <div class="pipeline-row-head">
-                        <span>{{ s.label }}</span>
-                        <strong>{{ s.count }}</strong>
-                    </div>
-                    <div class="pipeline-track">
-                        <div class="pipeline-fill" style="width: {{ s.pct }}%;"></div>
-                    </div>
-                </div>
+                <a href="{% url 'atelier:orders_page' %}?status={{ s.status }}" class="pipeline-tile {% if s.status == 'fitting' %}is-fitting{% elif s.status == 'delivered' %}is-delivered{% endif %}">
+                    <span class="pipeline-tile-label">{{ s.label }}</span>
+                    <span class="pipeline-tile-count">{{ s.count }}</span>
+                </a>
                 {% endfor %}
             </div>
         </section>

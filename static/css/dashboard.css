@@ -186,32 +186,47 @@
     white-space: nowrap;
 }
 
-/* Workshop Pipeline Bars */
-.pipeline-list {
+/* Workshop Pipeline 2x2 Clickable Grid */
+.pipeline-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.pipeline-tile {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 13px 14px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 6px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
-.pipeline-row-head {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12.5px;
-    color: var(--text);
-    margin-bottom: 5px;
+.pipeline-tile:hover {
+    border-color: var(--wine-border);
+    transform: translateY(-2px);
 }
 
-.pipeline-track {
-    height: 7px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    overflow: hidden;
+.pipeline-tile-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 600;
 }
 
-.pipeline-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--wine), var(--gold));
+.pipeline-tile-count {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--heading);
+}
+
+.pipeline-tile.is-fitting .pipeline-tile-count {
+    color: var(--gold-text);
+}
+
+.pipeline-tile.is-delivered .pipeline-tile-count {
+    color: var(--success);
 }
 
 /* Recent Customers List */
