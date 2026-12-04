@@ -67,7 +67,7 @@
                     <div class="vip-step {% if order.progress_step > step.num %}done{% elif order.progress_step == step.num %}current{% endif %}">
                         <div class="vip-step-dot">
                             {% if order.progress_step > step.num %}
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                             {% else %}
                             {{ step.num }}
                             {% endif %}
