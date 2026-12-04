@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -37,6 +38,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.humanize',
     'atelier',
 ]
 
@@ -122,3 +124,22 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+LOGIN_URL = '/auth/'
+LOGIN_REDIRECT_URL = '/dashboard/'
+
+# SMS Provider Configuration ('melipayamak', 'smsir', 'kavenegar', or '' for local dev)
+SMS_PROVIDER = os.environ.get('SMS_PROVIDER', '').lower()
+
+# Kavenegar
+KAVENEGAR_API_KEY = os.environ.get('KAVENEGAR_API_KEY', '')
+KAVENEGAR_OTP_TEMPLATE = os.environ.get('KAVENEGAR_OTP_TEMPLATE', 'masoorin-otp')
+
+# SMS.ir
+SMSIR_API_KEY = os.environ.get('SMSIR_API_KEY', '')
+SMSIR_TEMPLATE_ID = os.environ.get('SMSIR_TEMPLATE_ID', '')
+
+# MeliPayamak
+MELIPAYAMAK_USERNAME = os.environ.get('MELIPAYAMAK_USERNAME', '')
+MELIPAYAMAK_PASSWORD = os.environ.get('MELIPAYAMAK_PASSWORD', '')
+MELIPAYAMAK_BODY_ID = os.environ.get('MELIPAYAMAK_BODY_ID', '')

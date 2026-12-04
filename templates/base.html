@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}ماسورین | دستیار هوشمند مدیریت مزون و خیاطی{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{% static 'images/favicon.svg' %}">
     <script>
         (function() {
             const saved = localStorage.getItem('masoorin-theme');
@@ -65,8 +66,13 @@
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
                 </button>
-                <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">ورود مزون</a>
-                <a href="{% url 'atelier:landing' %}#pricing" class="btn btn-gold">شروع رایگان</a>
+                {% if request.user.is_authenticated %}
+                <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">پنل مزون</a>
+                <a href="{% url 'atelier:logout' %}" class="btn btn-outline">خروج</a>
+                {% else %}
+                <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع رایگان</a>
+                {% endif %}
             </div>
         </div>
     </header>

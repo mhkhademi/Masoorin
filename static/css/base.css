@@ -216,14 +216,19 @@ textarea:-webkit-autofill {
     gap: 10px;
 }
 
+.header-actions .btn {
+    height: 44px;
+    padding: 0 18px;
+}
+
 /* Animated Theme Toggle */
 .theme-toggle {
     position: relative;
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
     color: var(--gold-text);
     cursor: pointer;
     display: inline-flex;
@@ -292,15 +297,15 @@ textarea:-webkit-autofill {
 }
 
 .btn-gold {
-    background-color: var(--gold);
-    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.04));
-    color: #141418;
+    background-color: var(--gold-light);
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.03));
+    color: #0A0A0D;
     box-shadow: 0 8px 22px rgba(212, 175, 55, 0.25);
 }
 
 .btn-gold:hover {
     transform: translateY(-2px);
-    background-color: var(--gold-light);
+    filter: brightness(1.06);
     box-shadow: 0 12px 28px rgba(212, 175, 55, 0.38);
 }
 

@@ -1,19 +1,27 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static humanize %}
 
-{% block title %}داشبورد مزون | ماسورین{% endblock %}
+{% block title %}پنل مدیریت مزون | ماسورین{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <h1 class="page-title">داشبورد مزون</h1>
-    <a href="/admin/atelier/order/add/" class="btn btn-primary">+ ثبت سفارش جدید</a>
-</div>
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">میز کار هوشمند مزون</div>
+        <h1 class="cockpit-title">{{ atelier.name|default:"مزون من" }}</h1>
+        <div class="cockpit-sub">خوش آمدید {{ request.user.first_name|default:request.user.username }} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو</div>
+    </div>
+    <div class="cockpit-actions">
+        <button type="button" class="btn btn-outline" onclick="openModal('modal-customer')">+ مشتری و اندازه جدید</button>
+        <button type="button" class="btn btn-gold" onclick="openModal('modal-order')">+ ثبت سفارش جدید</button>
+    </div>
+</section>
 
-<div class="stats-grid">
+<section class="stats-grid">
     <div class="stat-card">
         <div class="stat-label">کل مشتریان</div>
         <div class="stat-value">{{ total_customers }}</div>
@@ -22,49 +30,323 @@
         <div class="stat-label">سفارش‌های فعال</div>
         <div class="stat-value">{{ active_orders }}</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card highlight">
         <div class="stat-label">آماده پرو</div>
         <div class="stat-value">{{ ready_for_fitting }}</div>
     </div>
+    <div class="stat-card">
+        <div class="stat-label">مانده‌حساب جاری</div>
+        <div class="stat-value">{{ pending_balance|intcomma }} <span class="stat-unit">تومان</span></div>
+    </div>
+</section>
+
+<section class="panel-card">
+    <div class="panel-toolbar">
+        <div class="search-box">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="q"
+                   class="search-input"
+                   placeholder="جستجوی نام مشتری، شماره یا نوع لباس..."
+                   hx-get="{% url 'atelier:dashboard' %}"
+                   hx-trigger="keyup changed delay:250ms, search"
+                   hx-target="#orders-list"
+                   hx-include="#status-filter-input">
+        </div>
+
+        <input type="hidden" id="status-filter-input" name="status" value="">
+        <div class="filter-pills">
+            <button type="button" class="filter-pill active" onclick="filterOrders(this, '')">همه</button>
+            {% for val, label in status_choices %}
+            <button type="button" class="filter-pill" onclick="filterOrders(this, '{{ val }}')">{{ label }}</button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div id="orders-list">
+        {% include "atelier/partials/orders_list.html" %}
+    </div>
+</section>
+
+<!-- Modal: New Customer & Interactive Mannequin Measurement -->
+<div id="modal-customer" class="modal-backdrop" onclick="if(event.target===this) closeModal('modal-customer')">
+    <div class="modal-box modal-box-wide">
+        <div class="modal-head">
+            <h2>ثبت مشتری و مانکن اندازه‌گیری</h2>
+            <button type="button" class="modal-close" onclick="closeModal('modal-customer')">×</button>
+        </div>
+        <form method="post" action="{% url 'atelier:create_customer' %}">
+            {% csrf_token %}
+            <div class="mannequin-layout">
+                <div>
+                    <div class="modal-grid-2">
+                        <div class="m-group">
+                            <label class="m-label">نام و نام خانوادگی</label>
+                            <input type="text" name="full_name" class="m-input" placeholder="مثلاً سارا محمدی" required>
+                        </div>
+                        <div class="m-group">
+                            <label class="m-label">شماره موبایل</label>
+                            <input type="tel" name="phone" class="m-input" dir="ltr" placeholder="09123456789" required>
+                        </div>
+                    </div>
+
+                    <div class="m-label" style="margin-bottom:8px;">اندازه‌های پایه (برای هایلایت روی مانکن کلیک کنید)</div>
+                    <div class="measure-cards-grid">
+                        <div class="measure-card-input">
+                            <div class="measure-card-label"><span>دور سینه</span><span class="measure-unit">cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="bust" placeholder="۹۲" onkeydown="blockNegative(event)" onfocus="highlightZone('bust', 'دور سینه', this.value)" oninput="sanitizePositive(this); highlightZone('bust', 'دور سینه', this.value)">
+                        </div>
+                        <div class="measure-card-input">
+                            <div class="measure-card-label"><span>دور کمر</span><span class="measure-unit">cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="waist" placeholder="۷۰" onkeydown="blockNegative(event)" onfocus="highlightZone('waist', 'دور کمر', this.value)" oninput="sanitizePositive(this); highlightZone('waist', 'دور کمر', this.value)">
+                        </div>
+                        <div class="measure-card-input">
+                            <div class="measure-card-label"><span>دور باسن</span><span class="measure-unit">cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="hip" placeholder="۹۸" onkeydown="blockNegative(event)" onfocus="highlightZone('hip', 'دور باسن', this.value)" oninput="sanitizePositive(this); highlightZone('hip', 'دور باسن', this.value)">
+                        </div>
+                        <div class="measure-card-input">
+                            <div class="measure-card-label"><span>سرشانه</span><span class="measure-unit">cm</span></div>
+                            <input type="number" min="0" max="150" step="0.5" name="shoulder" placeholder="۱۲" onkeydown="blockNegative(event)" onfocus="highlightZone('shoulder', 'سرشانه', this.value)" oninput="sanitizePositive(this); highlightZone('shoulder', 'سرشانه', this.value)">
+                        </div>
+                        <div class="measure-card-input">
+                            <div class="measure-card-label"><span>قد آستین</span><span class="measure-unit">cm</span></div>
+                            <input type="number" min="0" max="200" step="0.5" name="sleeve_length" placeholder="۵۸" onkeydown="blockNegative(event)" onfocus="highlightZone('sleeve_length', 'قد آستین', this.value)" oninput="sanitizePositive(this); highlightZone('sleeve_length', 'قد آستین', this.value)">
+                        </div>
+                        <div class="measure-card-input">
+                            <div class="measure-card-label"><span>قد لباس</span><span class="measure-unit">cm</span></div>
+                            <input type="number" min="0" max="300" step="0.5" name="garment_length" placeholder="۱۱۰" onkeydown="blockNegative(event)" onfocus="highlightZone('garment_length', 'قد لباس', this.value)" oninput="sanitizePositive(this); highlightZone('garment_length', 'قد لباس', this.value)">
+                        </div>
+                    </div>
+
+                    <div class="m-group">
+                        <label class="m-label">یادداشت الگو و فرم بدن</label>
+                        <textarea name="notes" rows="2" class="m-input" placeholder="مثلاً: افتادگی سرشانه راست یا مدل یقه..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-gold" style="width:100%;">ذخیره پرونده مشتری</button>
+                </div>
+
+                <div class="mannequin-stage">
+                    <div class="mannequin-live-pill" id="mannequin-readout">
+                        روی یک اندازه کلیک کنید
+                    </div>
+                    <svg class="mannequin-svg" viewBox="0 0 200 320" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Mannequin Stand -->
+                        <line x1="100" y1="245" x2="100" y2="305" stroke="var(--text-muted)" stroke-width="2.5" opacity="0.5"/>
+                        <path d="M72 305 L128 305" stroke="var(--text-muted)" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+                        <!-- Neck Cap -->
+                        <rect x="90" y="22" width="20" height="10" rx="4" fill="var(--gold)" opacity="0.7"/>
+                        <!-- Sharp Croquis Dressmaker Torso Silhouette -->
+                        <path class="m-body" d="M88 32 L112 32 L116 48 L149 63 L140 104 L125 148 L142 205 L136 245 L64 245 L58 205 L75 148 L60 104 L51 63 L84 48 Z"/>
+                        <!-- Center Seam Guide -->
+                        <line x1="100" y1="33" x2="100" y2="245" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 4" opacity="0.5"/>
+                        <!-- Shoulder Line -->
+                        <path id="zone-shoulder" class="m-zone" d="M52 63 Q70 53 86 49 M114 49 Q130 53 148 63" onclick="focusMeasure('shoulder', 'سرشانه')"/>
+                        <!-- Bust Line -->
+                        <path id="zone-bust" class="m-zone" d="M62 103 Q100 114 138 103" onclick="focusMeasure('bust', 'دور سینه')"/>
+                        <!-- Waist Line -->
+                        <path id="zone-waist" class="m-zone" d="M76 148 Q100 156 124 148" onclick="focusMeasure('waist', 'دور کمر')"/>
+                        <!-- Hip Line -->
+                        <path id="zone-hip" class="m-zone" d="M59 205 Q100 216 141 205" onclick="focusMeasure('hip', 'دور باسن')"/>
+                        <!-- Sleeve Guide -->
+                        <path id="zone-sleeve_length" class="m-zone" d="M155 66 Q162 115 165 168" onclick="focusMeasure('sleeve_length', 'قد آستین')"/>
+                        <!-- Garment Length Guide -->
+                        <path id="zone-garment_length" class="m-zone" d="M36 58 L36 246" onclick="focusMeasure('garment_length', 'قد لباس')"/>
+
+                        <!-- Live Measurement Value Badges on Mannequin -->
+                        <g id="val-shoulder" class="m-val-group"><rect class="m-val-bg" x="80" y="40" width="40" height="16" rx="8"/><text id="txt-shoulder" class="m-val-text" x="100" y="48"></text></g>
+                        <g id="val-bust" class="m-val-group"><rect class="m-val-bg" x="80" y="100.5" width="40" height="16" rx="8"/><text id="txt-bust" class="m-val-text" x="100" y="108.5"></text></g>
+                        <g id="val-waist" class="m-val-group"><rect class="m-val-bg" x="80" y="144" width="40" height="16" rx="8"/><text id="txt-waist" class="m-val-text" x="100" y="152"></text></g>
+                        <g id="val-hip" class="m-val-group"><rect class="m-val-bg" x="80" y="202.5" width="40" height="16" rx="8"/><text id="txt-hip" class="m-val-text" x="100" y="210.5"></text></g>
+                        <g id="val-sleeve_length" class="m-val-group"><rect class="m-val-bg" x="150" y="110" width="40" height="16" rx="8"/><text id="txt-sleeve_length" class="m-val-text" x="170" y="118"></text></g>
+                        <g id="val-garment_length" class="m-val-group"><rect class="m-val-bg" x="10" y="144" width="42" height="16" rx="8"/><text id="txt-garment_length" class="m-val-text" x="31" y="152"></text></g>
+                    </svg>
+                    <div style="font-size:11px;color:var(--text-muted);">الگوی آناتومی مزون ماسورین</div>
+                </div>
+            </div>
+        </form>
+    </div>
 </div>
 
-<div class="card">
-    <div class="card-title">
-        <span>سفارش‌ها و نوبت‌های پرو</span>
-        <a href="/admin/atelier/customer/add/" class="btn btn-outline">+ مشتری جدید</a>
+<!-- Modal: New Order -->
+<div id="modal-order" class="modal-backdrop" onclick="if(event.target===this) closeModal('modal-order')">
+    <div class="modal-box">
+        <div class="modal-head">
+            <h2>ثبت سفارش جدید</h2>
+            <button type="button" class="modal-close" onclick="closeModal('modal-order')">×</button>
+        </div>
+        <form method="post" action="{% url 'atelier:create_order' %}" onsubmit="return validateOrderForm()">
+            {% csrf_token %}
+            <div id="order-form-error" class="order-form-error"></div>
+            <div class="m-group">
+                <label class="m-label">انتخاب مشتری</label>
+                {% if customers %}
+                <input type="hidden" name="customer_id" id="selected-customer-id" value="{{ customers.0.id }}">
+                <div class="c-picker" id="customer-picker">
+                    <button type="button" class="c-picker-trigger" onclick="toggleCustomerPicker(event)">
+                        <span id="c-picker-label">{{ customers.0.full_name }} ({{ customers.0.phone }})</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="c-picker-dropdown" onclick="event.stopPropagation()">
+                        <input type="text" class="c-picker-search" placeholder="جستجوی نام یا شماره موبایل..." oninput="filterCustomers(this.value)">
+                        <div class="c-picker-list" id="c-picker-list">
+                            {% for c in customers %}
+                            <button type="button" class="c-picker-item {% if forloop.first %}selected{% endif %}" data-id="{{ c.id }}" data-text="{{ c.full_name }} {{ c.phone }}" onclick="selectCustomer(this, '{{ c.id }}', '{{ c.full_name }} ({{ c.phone }})')">
+                                <span>{{ c.full_name }}</span>
+                                <span class="c-picker-phone">{{ c.phone }}</span>
+                            </button>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <input type="hidden" name="customer_id" id="selected-customer-id" value="">
+                <div class="m-input" style="color:var(--text-muted);">ابتدا یک مشتری ثبت کنید</div>
+                {% endif %}
+            </div>
+            <div class="m-group">
+                <label class="m-label">نوع لباس / مدل سفارش</label>
+                <input type="text" name="garment_type" class="m-input" placeholder="مثلاً مانتو مجلسی کرپ" required>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">تاریخ پرو (شمسی)</label>
+                    <div class="date-input-wrap">
+                        <input type="text" data-jdp name="fitting_date" class="m-input" placeholder="انتخاب تاریخ پرو" readonly onchange="validateOrderForm()">
+                        <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    </div>
+                </div>
+                <div class="m-group">
+                    <label class="m-label">تاریخ تحویل (شمسی)</label>
+                    <div class="date-input-wrap">
+                        <input type="text" data-jdp name="delivery_date" class="m-input" placeholder="انتخاب تاریخ تحویل" readonly onchange="validateOrderForm()">
+                        <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">مبلغ کل (تومان)</label>
+                    <input type="text" inputmode="numeric" name="total_price" class="m-input" dir="ltr" placeholder="3,500,000" oninput="formatMoneyInput(this); validateOrderForm();">
+                </div>
+                <div class="m-group">
+                    <label class="m-label">بیعانه (تومان)</label>
+                    <input type="text" inputmode="numeric" name="deposit" class="m-input" dir="ltr" placeholder="1,500,000" oninput="formatMoneyInput(this); validateOrderForm();">
+                </div>
+            </div>
+            <button type="submit" id="order-submit-btn" class="btn btn-gold" style="width:100%;" {% if not customers %}disabled{% endif %}>ثبت سفارش</button>
+        </form>
     </div>
-
-    {% if orders %}
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>مشتری</th>
-                    <th>نوع لباس</th>
-                    <th>تاریخ پرو</th>
-                    <th>وضعیت</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for order in orders %}
-                <tr>
-                    <td>{{ order.customer.full_name }}</td>
-                    <td>{{ order.garment_type }}</td>
-                    <td>{{ order.fitting_date|default:"تعیین نشده" }}</td>
-                    <td>
-                        <span class="badge {% if order.status == 'delivered' %}badge-success{% endif %}">
-                            {{ order.get_status_display }}
-                        </span>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% else %}
-    <div class="empty-state">
-        هنوز سفارشی ثبت نشده است. از دکمه «ثبت سفارش جدید» اولین سفارش را وارد کنید.
-    </div>
-    {% endif %}
 </div>
+
+<script src="{% static 'js/jalali-picker.js' %}"></script>
+<script>
+function blockNegative(e) {
+    if (['-', '+', 'e', 'E'].includes(e.key)) {
+        e.preventDefault();
+    }
+}
+function sanitizePositive(el) {
+    if (el.value !== '' && parseFloat(el.value) < 0) {
+        el.value = '';
+    }
+}
+function formatMoneyInput(el) {
+    const digits = el.value.replace(/[^\d۰-۹٠-٩]/g, '')
+        .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+        .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    el.value = digits ? Number(digits).toLocaleString('en-US') : '';
+}
+function parseMoneyVal(name) {
+    const el = document.querySelector(`#modal-order input[name="${name}"]`);
+    if (!el || !el.value) return 0;
+    return parseInt(el.value.replace(/,/g, ''), 10) || 0;
+}
+function validateOrderForm() {
+    const errBox = document.getElementById('order-form-error');
+    const submitBtn = document.getElementById('order-submit-btn');
+    const custId = document.getElementById('selected-customer-id').value;
+    const total = parseMoneyVal('total_price');
+    const deposit = parseMoneyVal('deposit');
+    const fit = document.querySelector('#modal-order input[name="fitting_date"]').value;
+    const deliv = document.querySelector('#modal-order input[name="delivery_date"]').value;
+
+    let msg = '';
+    if (!custId) {
+        msg = 'لطفاً یک مشتری انتخاب کنید.';
+    } else if (deposit > total) {
+        msg = 'مبلغ بیعانه نمی‌تواند از مبلغ کل سفارش بیشتر باشد.';
+    } else if (fit && deliv && deliv < fit) {
+        msg = 'تاریخ تحویل نمی‌تواند قبل از تاریخ پرو باشد.';
+    }
+
+    if (msg) {
+        errBox.textContent = msg;
+        errBox.classList.add('show');
+        if (submitBtn) submitBtn.disabled = true;
+        return false;
+    }
+    errBox.classList.remove('show');
+    if (submitBtn && custId) submitBtn.disabled = false;
+    return true;
+}
+function toggleCustomerPicker(e) {
+    e.stopPropagation();
+    document.getElementById('customer-picker').classList.toggle('open');
+}
+function selectCustomer(btn, id, label) {
+    document.getElementById('selected-customer-id').value = id;
+    document.getElementById('c-picker-label').textContent = label;
+    document.querySelectorAll('.c-picker-item').forEach(el => el.classList.remove('selected'));
+    btn.classList.add('selected');
+    document.getElementById('customer-picker').classList.remove('open');
+}
+function filterCustomers(q) {
+    const term = q.trim().toLowerCase();
+    document.querySelectorAll('.c-picker-item').forEach(el => {
+        el.style.display = el.dataset.text.toLowerCase().includes(term) ? 'flex' : 'none';
+    });
+}
+document.addEventListener('click', () => {
+    const picker = document.getElementById('customer-picker');
+    if (picker) picker.classList.remove('open');
+});
+function openModal(id) {
+    document.getElementById(id).classList.add('open');
+}
+function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+}
+function filterOrders(btn, statusVal) {
+    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('status-filter-input').value = statusVal;
+    const q = document.querySelector('.search-input').value;
+    htmx.ajax('GET', `{% url 'atelier:dashboard' %}?status=${encodeURIComponent(statusVal)}&q=${encodeURIComponent(q)}`, '#orders-list');
+}
+function highlightZone(zone, label, val) {
+    document.querySelectorAll('.m-zone').forEach(el => el.classList.remove('active'));
+    const target = document.getElementById('zone-' + zone);
+    if (target) target.classList.add('active');
+    const readout = document.getElementById('mannequin-readout');
+    readout.innerHTML = val ? `${label}: <span>${val} cm</span>` : `${label} (در حال ثبت)`;
+
+    const badge = document.getElementById('val-' + zone);
+    const txt = document.getElementById('txt-' + zone);
+    if (badge && txt) {
+        if (val) {
+            txt.textContent = val;
+            badge.classList.add('visible');
+        } else {
+            badge.classList.remove('visible');
+        }
+    }
+}
+function focusMeasure(zone, label) {
+    const input = document.querySelector(`input[name="${zone}"]`);
+    if (input) {
+        input.focus();
+        highlightZone(zone, label, input.value);
+    }
+}
+</script>
 {% endblock %}

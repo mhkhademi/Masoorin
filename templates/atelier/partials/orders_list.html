@@ -1,0 +1,48 @@
+{% load humanize jalali_tags %}
+{% if orders %}
+<div class="orders-stack">
+    {% for order in orders %}
+    <div class="order-row {% if order.status == 'delivered' %}is-delivered{% endif %}">
+        <div>
+            <div class="order-client">{{ order.customer.full_name }}</div>
+            <span class="order-phone">{{ order.customer.phone }}</span>
+        </div>
+
+        <div>
+            <div class="order-garment">{{ order.garment_type }}</div>
+            <div class="order-meta">ثبت: {{ order.created_at|to_jalali }}</div>
+        </div>
+
+        <div>
+            <div class="order-meta">موعد پرو</div>
+            <div class="order-price">{{ order.fitting_date|to_jalali|default:"تعیین نشده" }}</div>
+        </div>
+
+        <div>
+            <div class="order-meta">مبلغ کل / بیعانه</div>
+            <div class="order-price">{{ order.total_price|intcomma }} / {{ order.deposit|intcomma }}</div>
+        </div>
+
+        <div>
+            <select class="status-select"
+                    name="status"
+                    hx-post="{% url 'atelier:update_order_status' order.id %}"
+                    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                    hx-target="#orders-list"
+                    hx-swap="innerHTML">
+                {% for val, label in status_choices %}
+                <option value="{{ val }}" {% if order.status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <a href="{% url 'atelier:track_order' order.tracking_code %}" target="_blank" class="order-track-link">
+                لینک VIP ({{ order.tracking_code }})
+            </a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    هنوز سفارشی مطابق این فیلتر ثبت نشده است. از دکمه «+ سفارش جدید» اولین سفارش را ثبت کنید.
+</div>
+{% endif %}

@@ -1,7 +1,17 @@
+import random
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import F, Q, Sum
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .models import ConsultationRequest, Customer, Order
+from .models import Atelier, ConsultationRequest, Customer, Measurement, OTPCode, Order
+from .sms import is_valid_iran_mobile, normalize_phone, send_otp_sms
+from .templatetags.jalali_tags import parse_jalali_or_iso
+
+User = get_user_model()
 
 
 def landing(request):
@@ -12,12 +22,10 @@ def landing(request):
 @require_POST
 def request_consultation(request):
     """Save a callback phone number submitted from the landing page via HTMX."""
-    phone = request.POST.get("phone", "").strip()
-    digits = "".join(ch for ch in phone if ch.isdigit())
-    if len(digits) < 10 or len(digits) > 13:
+    phone = normalize_phone(request.POST.get("phone", ""))
+    if not is_valid_iran_mobile(phone):
         return HttpResponse(
-            '<div class="consult-msg consult-error">لطفاً یک شماره موبایل معتبر وارد کنید (مثلاً 09123456789).</div>',
-            status=200,
+            '<div class="consult-msg consult-error">لطفاً یک شماره موبایل معتبر وارد کنید (مثلاً 09123456789).</div>'
         )
 
     ConsultationRequest.objects.create(phone=phone)
@@ -26,13 +34,395 @@ def request_consultation(request):
     )
 
 
-def dashboard(request):
-    """Render the main atelier dashboard with key metrics and recent orders."""
-    orders = Order.objects.select_related("customer").all()[:20]
-    context = {
-        "total_customers": Customer.objects.count(),
-        "active_orders": Order.objects.exclude(status=Order.Status.DELIVERED).count(),
-        "ready_for_fitting": Order.objects.filter(status=Order.Status.READY_FOR_FITTING).count(),
-        "orders": orders,
+def auth_page(request, default_tab="login"):
+    """Render unified Login, Register, and Forgot Password page."""
+    if request.user.is_authenticated:
+        return redirect("atelier:dashboard")
+    tab = request.GET.get("tab", default_tab)
+    if tab not in ("login", "register", "forgot"):
+        tab = "login"
+    return render(request, "atelier/auth.html", {"initial_tab": tab})
+
+
+@require_POST
+def login_submit(request):
+    """Authenticate an atelier owner via mobile number (or admin username) and password (HTMX)."""
+    raw_identifier = request.POST.get("phone", "").strip()
+    phone = normalize_phone(raw_identifier)
+    password = request.POST.get("password", "")
+
+    if not raw_identifier or not password:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">شماره موبایل و رمز عبور را به درستی وارد کنید.</div>'
+        )
+
+    is_phone = is_valid_iran_mobile(phone)
+    username = phone if is_phone else raw_identifier
+    user = authenticate(request, username=username, password=password)
+    if user is None:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">شماره موبایل یا رمز عبور اشتباه است.</div>'
+        )
+    if not is_phone and not (user.is_staff or user.is_superuser):
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">لطفاً شماره موبایل معتبر خود را وارد کنید.</div>'
+        )
+
+    login(request, user)
+    resp = HttpResponse("")
+    resp["HX-Redirect"] = "/dashboard/"
+    return resp
+
+
+@require_POST
+def register_send_otp(request):
+    """Validate registration data, store in session, and send OTP (HTMX)."""
+    atelier_name = request.POST.get("atelier_name", "").strip()
+    owner_name = request.POST.get("owner_name", "").strip()
+    phone = normalize_phone(request.POST.get("phone", ""))
+    password = request.POST.get("password", "")
+
+    if len(atelier_name) < 2 or len(owner_name) < 2:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">نام مزون و نام و نام خانوادگی را کامل وارد کنید.</div>'
+        )
+    if not is_valid_iran_mobile(phone):
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">شماره موبایل معتبر نیست (مثال: 09123456789).</div>'
+        )
+    if len(password) < 6:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">رمز عبور باید حداقل ۶ کاراکتر باشد.</div>'
+        )
+    if User.objects.filter(username=phone).exists():
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">این شماره موبایل قبلاً ثبت‌نام کرده است. از تب ورود استفاده کنید.</div>'
+        )
+
+    code = f"{random.randint(10000, 99999)}"
+    OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False).update(is_used=True)
+    OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.REGISTER)
+
+    ok, mode = send_otp_sms(phone, code)
+    if not ok:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{mode}</div>')
+
+    request.session["pending_register"] = {
+        "atelier_name": atelier_name,
+        "owner_name": owner_name,
+        "phone": phone,
+        "password": password,
     }
+    return render(
+        request,
+        "atelier/partials/otp_verify.html",
+        {"phone": phone, "dev_code": code if mode == "dev" else ""},
+    )
+
+
+@require_POST
+def register_verify_otp(request):
+    """Verify OTP, create User + Atelier, and log in (HTMX)."""
+    pending = request.session.get("pending_register")
+    if not pending:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">نشست ثبت‌نام منقضی شده است. لطفاً دوباره اطلاعات را وارد کنید.</div>'
+        )
+
+    code_input = normalize_phone(request.POST.get("code", ""))
+    phone = pending["phone"]
+    otp = OTPCode.objects.filter(
+        phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False
+    ).first()
+
+    if not otp or not otp.is_valid:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
+        )
+
+    if otp.code != code_input:
+        otp.attempts += 1
+        otp.save(update_fields=["attempts"])
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
+        )
+
+    with transaction.atomic():
+        otp.is_used = True
+        otp.save(update_fields=["is_used"])
+        user = User.objects.create_user(
+            username=phone,
+            password=pending["password"],
+            first_name=pending["owner_name"],
+        )
+        Atelier.objects.create(
+            name=pending["atelier_name"],
+            owner=user,
+            phone=phone,
+        )
+
+    request.session.pop("pending_register", None)
+    login(request, user)
+    resp = HttpResponse("")
+    resp["HX-Redirect"] = "/dashboard/"
+    return resp
+
+
+@require_POST
+def reset_send_otp(request):
+    """Send password reset OTP (HTMX)."""
+    phone = normalize_phone(request.POST.get("phone", ""))
+    if not is_valid_iran_mobile(phone):
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">لطفاً شماره موبایل معتبر وارد کنید.</div>'
+        )
+
+    if not User.objects.filter(username=phone).exists():
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">حسابی با این شماره موبایل پیدا نشد.</div>'
+        )
+
+    code = f"{random.randint(10000, 99999)}"
+    OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False).update(is_used=True)
+    OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.RESET)
+
+    ok, mode = send_otp_sms(phone, code)
+    if not ok:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{mode}</div>')
+
+    request.session["pending_reset_phone"] = phone
+    return render(
+        request,
+        "atelier/partials/reset_verify.html",
+        {"phone": phone, "dev_code": code if mode == "dev" else ""},
+    )
+
+
+@require_POST
+def reset_verify_otp(request):
+    """Verify OTP and set new password (HTMX)."""
+    phone = request.session.get("pending_reset_phone")
+    if not phone:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">نشست بازیابی منقضی شده است. لطفاً دوباره شماره را وارد کنید.</div>'
+        )
+
+    code_input = normalize_phone(request.POST.get("code", ""))
+    new_password = request.POST.get("new_password", "")
+    if len(new_password) < 6:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">رمز عبور جدید باید حداقل ۶ کاراکتر باشد.</div>'
+        )
+
+    otp = OTPCode.objects.filter(
+        phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False
+    ).first()
+    if not otp or not otp.is_valid:
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
+        )
+
+    if otp.code != code_input:
+        otp.attempts += 1
+        otp.save(update_fields=["attempts"])
+        return HttpResponse(
+            '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
+        )
+
+    user = User.objects.get(username=phone)
+    user.set_password(new_password)
+    user.save(update_fields=["password"])
+    otp.is_used = True
+    otp.save(update_fields=["is_used"])
+    request.session.pop("pending_reset_phone", None)
+
+    return HttpResponse(
+        '<div class="auth-alert auth-alert-success">رمز عبور با موفقیت تغییر کرد. الان می‌توانید وارد شوید.</div>'
+        '<button type="button" class="btn btn-gold auth-submit" onclick="switchAuthTab(\'login\')">بازگشت به صفحه ورود</button>'
+    )
+
+
+def logout_view(request):
+    """Log out the current user and redirect to landing page."""
+    logout(request)
+    return redirect("atelier:landing")
+
+
+def track_order(request, tracking_code):
+    """Public VIP tracking portal for a client's order (no login required)."""
+    order = get_object_or_404(
+        Order.objects.select_related("atelier", "customer"),
+        tracking_code=tracking_code.upper(),
+    )
+    steps = [
+        {"num": 1, "label": "ثبت سفارش", "desc": "اندازه‌ها و جزئیات مدل ثبت شد"},
+        {"num": 2, "label": "برش و دوخت", "desc": "لباس در حال برش و دوخت تخصصی است"},
+        {"num": 3, "label": "آماده پرو", "desc": "لباس آماده پرو در مزون است"},
+        {"num": 4, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
+    ]
+    return render(
+        request,
+        "atelier/track.html",
+        {"order": order, "steps": steps},
+    )
+
+
+def _get_user_atelier(user):
+    atelier = user.ateliers.first()
+    if not atelier and user.is_superuser:
+        atelier = Atelier.objects.first()
+    return atelier
+
+
+def _dashboard_orders_context(atelier, q="", status_filter=""):
+    if not atelier:
+        return {"orders": [], "status_choices": Order.Status.choices}
+
+    qs = Order.objects.filter(atelier=atelier).select_related("customer")
+    if q:
+        qs = qs.filter(
+            Q(customer__full_name__icontains=q)
+            | Q(customer__phone__icontains=q)
+            | Q(garment_type__icontains=q)
+        )
+    if status_filter in dict(Order.Status.choices):
+        qs = qs.filter(status=status_filter)
+
+    return {"orders": qs[:30], "status_choices": Order.Status.choices}
+
+
+@login_required
+def dashboard(request):
+    """Render the main atelier cockpit dashboard with HTMX search/filter."""
+    atelier = _get_user_atelier(request.user)
+    q = request.GET.get("q", "").strip()
+    status_filter = request.GET.get("status", "").strip()
+
+    if request.headers.get("HX-Request"):
+        return render(
+            request,
+            "atelier/partials/orders_list.html",
+            _dashboard_orders_context(atelier, q, status_filter),
+        )
+
+    if atelier:
+        customers = Customer.objects.filter(atelier=atelier)
+        active_qs = Order.objects.filter(atelier=atelier).exclude(status=Order.Status.DELIVERED)
+        pending_balance = active_qs.aggregate(
+            total=Sum(F("total_price") - F("deposit"))
+        )["total"] or 0
+        context = {
+            "atelier": atelier,
+            "customers": customers[:50],
+            "total_customers": customers.count(),
+            "active_orders": active_qs.count(),
+            "ready_for_fitting": Order.objects.filter(
+                atelier=atelier, status=Order.Status.READY_FOR_FITTING
+            ).count(),
+            "pending_balance": max(pending_balance, 0),
+            **_dashboard_orders_context(atelier, q, status_filter),
+        }
+    else:
+        context = {
+            "atelier": None,
+            "customers": [],
+            "total_customers": 0,
+            "active_orders": 0,
+            "ready_for_fitting": 0,
+            "pending_balance": 0,
+            "orders": [],
+            "status_choices": Order.Status.choices,
+        }
+
     return render(request, "atelier/dashboard.html", context)
+
+
+@login_required
+@require_POST
+def create_customer(request):
+    """Create a customer and optional initial measurements from dashboard modal."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return redirect("atelier:dashboard")
+
+    full_name = request.POST.get("full_name", "").strip()
+    phone = normalize_phone(request.POST.get("phone", ""))
+    notes = request.POST.get("notes", "").strip()
+
+    if full_name and phone:
+        customer = Customer.objects.create(
+            atelier=atelier,
+            full_name=full_name,
+            phone=phone,
+            notes=notes,
+        )
+        measure_fields = {
+            f: request.POST.get(f) or None
+            for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
+        }
+        if any(measure_fields.values()) or notes:
+            Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+
+    return redirect("atelier:dashboard")
+
+
+@login_required
+@require_POST
+def create_order(request):
+    """Create a new tailoring order from dashboard modal."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return redirect("atelier:dashboard")
+
+    customer_id = request.POST.get("customer_id")
+    garment_type = request.POST.get("garment_type", "").strip()
+    today = timezone.localdate()
+    fitting_date = parse_jalali_or_iso(request.POST.get("fitting_date", ""))
+    delivery_date = parse_jalali_or_iso(request.POST.get("delivery_date", ""))
+
+    if fitting_date and fitting_date < today:
+        fitting_date = today
+    if delivery_date and delivery_date < today:
+        delivery_date = today
+    if fitting_date and delivery_date and delivery_date < fitting_date:
+        delivery_date = fitting_date
+
+    total_price_raw = normalize_phone(request.POST.get("total_price") or "0").replace(",", "")
+    deposit_raw = normalize_phone(request.POST.get("deposit") or "0").replace(",", "")
+    total_price = max(int("".join(ch for ch in total_price_raw if ch.isdigit()) or 0), 0)
+    deposit = max(int("".join(ch for ch in deposit_raw if ch.isdigit()) or 0), 0)
+    if deposit > total_price:
+        deposit = total_price
+    notes = request.POST.get("notes", "").strip()
+
+    customer = Customer.objects.filter(id=customer_id, atelier=atelier).first()
+    if customer and garment_type:
+        Order.objects.create(
+            atelier=atelier,
+            customer=customer,
+            garment_type=garment_type,
+            fitting_date=fitting_date,
+            delivery_date=delivery_date,
+            total_price=total_price,
+            deposit=deposit,
+            notes=notes,
+        )
+
+    return redirect("atelier:dashboard")
+
+
+@login_required
+@require_POST
+def update_order_status(request, order_id):
+    """Update order status inline via HTMX."""
+    atelier = _get_user_atelier(request.user)
+    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    new_status = request.POST.get("status", "")
+    if new_status in dict(Order.Status.choices):
+        order.status = new_status
+        order.save(update_fields=["status"])
+    return render(
+        request,
+        "atelier/partials/orders_list.html",
+        _dashboard_orders_context(atelier),
+    )

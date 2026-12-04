@@ -1,0 +1,311 @@
+/* VIP Client Tracking Portal Styles - Masoorin (Dark & Light) */
+.vip-page {
+    min-height: 100vh;
+    padding: 28px 16px 48px;
+    background:
+        radial-gradient(circle at 80% 10%, rgba(139, 38, 62, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.10) 0%, transparent 45%),
+        var(--bg);
+}
+
+[data-theme="light"] .vip-page {
+    background:
+        radial-gradient(circle at 80% 10%, rgba(139, 38, 62, 0.08) 0%, transparent 48%),
+        radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.12) 0%, transparent 45%),
+        var(--bg);
+}
+
+.vip-container {
+    max-width: 640px;
+    margin: 0 auto;
+}
+
+.vip-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.vip-crest {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.vip-crest-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--wine) 0%, #5B1627 100%);
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vip-atelier-name {
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--heading);
+}
+
+.vip-atelier-tag {
+    font-size: 11.5px;
+    color: var(--gold-text);
+    font-weight: 600;
+}
+
+.vip-card {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 28px 24px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+    margin-bottom: 18px;
+}
+
+.vip-stitch {
+    position: absolute;
+    top: 0;
+    left: 24px;
+    right: 24px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0px, var(--gold) 7px, transparent 7px, transparent 14px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    opacity: 0.75;
+}
+
+.vip-hero-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 22px;
+}
+
+.vip-greeting {
+    font-size: 13px;
+    color: var(--gold-text);
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+
+.vip-garment {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--heading);
+}
+
+.vip-code {
+    font-family: monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--gold-soft);
+    color: var(--gold-text);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    direction: ltr;
+}
+
+/* Progress Bar + 4-Step Couture Timeline */
+.vip-progress-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--heading);
+    margin-bottom: 8px;
+}
+
+.vip-progress-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+    margin-bottom: 24px;
+}
+
+.vip-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--wine), var(--gold));
+    transition: width 0.5s ease;
+}
+
+.vip-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+.vip-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    opacity: 0.55;
+}
+
+.vip-step.done,
+.vip-step.current {
+    opacity: 1;
+}
+
+.vip-step.current {
+    background: var(--featured-bg);
+    border-color: var(--gold);
+}
+
+[data-theme="light"] .vip-step.current {
+    border-color: var(--wine);
+}
+
+.vip-step-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.vip-step.done .vip-step-dot {
+    background: var(--gold-soft);
+    border-color: var(--gold);
+    color: var(--gold-text);
+}
+
+.vip-step.current .vip-step-dot {
+    background: var(--gold-light);
+    border-color: transparent;
+    color: #0A0A0D;
+}
+
+[data-theme="light"] .vip-step.current .vip-step-dot {
+    background: var(--wine);
+    color: #fff;
+}
+
+.vip-step-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.vip-step-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+/* Dates & Financial Summary */
+.vip-info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.vip-info-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+}
+
+.vip-info-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.vip-info-value {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.vip-finance {
+    background: var(--surface-deep);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vip-fin-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13.5px;
+    color: var(--text-muted);
+}
+
+.vip-fin-row strong {
+    color: var(--heading);
+}
+
+.vip-fin-row.total {
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-strong);
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.vip-fin-row.total strong {
+    color: var(--gold-text);
+}
+
+.vip-contact-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    box-shadow: var(--card-shadow);
+}
+
+.vip-powered {
+    text-align: center;
+    margin-top: 24px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.vip-powered a {
+    color: var(--gold-text);
+    font-weight: 700;
+}
+
+@media (max-width: 560px) {
+    .vip-info-grid {
+        grid-template-columns: 1fr;
+    }
+    .vip-card {
+        padding: 22px 16px;
+    }
+}

@@ -1,5 +1,8 @@
+import secrets
+from datetime import timedelta
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Atelier(models.Model):
@@ -120,12 +123,42 @@ class Order(models.Model):
     total_price = models.PositiveIntegerField(default=0, verbose_name="مبلغ کل (تومان)")
     deposit = models.PositiveIntegerField(default=0, verbose_name="بیعانه (تومان)")
     notes = models.TextField(blank=True, verbose_name="توضیحات سفارش")
+    tracking_code = models.CharField(
+        max_length=12, unique=True, blank=True, editable=False, verbose_name="کد پیگیری"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
         verbose_name = "سفارش"
         verbose_name_plural = "سفارش‌ها"
         ordering = ["fitting_date", "-created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self.tracking_code:
+            while True:
+                code = f"M-{secrets.token_hex(3).upper()}"
+                if not Order.objects.filter(tracking_code=code).exists():
+                    self.tracking_code = code
+                    break
+        super().save(*args, **kwargs)
+
+    @property
+    def remaining_balance(self) -> int:
+        return max(self.total_price - self.deposit, 0)
+
+    @property
+    def progress_step(self) -> int:
+        steps = {
+            self.Status.REGISTERED: 1,
+            self.Status.CUTTING: 2,
+            self.Status.READY_FOR_FITTING: 3,
+            self.Status.DELIVERED: 4,
+        }
+        return steps.get(self.status, 1)
+
+    @property
+    def progress_percent(self) -> int:
+        return {1: 25, 2: 55, 3: 80, 4: 100}.get(self.progress_step, 25)
 
     def __str__(self) -> str:
         return f"{self.garment_type} - {self.customer.full_name}"
@@ -145,4 +178,40 @@ class ConsultationRequest(models.Model):
 
     def __str__(self) -> str:
         return f"{self.phone} ({'تماس گرفته شد' if self.is_contacted else 'در انتظار تماس'})"
+
+
+class OTPCode(models.Model):
+    """Stores short-lived SMS verification codes for registration and password reset."""
+
+    class Purpose(models.TextChoices):
+        REGISTER = "register", "ثبت‌نام"
+        RESET = "reset", "بازیابی رمز عبور"
+
+    phone = models.CharField(max_length=15, db_index=True, verbose_name="شماره موبایل")
+    code = models.CharField(max_length=6, verbose_name="کد تایید")
+    purpose = models.CharField(
+        max_length=12, choices=Purpose.choices, default=Purpose.REGISTER, verbose_name="نوع"
+    )
+    attempts = models.PositiveSmallIntegerField(default=0, verbose_name="تعداد تلاش")
+    is_used = models.BooleanField(default=False, verbose_name="استفاده شده")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+    expires_at = models.DateTimeField(verbose_name="انقضا")
+
+    class Meta:
+        verbose_name = "کد تایید پیامکی"
+        verbose_name_plural = "کدهای تایید پیامکی"
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self.expires_at:
+            self.expires_at = timezone.now() + timedelta(minutes=2)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_valid(self) -> bool:
+        return not self.is_used and self.attempts < 5 and timezone.now() <= self.expires_at
+
+    def __str__(self) -> str:
+        return f"{self.phone} - {self.purpose}"
+
 

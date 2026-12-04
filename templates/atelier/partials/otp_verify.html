@@ -1,0 +1,25 @@
+<div class="auth-head">
+    <h1>تایید شماره موبایل</h1>
+    <p>کد ۵ رقمی ارسال‌شده به شماره <strong>{{ phone }}</strong> را وارد کنید.</p>
+</div>
+
+{% if dev_code %}
+<div class="dev-otp-box">
+    حالت تست لوکال (بدون کلید کاوه‌نگار): کد تایید شما <strong>{{ dev_code }}</strong>
+</div>
+{% endif %}
+
+<div id="otp-feedback"></div>
+
+<form hx-post="{% url 'atelier:register_verify_otp' %}" hx-target="#otp-feedback" hx-swap="innerHTML">
+    {% csrf_token %}
+    <div class="form-group">
+        <label class="form-label">کد تایید ۵ رقمی</label>
+        <input type="text" name="code" inputmode="numeric" maxlength="5" class="auth-input auth-input-otp" placeholder="•••••" required autofocus>
+    </div>
+    <button type="submit" class="btn btn-gold auth-submit">تایید و ورود به داشبورد</button>
+</form>
+
+<div style="margin-top: 16px; text-align: center;">
+    <a href="{% url 'atelier:register' %}" class="text-link">اصلاح شماره موبایل</a>
+</div>

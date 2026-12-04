@@ -1,0 +1,25 @@
+<div class="auth-head">
+    <h1>تنظیم رمز عبور جدید</h1>
+    <p>کد ۵ رقمی ارسال‌شده به شماره <strong>{{ phone }}</strong> و رمز جدید را وارد کنید.</p>
+</div>
+
+{% if dev_code %}
+<div class="dev-otp-box">
+    حالت تست لوکال (بدون کلید کاوه‌نگار): کد بازیابی شما <strong>{{ dev_code }}</strong>
+</div>
+{% endif %}
+
+<div id="reset-feedback"></div>
+
+<form hx-post="{% url 'atelier:reset_verify_otp' %}" hx-target="#reset-feedback" hx-swap="innerHTML">
+    {% csrf_token %}
+    <div class="form-group">
+        <label class="form-label">کد تایید ۵ رقمی</label>
+        <input type="text" name="code" inputmode="numeric" maxlength="5" class="auth-input auth-input-otp" placeholder="•••••" required autofocus>
+    </div>
+    <div class="form-group">
+        <label class="form-label">رمز عبور جدید (حداقل ۶ کاراکتر)</label>
+        <input type="password" name="new_password" class="auth-input" placeholder="••••••••" minlength="6" required>
+    </div>
+    <button type="submit" class="btn btn-gold auth-submit">ذخیره رمز جدید</button>
+</form>

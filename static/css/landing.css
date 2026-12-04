@@ -525,8 +525,8 @@
 }
 
 .billing-btn.active {
-    background: var(--gold);
-    color: #141418;
+    background: var(--gold-light);
+    color: #0A0A0D;
 }
 
 .billing-btn.active .save-tag {
@@ -696,14 +696,14 @@
 }
 
 .price-card.featured .price-cta {
-    background-color: var(--gold);
-    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.04));
-    color: #141418;
+    background-color: var(--gold-light);
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.03));
+    color: #0A0A0D;
     border-color: transparent;
 }
 
 .price-card.featured .price-cta:hover {
-    background-color: var(--gold-light);
+    filter: brightness(1.06);
     box-shadow: 0 8px 22px rgba(212, 175, 55, 0.3);
 }
 
