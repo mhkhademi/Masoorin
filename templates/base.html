@@ -94,6 +94,13 @@
                 localStorage.setItem('masoorin-theme', 'light');
             }
         }
+
+        function formatOrderPayInput(el) {
+            const digits = el.value.replace(/[^\d۰-۹٠-٩]/g, '')
+                .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+                .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+            el.value = digits ? Number(digits).toLocaleString('en-US') : '';
+        }
     </script>
 </body>
 </html>

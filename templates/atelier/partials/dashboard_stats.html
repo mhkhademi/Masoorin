@@ -1,0 +1,19 @@
+{% load jalali_tags %}
+<section class="stats-grid" id="cockpit-stats" {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
+    <div class="stat-card">
+        <div class="stat-label">کل مشتریان</div>
+        <div class="stat-value">{{ total_customers }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">سفارش‌های فعال</div>
+        <div class="stat-value">{{ active_orders }}</div>
+    </div>
+    <div class="stat-card highlight">
+        <div class="stat-label">آماده پرو</div>
+        <div class="stat-value">{{ ready_for_fitting }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">مانده‌حساب جاری</div>
+        <div class="stat-value">{{ pending_balance|toman }} <span class="stat-unit">تومان</span></div>
+    </div>
+</section>

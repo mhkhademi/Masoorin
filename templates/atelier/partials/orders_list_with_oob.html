@@ -1,0 +1,7 @@
+{% include "atelier/partials/orders_list.html" %}
+{% if include_oob %}
+{% include "atelier/partials/dashboard_stats.html" with oob=True %}
+{% include "atelier/partials/dashboard_fittings.html" with oob=True %}
+{% include "atelier/partials/dashboard_pipeline.html" with oob=True %}
+<a href="{% url 'atelier:orders_page' %}" class="panel-link" id="cockpit-all-link" hx-swap-oob="outerHTML">مشاهده همه ({{ active_orders }}) ←</a>
+{% endif %}

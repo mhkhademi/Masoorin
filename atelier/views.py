@@ -397,49 +397,10 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
     return {"orders": qs[:30], "status_choices": Order.Status.choices}
 
 
-@login_required
-def dashboard(request):
-    """Render the focused daily atelier cockpit dashboard (urgent fittings, top 4 active orders, pipeline)."""
-    atelier = _get_user_atelier(request.user)
-    today = timezone.localdate()
-
-    if atelier:
-        customers = Customer.objects.filter(atelier=atelier)
-        all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
-        active_qs = all_orders.exclude(status=Order.Status.DELIVERED)
-        pending_balance = active_qs.aggregate(
-            total=Sum(F("total_price") - F("deposit"))
-        )["total"] or 0
-
-        upcoming_fittings = active_qs.filter(
-            status=Order.Status.READY_FOR_FITTING
-        ).order_by("fitting_date")[:4]
-
-        stage_stats = [
-            {
-                "status": val,
-                "label": label,
-                "count": all_orders.filter(status=val).count(),
-            }
-            for val, label in Order.Status.choices
-        ]
-
-        context = {
-            "atelier": atelier,
-            "customers": customers[:50],
-            "recent_customers": customers[:5],
-            "total_customers": customers.count(),
-            "active_orders": active_qs.count(),
-            "ready_for_fitting": all_orders.filter(status=Order.Status.READY_FOR_FITTING).count(),
-            "pending_balance": max(pending_balance, 0),
-            "upcoming_fittings": upcoming_fittings,
-            "orders": active_qs[:4],
-            "stage_stats": stage_stats,
-            "status_choices": Order.Status.choices,
-        }
-    else:
-        context = {
-            "atelier": None,
+def _dashboard_cockpit_stats(atelier):
+    """Build shared KPI, upcoming fittings, and pipeline stats for the dashboard cockpit."""
+    if not atelier:
+        return {
             "customers": [],
             "recent_customers": [],
             "total_customers": 0,
@@ -447,11 +408,75 @@ def dashboard(request):
             "ready_for_fitting": 0,
             "pending_balance": 0,
             "upcoming_fittings": [],
-            "orders": [],
             "stage_stats": [],
-            "status_choices": Order.Status.choices,
+            "active_qs": Order.objects.none(),
         }
 
+    customers = Customer.objects.filter(atelier=atelier)
+    all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
+    active_qs = all_orders.exclude(status=Order.Status.DELIVERED)
+    pending_balance = active_qs.aggregate(
+        total=Sum(F("total_price") - F("deposit"))
+    )["total"] or 0
+
+    upcoming_fittings = active_qs.filter(
+        status=Order.Status.READY_FOR_FITTING
+    ).order_by("fitting_date")[:4]
+
+    stage_stats = [
+        {
+            "status": val,
+            "label": label,
+            "count": all_orders.filter(status=val).count(),
+        }
+        for val, label in Order.Status.choices
+    ]
+
+    return {
+        "customers": customers[:50],
+        "recent_customers": customers[:5],
+        "total_customers": customers.count(),
+        "active_orders": active_qs.count(),
+        "ready_for_fitting": all_orders.filter(status=Order.Status.READY_FOR_FITTING).count(),
+        "pending_balance": max(pending_balance, 0),
+        "upcoming_fittings": upcoming_fittings,
+        "stage_stats": stage_stats,
+        "active_qs": active_qs,
+    }
+
+
+def _render_orders_mutation(request, atelier):
+    """Render updated orders list partial, plus OOB cockpit panels when triggered from /dashboard/."""
+    current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
+    if "/dashboard/orders/" in current_path:
+        q = request.POST.get("q", "").strip()
+        status_filter = request.POST.get("status_filter", "").strip()
+        ctx = {
+            **_dashboard_orders_context(atelier, q, status_filter),
+            "include_oob": False,
+        }
+    else:
+        stats = _dashboard_cockpit_stats(atelier)
+        ctx = {
+            **stats,
+            "orders": stats["active_qs"][:4],
+            "status_choices": Order.Status.choices,
+            "include_oob": True,
+        }
+    return render(request, "atelier/partials/orders_list_with_oob.html", ctx)
+
+
+@login_required
+def dashboard(request):
+    """Render the focused daily atelier cockpit dashboard (urgent fittings, top 4 active orders, pipeline)."""
+    atelier = _get_user_atelier(request.user)
+    stats = _dashboard_cockpit_stats(atelier)
+    context = {
+        "atelier": atelier,
+        **stats,
+        "orders": stats["active_qs"][:4],
+        "status_choices": Order.Status.choices,
+    }
     return render(request, "atelier/dashboard.html", context)
 
 
@@ -582,20 +607,28 @@ def update_order_status(request, order_id):
                 update_fields.append("last_fitting_sms_sent_at")
         order.save(update_fields=update_fields)
 
-    current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
-    if "/dashboard/orders/" in current_path:
-        q = request.POST.get("q", "").strip()
-        status_filter = request.POST.get("status_filter", "").strip()
-        ctx = _dashboard_orders_context(atelier, q, status_filter)
-    else:
-        active_qs = (
-            Order.objects.filter(atelier=atelier)
-            .exclude(status=Order.Status.DELIVERED)
-            .select_related("customer")
-        )
-        ctx = {"orders": active_qs[:4], "status_choices": Order.Status.choices}
+    return _render_orders_mutation(request, atelier)
 
-    return render(request, "atelier/partials/orders_list.html", ctx)
+
+@login_required
+@require_POST
+def record_order_payment(request, order_id):
+    """Record a partial payment or full settlement for an order via HTMX."""
+    atelier = _get_user_atelier(request.user)
+    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    action = request.POST.get("action", "").strip()
+
+    if action == "settle":
+        order.deposit = order.total_price
+        order.save(update_fields=["deposit"])
+    else:
+        raw_amount = normalize_phone(request.POST.get("amount") or "0").replace(",", "")
+        amount = max(int("".join(ch for ch in raw_amount if ch.isdigit()) or 0), 0)
+        if amount > 0:
+            order.deposit = min(order.deposit + amount, order.total_price)
+            order.save(update_fields=["deposit"])
+
+    return _render_orders_mutation(request, atelier)
 
 
 @login_required

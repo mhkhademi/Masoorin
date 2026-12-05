@@ -21,6 +21,7 @@ urlpatterns = [
     path("dashboard/customers/<int:customer_id>/", views.customer_detail, name="customer_detail"),
     path("dashboard/orders/add/", views.create_order, name="create_order"),
     path("dashboard/orders/<int:order_id>/status/", views.update_order_status, name="update_order_status"),
+    path("dashboard/orders/<int:order_id>/payment/", views.record_order_payment, name="record_order_payment"),
     path("dashboard/orders/<int:order_id>/fitting-sms/", views.send_fitting_sms_view, name="send_fitting_sms"),
     path("track/<str:tracking_code>/", views.track_order, name="track_order"),
 ]

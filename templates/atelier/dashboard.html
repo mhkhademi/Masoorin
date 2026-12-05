@@ -21,53 +21,16 @@
     </div>
 </section>
 
-<section class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-label">کل مشتریان</div>
-        <div class="stat-value">{{ total_customers }}</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">سفارش‌های فعال</div>
-        <div class="stat-value">{{ active_orders }}</div>
-    </div>
-    <div class="stat-card highlight">
-        <div class="stat-label">آماده پرو</div>
-        <div class="stat-value">{{ ready_for_fitting }}</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">مانده‌حساب جاری</div>
-        <div class="stat-value">{{ pending_balance|toman }} <span class="stat-unit">تومان</span></div>
-    </div>
-</section>
+{% include "atelier/partials/dashboard_stats.html" %}
 
 <div class="cockpit-grid">
     <div style="display:flex;flex-direction:column;gap:20px;">
-        <section class="panel-card">
-            <div class="panel-head-row">
-                <h2 class="panel-head-title">نوبت‌های پرو پیش‌رو</h2>
-                <a href="{% url 'atelier:orders_page' %}" class="panel-link">همه سفارش‌ها ←</a>
-            </div>
-            {% if upcoming_fittings %}
-            <div class="fittings-grid">
-                {% for f in upcoming_fittings %}
-                <a href="{% url 'atelier:customer_detail' f.customer.id %}" class="fitting-mini-card">
-                    <div>
-                        <div class="fitting-mini-name">{{ f.customer.full_name }}</div>
-                        <div class="fitting-mini-sub">{{ f.garment_type }}</div>
-                    </div>
-                    <span class="fitting-mini-date">{{ f.fitting_date|to_jalali|default:"در انتظار انتخاب" }}{% if f.fitting_time_slot %} · {{ f.get_fitting_time_slot_display }}{% endif %}</span>
-                </a>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="empty-state" style="padding:20px;">نوبت پرو نزدیک ثبت نشده است.</div>
-            {% endif %}
-        </section>
+        {% include "atelier/partials/dashboard_fittings.html" %}
 
         <section class="panel-card">
             <div class="panel-head-row">
                 <h2 class="panel-head-title">سفارش‌های جاری اخیر</h2>
-                <a href="{% url 'atelier:orders_page' %}" class="panel-link">مشاهده همه ({{ active_orders }}) ←</a>
+                <a href="{% url 'atelier:orders_page' %}" class="panel-link" id="cockpit-all-link">مشاهده همه ({{ active_orders }}) ←</a>
             </div>
             <div id="orders-list">
                 {% include "atelier/partials/orders_list.html" %}
@@ -76,19 +39,7 @@
     </div>
 
     <aside class="cockpit-side">
-        <section class="panel-card">
-            <div class="panel-head-row">
-                <h2 class="panel-head-title">وضعیت کارگاه در یک نگاه</h2>
-            </div>
-            <div class="pipeline-grid">
-                {% for s in stage_stats %}
-                <a href="{% url 'atelier:orders_page' %}?status={{ s.status }}" class="pipeline-tile {% if s.status == 'fitting' %}is-fitting{% elif s.status == 'delivered' %}is-delivered{% endif %}">
-                    <span class="pipeline-tile-label">{{ s.label }}</span>
-                    <span class="pipeline-tile-count">{{ s.count }}</span>
-                </a>
-                {% endfor %}
-            </div>
-        </section>
+        {% include "atelier/partials/dashboard_pipeline.html" %}
 
         <section class="panel-card">
             <div class="panel-head-row">

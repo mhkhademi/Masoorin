@@ -1,0 +1,22 @@
+{% load jalali_tags %}
+<section class="panel-card" id="cockpit-fittings" {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
+    <div class="panel-head-row">
+        <h2 class="panel-head-title">نوبت‌های پرو پیش‌رو</h2>
+        <a href="{% url 'atelier:orders_page' %}" class="panel-link">همه سفارش‌ها ←</a>
+    </div>
+    {% if upcoming_fittings %}
+    <div class="fittings-grid">
+        {% for f in upcoming_fittings %}
+        <a href="{% url 'atelier:customer_detail' f.customer.id %}" class="fitting-mini-card">
+            <div>
+                <div class="fitting-mini-name">{{ f.customer.full_name }}</div>
+                <div class="fitting-mini-sub">{{ f.garment_type }}</div>
+            </div>
+            <span class="fitting-mini-date">{{ f.fitting_date|to_jalali|default:"در انتظار انتخاب" }}{% if f.fitting_time_slot %} · {{ f.get_fitting_time_slot_display }}{% endif %}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:20px;">نوبت پرو نزدیک ثبت نشده است.</div>
+    {% endif %}
+</section>

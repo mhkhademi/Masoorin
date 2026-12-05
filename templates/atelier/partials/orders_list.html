@@ -53,7 +53,7 @@
                     <strong>{{ order.total_price|toman }} تومان</strong>
                 </div>
                 <div class="info-mini-row">
-                    <span>بیعانه:</span>
+                    <span>پرداختی تاکنون:</span>
                     <strong>{{ order.deposit|toman }} تومان</strong>
                 </div>
                 <div class="info-mini-row balance">
@@ -64,6 +64,44 @@
                     <strong>{{ order.remaining_balance|toman }} تومان</strong>
                     {% endif %}
                 </div>
+                {% if order.remaining_balance > 0 %}
+                <div class="pay-controls" id="pay-controls-{{ order.id }}">
+                    <div class="pay-btn-row">
+                        <button type="button"
+                                class="pay-mini-btn"
+                                onclick="const c=this.closest('.pay-controls'); c.classList.add('is-editing'); c.querySelector('input[name=amount]').focus();">
+                            + ثبت پرداخت
+                        </button>
+                        <button type="button"
+                                class="pay-mini-btn is-settle"
+                                hx-post="{% url 'atelier:record_order_payment' order.id %}"
+                                hx-vals='{"action": "settle"}'
+                                hx-include="#status-filter-input, .search-input"
+                                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                                hx-target="#orders-list"
+                                hx-swap="innerHTML">
+                            تسویه کامل
+                        </button>
+                    </div>
+                    <form class="pay-inline-form"
+                          hx-post="{% url 'atelier:record_order_payment' order.id %}"
+                          hx-include="#status-filter-input, .search-input"
+                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                          hx-target="#orders-list"
+                          hx-swap="innerHTML">
+                        <input type="text"
+                               inputmode="numeric"
+                               name="amount"
+                               class="pay-inline-input"
+                               dir="ltr"
+                               placeholder="مبلغ (تومان)"
+                               oninput="formatOrderPayInput(this)"
+                               required>
+                        <button type="submit" class="pay-mini-btn is-settle">ثبت</button>
+                        <button type="button" class="pay-mini-btn" onclick="this.closest('.pay-controls').classList.remove('is-editing')">×</button>
+                    </form>
+                </div>
+                {% endif %}
             </div>
 
             <div class="order-subcard order-action-card">
