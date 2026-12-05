@@ -564,9 +564,14 @@
     color: var(--text-muted);
 }
 
+.info-mini-row span {
+    white-space: nowrap;
+}
+
 .info-mini-row strong {
     color: var(--heading);
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .info-mini-row.balance strong {

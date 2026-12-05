@@ -33,8 +33,14 @@
                 </div>
                 <div class="info-mini-row">
                     <span>موعد پرو:</span>
-                    <strong>{{ order.fitting_date|to_jalali|default:"در انتظار انتخاب مشتری" }}{% if order.fitting_time_slot %} · {{ order.get_fitting_time_slot_display }}{% endif %}</strong>
+                    <strong>{{ order.fitting_date|to_jalali|default:"در انتظار انتخاب" }}</strong>
                 </div>
+                {% if order.fitting_time_slot %}
+                <div class="info-mini-row">
+                    <span>ساعت پرو:</span>
+                    <strong>{{ order.get_fitting_time_slot_display }}</strong>
+                </div>
+                {% endif %}
                 <div class="info-mini-row">
                     <span>تاریخ تحویل:</span>
                     <strong>{{ order.delivery_date|to_jalali|default:"تعیین نشده" }}</strong>
