@@ -547,9 +547,10 @@ class OrderPaymentAndOOBTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.deposit, 1_000_000)
 
-        # Starter dashboard shows delivered orders instead of pending balance
+        # Starter dashboard shows active sales value & weekly deliveries instead of pending balance or duplicate stage counts
         dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
-        self.assertIn("سفارش‌های تحویل‌شده", dash_html)
+        self.assertIn("ارزش سفارش‌های فعال", dash_html)
+        self.assertIn("تحویل این هفته", dash_html)
         self.assertNotIn("مانده‌حساب جاری", dash_html)
         self.assertNotIn("مانده‌حساب:", dash_html)
 

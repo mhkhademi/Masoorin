@@ -429,8 +429,8 @@ def _dashboard_cockpit_stats(atelier):
             "recent_customers": [],
             "total_customers": 0,
             "active_orders": 0,
-            "ready_for_fitting": 0,
-            "delivered_orders": 0,
+            "deliveries_this_week": 0,
+            "active_sales_total": 0,
             "pending_balance": 0,
             "upcoming_fittings": [],
             "stage_stats": [],
@@ -438,12 +438,18 @@ def _dashboard_cockpit_stats(atelier):
             "fitting_slots": Order.FittingSlot.choices,
         }
 
+    today = timezone.localdate()
     customers = Customer.objects.filter(atelier=atelier)
     all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
     active_qs = all_orders.exclude(status=Order.Status.DELIVERED)
     pending_balance = active_qs.aggregate(
         total=Sum(F("total_price") - F("deposit"))
     )["total"] or 0
+    active_sales_total = active_qs.aggregate(total=Sum("total_price"))["total"] or 0
+    deliveries_this_week = active_qs.filter(
+        delivery_date__gte=today,
+        delivery_date__lte=today + timedelta(days=7),
+    ).count()
 
     upcoming_fittings = active_qs.filter(
         status=Order.Status.READY_FOR_FITTING
@@ -463,8 +469,8 @@ def _dashboard_cockpit_stats(atelier):
         "recent_customers": customers[:5],
         "total_customers": customers.count(),
         "active_orders": active_qs.count(),
-        "ready_for_fitting": all_orders.filter(status=Order.Status.READY_FOR_FITTING).count(),
-        "delivered_orders": all_orders.filter(status=Order.Status.DELIVERED).count(),
+        "deliveries_this_week": deliveries_this_week,
+        "active_sales_total": active_sales_total,
         "pending_balance": max(pending_balance, 0),
         "upcoming_fittings": upcoming_fittings,
         "stage_stats": stage_stats,

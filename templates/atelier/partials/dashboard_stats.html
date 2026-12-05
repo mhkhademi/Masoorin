@@ -9,8 +9,8 @@
         <div class="stat-value">{{ active_orders }}</div>
     </div>
     <div class="stat-card highlight">
-        <div class="stat-label">آماده پرو</div>
-        <div class="stat-value">{{ ready_for_fitting }}</div>
+        <div class="stat-label">تحویل این هفته</div>
+        <div class="stat-value">{{ deliveries_this_week }}</div>
     </div>
     {% if not atelier or atelier.can_use_payment_tracking %}
     <div class="stat-card">
@@ -19,8 +19,8 @@
     </div>
     {% else %}
     <div class="stat-card">
-        <div class="stat-label">سفارش‌های تحویل‌شده</div>
-        <div class="stat-value">{{ delivered_orders }}</div>
+        <div class="stat-label">ارزش سفارش‌های فعال</div>
+        <div class="stat-value">{{ active_sales_total|toman }} <span class="stat-unit">تومان</span></div>
     </div>
     {% endif %}
 </section>
