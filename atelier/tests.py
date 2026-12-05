@@ -622,3 +622,37 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 200)
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_sms_pack_checkout_adds_permanent_balance_and_consumes_after_monthly_quota(self):
+        # Exhaust monthly quota first
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = timezone.now() + timedelta(days=30)
+        self.atelier.sms_quota_month = timezone.localdate().strftime("%Y-%m")
+        self.atelier.sms_sent_count = 50
+        self.atelier.save(
+            update_fields=["plan", "subscription_ends_at", "sms_quota_month", "sms_sent_count"]
+        )
+        self.assertEqual(self.atelier.sms_remaining, 0)
+
+        # Purchase 100 SMS pack
+        checkout_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"sms_pack": "pack_100"},
+        )
+        self.assertEqual(checkout_resp.status_code, 302)
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")) as mock_sub_sms:
+            cb_resp = self.client.get(checkout_resp["Location"])
+            self.assertEqual(cb_resp.status_code, 302)
+            mock_sub_sms.assert_called_once()
+            self.assertIn("100 پیامک", mock_sub_sms.call_args.kwargs["plan_name"])
+
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.plan, Atelier.Plan.STARTER)
+        self.assertEqual(self.atelier.extra_sms_balance, 100)
+        self.assertEqual(self.atelier.sms_remaining, 100)
+
+        # Consuming 1 SMS draws from extra_sms_balance
+        self.assertTrue(self.atelier.consume_sms_quota())
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.extra_sms_balance, 99)
+        self.assertEqual(self.atelier.sms_remaining, 99)

@@ -50,6 +50,35 @@ SUBSCRIPTION_PLANS = {
     },
 }
 
+SMS_PACKS = {
+    "pack_50": {
+        "key": "pack_50",
+        "name": "بسته ۵۰ پیامک",
+        "count": 50,
+        "price": 69_000,
+        "subtitle": "مناسب مزون‌های کم‌سفارش — بدون انقضا",
+    },
+    "pack_100": {
+        "key": "pack_100",
+        "name": "بسته ۱۰۰ پیامک",
+        "count": 100,
+        "price": 119_000,
+        "featured": True,
+        "subtitle": "به‌صرفه‌ترین انتخاب — بدون انقضا",
+    },
+    "pack_250": {
+        "key": "pack_250",
+        "name": "بسته ۲۵۰ پیامک",
+        "count": 250,
+        "price": 249_000,
+        "subtitle": "مناسب فصل‌های شلوغ و مزون‌های پرحجم",
+    },
+}
+
+
+def get_sms_pack(pack_key: str) -> dict | None:
+    return SMS_PACKS.get(pack_key)
+
 
 def get_active_gateway_name() -> str:
     """Return 'zarinpal' when merchant ID is configured, otherwise 'sandbox'."""

@@ -53,6 +53,9 @@ class Atelier(models.Model):
     sms_quota_month = models.CharField(
         max_length=7, blank=True, default="", verbose_name="ماه سهمیه پیامک"
     )
+    extra_sms_balance = models.PositiveIntegerField(
+        default=0, verbose_name="موجودی بسته پیامک دائمی"
+    )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
@@ -103,7 +106,7 @@ class Atelier(models.Model):
 
     @property
     def sms_remaining(self) -> int:
-        return max(self.sms_quota - self.current_sms_used, 0)
+        return max(self.sms_quota - self.current_sms_used, 0) + self.extra_sms_balance
 
     @property
     def can_use_payment_tracking(self) -> bool:
@@ -122,7 +125,7 @@ class Atelier(models.Model):
         }
 
     def consume_sms_quota(self) -> bool:
-        """Atomically check and consume 1 SMS from this month's plan quota."""
+        """Consume 1 SMS from monthly plan quota first, then permanent extra_sms_balance."""
         from django.db import transaction
 
         ym = timezone.localdate().strftime("%Y-%m")
@@ -131,13 +134,20 @@ class Atelier(models.Model):
             if locked.sms_quota_month != ym:
                 locked.sms_quota_month = ym
                 locked.sms_sent_count = 0
-            if locked.sms_sent_count >= locked.sms_quota:
-                return False
-            locked.sms_sent_count += 1
-            locked.save(update_fields=["sms_quota_month", "sms_sent_count"])
-            self.sms_quota_month = locked.sms_quota_month
-            self.sms_sent_count = locked.sms_sent_count
-            return True
+            if locked.sms_sent_count < locked.sms_quota:
+                locked.sms_sent_count += 1
+                locked.save(update_fields=["sms_quota_month", "sms_sent_count"])
+                self.sms_quota_month = locked.sms_quota_month
+                self.sms_sent_count = locked.sms_sent_count
+                return True
+            if locked.extra_sms_balance > 0:
+                locked.extra_sms_balance -= 1
+                locked.save(update_fields=["sms_quota_month", "sms_sent_count", "extra_sms_balance"])
+                self.sms_quota_month = locked.sms_quota_month
+                self.sms_sent_count = locked.sms_sent_count
+                self.extra_sms_balance = locked.extra_sms_balance
+                return True
+            return False
 
     def get_closed_weekday_set(self) -> set[int]:
         """Return set of Python weekday ints (0=Mon..6=Sun) when the atelier is closed."""
@@ -426,6 +436,12 @@ class SubscriptionPayment(models.Model):
         choices=BillingCycle.choices,
         default=BillingCycle.MONTHLY,
         verbose_name="دوره",
+    )
+    sms_pack_key = models.CharField(
+        max_length=20, blank=True, default="", verbose_name="کلید بسته پیامکی"
+    )
+    sms_pack_count = models.PositiveIntegerField(
+        default=0, verbose_name="تعداد پیامک بسته"
     )
     amount = models.PositiveIntegerField(verbose_name="مبلغ (تومان)")
     gateway = models.CharField(max_length=30, default="sandbox", verbose_name="درگاه")

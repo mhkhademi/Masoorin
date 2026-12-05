@@ -11,9 +11,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .gateways import (
+    SMS_PACKS,
     SUBSCRIPTION_PLANS,
     get_active_gateway_name,
     get_plan_amount,
+    get_sms_pack,
     request_gateway_payment,
     verify_gateway_payment,
 )
@@ -720,6 +722,7 @@ def subscription_page(request):
         {
             "atelier": atelier,
             "plans": list(SUBSCRIPTION_PLANS.values()),
+            "sms_packs": list(SMS_PACKS.values()),
             "payments": payments,
             "gateway_name": get_active_gateway_name(),
             "payment_status": request.GET.get("status", ""),
@@ -731,31 +734,49 @@ def subscription_page(request):
 @login_required
 @require_POST
 def subscription_checkout(request):
-    """Create a pending SubscriptionPayment and redirect to the payment gateway."""
+    """Create a pending SubscriptionPayment (plan or SMS pack) and redirect to gateway."""
     atelier = _get_user_atelier(request.user)
     if not atelier:
         return redirect("atelier:dashboard")
 
-    plan_key = request.POST.get("plan", "").strip()
-    billing_cycle = request.POST.get("billing_cycle", "monthly").strip()
-    if billing_cycle not in ("monthly", "yearly"):
-        billing_cycle = "monthly"
-
-    amount = get_plan_amount(plan_key, billing_cycle)
-    if amount <= 0:
-        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پلن+انتخاب‌شده+معتبر+نیست.")
-
+    pack_key = request.POST.get("sms_pack", "").strip()
     gateway = get_active_gateway_name()
-    payment = SubscriptionPayment.objects.create(
-        atelier=atelier,
-        plan=plan_key,
-        billing_cycle=billing_cycle,
-        amount=amount,
-        gateway=gateway,
-    )
+
+    if pack_key:
+        pack = get_sms_pack(pack_key)
+        if not pack:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=بسته+پیامکی+معتبر+نیست.")
+        payment = SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=atelier.plan,
+            billing_cycle=SubscriptionPayment.BillingCycle.MONTHLY,
+            sms_pack_key=pack_key,
+            sms_pack_count=pack["count"],
+            amount=pack["price"],
+            gateway=gateway,
+        )
+        desc = f"{pack['name']} - {atelier.name}"
+    else:
+        plan_key = request.POST.get("plan", "").strip()
+        billing_cycle = request.POST.get("billing_cycle", "monthly").strip()
+        if billing_cycle not in ("monthly", "yearly"):
+            billing_cycle = "monthly"
+
+        amount = get_plan_amount(plan_key, billing_cycle)
+        if amount <= 0:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پلن+انتخاب‌شده+معتبر+نیست.")
+
+        payment = SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=plan_key,
+            billing_cycle=billing_cycle,
+            amount=amount,
+            gateway=gateway,
+        )
+        desc = f"اشتراک {SUBSCRIPTION_PLANS[plan_key]['name']} - {atelier.name}"
+
     callback_url = request.build_absolute_uri(reverse("atelier:subscription_callback"))
-    desc = f"اشتراک {SUBSCRIPTION_PLANS[plan_key]['name']} - {atelier.name}"
-    ok, authority, redirect_url, err_msg = request_gateway_payment(amount, desc, callback_url)
+    ok, authority, redirect_url, err_msg = request_gateway_payment(payment.amount, desc, callback_url)
     if not ok:
         payment.status = SubscriptionPayment.Status.FAILED
         payment.save(update_fields=["status"])
@@ -799,11 +820,23 @@ def subscription_callback(request):
             return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
 
         now = timezone.now()
-        base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
-        days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
-        atelier.plan = payment.plan
-        atelier.subscription_ends_at = base_end + timedelta(days=days)
-        atelier.save(update_fields=["plan", "subscription_ends_at"])
+        if payment.sms_pack_count > 0:
+            locked_atelier = Atelier.objects.select_for_update().get(pk=atelier.pk)
+            locked_atelier.extra_sms_balance += payment.sms_pack_count
+            locked_atelier.save(update_fields=["extra_sms_balance"])
+            atelier.extra_sms_balance = locked_atelier.extra_sms_balance
+            sms_plan_label = f"بسته {payment.sms_pack_count} پیامک دائمی"
+            sms_cycle_label = "بدون انقضا"
+            sms_expires_label = "دائمی (بدون انقضا)"
+        else:
+            base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+            days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
+            atelier.plan = payment.plan
+            atelier.subscription_ends_at = base_end + timedelta(days=days)
+            atelier.save(update_fields=["plan", "subscription_ends_at"])
+            sms_plan_label = atelier.get_plan_display()
+            sms_cycle_label = payment.get_billing_cycle_display()
+            sms_expires_label = to_jalali(atelier.subscription_ends_at.date())
 
         payment.status = SubscriptionPayment.Status.PAID
         payment.ref_id = ref_id
@@ -813,10 +846,10 @@ def subscription_callback(request):
     send_subscription_sms(
         phone=atelier.phone,
         atelier_name=atelier.name,
-        plan_name=atelier.get_plan_display(),
-        cycle_label=payment.get_billing_cycle_display(),
+        plan_name=sms_plan_label,
+        cycle_label=sms_cycle_label,
         amount_toman=payment.amount,
-        expires_jalali=to_jalali(atelier.subscription_ends_at.date()),
+        expires_jalali=sms_expires_label,
         ref_id=ref_id,
     )
 

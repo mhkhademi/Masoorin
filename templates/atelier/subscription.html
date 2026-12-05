@@ -15,7 +15,7 @@
         <h1 class="cockpit-title">{{ atelier.get_plan_display }}</h1>
         <div class="cockpit-sub">
             {% if atelier.has_active_subscription %}
-            {{ atelier.days_remaining }} روز اعتبار باقی‌مانده (تا {{ atelier.active_until|to_jalali }}) · {{ atelier.current_sms_used }} از {{ atelier.sms_quota }} پیامک ماهانه مصرف شده
+            {{ atelier.days_remaining }} روز اعتبار باقی‌مانده (تا {{ atelier.active_until|to_jalali }}) · {{ atelier.current_sms_used }} از {{ atelier.sms_quota }} پیامک ماهانه{% if atelier.extra_sms_balance %} + {{ atelier.extra_sms_balance }} پیامک ذخیره دائمی{% endif %}
             {% else %}
             دوره اشتراک به پایان رسیده است — برای ادامه، یکی از پلن‌ها را تمدید کنید
             {% endif %}
@@ -89,6 +89,45 @@
     </div>
 </section>
 
+<section class="panel-card" style="margin-bottom:20px;">
+    <div class="panel-head-row" style="margin-bottom:16px;">
+        <div>
+            <h2 class="panel-head-title">بسته‌های پیامک اضافی (دائمی و بدون انقضا)</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                ابتدا سهمیه ماهانه پلن مصرف می‌شود و پس از اتمام آن، به‌صورت خودکار از شارژ دائمی شما کم می‌شود. موجودی فعلی بسته: <strong>{{ atelier.extra_sms_balance }} پیامک</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="sub-plans-grid">
+        {% for pack in sms_packs %}
+        <div class="sub-plan-card {% if pack.featured %}is-featured{% endif %}">
+            <div>
+                <div class="sub-plan-top">
+                    <span class="sub-plan-name">{{ pack.name }}</span>
+                    {% if pack.featured %}
+                    <span class="sub-badge-pop">پرفروش‌ترین</span>
+                    {% endif %}
+                </div>
+                <div class="sub-plan-sub">{{ pack.subtitle }}</div>
+                <div class="sub-plan-price">
+                    <strong>{{ pack.price|toman }}</strong>
+                    <span class="sub-price-unit">تومان</span>
+                </div>
+            </div>
+
+            <form method="post" action="{% url 'atelier:subscription_checkout' %}" style="margin-top:12px;">
+                {% csrf_token %}
+                <input type="hidden" name="sms_pack" value="{{ pack.key }}">
+                <button type="submit" class="btn {% if pack.featured %}btn-gold{% else %}btn-outline{% endif %}" style="width:100%;">
+                    خرید {{ pack.name }}
+                </button>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
 <section class="panel-card">
     <div class="panel-head-row">
         <h2 class="panel-head-title">سوابق پرداخت اشتراک</h2>
@@ -98,8 +137,13 @@
         {% for pay in payments %}
         <div class="sub-history-row">
             <div>
+                {% if pay.sms_pack_count > 0 %}
+                <strong>بسته {{ pay.sms_pack_count }} پیامک دائمی</strong>
+                <span style="color:var(--text-muted);font-size:12px;">(بدون انقضا)</span>
+                {% else %}
                 <strong>{{ pay.get_plan_display }}</strong>
                 <span style="color:var(--text-muted);font-size:12px;">({{ pay.get_billing_cycle_display }})</span>
+                {% endif %}
             </div>
             <div>{{ pay.amount|toman }} تومان</div>
             <div style="font-size:12px;color:var(--text-muted);direction:ltr;">{{ pay.ref_id|default:pay.authority|default:"—" }}</div>
