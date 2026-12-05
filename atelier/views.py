@@ -457,7 +457,20 @@ def update_order_status(request, order_id):
     new_status = request.POST.get("status", "")
     if order.next_status and new_status == order.next_status:
         order.status = new_status
-        order.save(update_fields=["status"])
+        update_fields = ["status"]
+        if new_status == Order.Status.READY_FOR_FITTING:
+            fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
+            ok, _ = send_fitting_sms(
+                phone=order.customer.phone,
+                customer_name=order.customer.full_name,
+                atelier_name=atelier.name,
+                garment_type=order.garment_type,
+                fitting_date_jalali=fitting_jalali,
+            )
+            if ok:
+                order.last_fitting_sms_sent_at = timezone.now()
+                update_fields.append("last_fitting_sms_sent_at")
+        order.save(update_fields=update_fields)
     return render(
         request,
         "atelier/partials/orders_list.html",
@@ -468,11 +481,11 @@ def update_order_status(request, order_id):
 @login_required
 @require_POST
 def send_fitting_sms_view(request, order_id):
-    """Send a 1-click fitting invitation SMS for an order and return the updated button partial."""
+    """Send or resend a 1-click fitting invitation SMS when an order is ready for fitting."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
 
-    if order.status == Order.Status.DELIVERED:
+    if order.status != Order.Status.READY_FOR_FITTING:
         return HttpResponse("")
 
     fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""

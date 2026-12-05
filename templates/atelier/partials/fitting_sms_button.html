@@ -1,5 +1,5 @@
 {% load jalali_tags %}
-{% if order.status != 'delivered' %}
+{% if order.status == 'fitting' %}
 <div id="fitting-sms-wrap-{{ order.id }}" class="fitting-sms-wrap">
     <button type="button"
             class="order-sms-btn {% if sms_just_sent or order.last_fitting_sms_sent_at %}is-sent{% endif %} {% if sms_error %}is-error{% endif %}"
