@@ -77,6 +77,11 @@
                     </div>
                 </div>
 
+                <div class="info-mini-row">
+                    <span>مرحله فعلی:</span>
+                    <strong>{{ order.get_status_display }} ({{ order.progress_percent }}٪)</strong>
+                </div>
+
                 {% if order.next_status %}
                 <button type="button"
                         class="btn btn-gold next-stage-btn"
