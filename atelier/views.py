@@ -8,8 +8,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import Atelier, ConsultationRequest, Customer, Measurement, OTPCode, Order
-from .sms import is_valid_iran_mobile, normalize_phone, send_otp_sms
-from .templatetags.jalali_tags import parse_jalali_or_iso
+from .sms import is_valid_iran_mobile, normalize_phone, send_fitting_sms, send_otp_sms
+from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
 
 User = get_user_model()
 
@@ -462,6 +462,39 @@ def update_order_status(request, order_id):
         request,
         "atelier/partials/orders_list.html",
         _dashboard_orders_context(atelier),
+    )
+
+
+@login_required
+@require_POST
+def send_fitting_sms_view(request, order_id):
+    """Send a 1-click fitting invitation SMS for an order and return the updated button partial."""
+    atelier = _get_user_atelier(request.user)
+    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+
+    if order.status == Order.Status.DELIVERED:
+        return HttpResponse("")
+
+    fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
+    ok, msg = send_fitting_sms(
+        phone=order.customer.phone,
+        customer_name=order.customer.full_name,
+        atelier_name=atelier.name,
+        garment_type=order.garment_type,
+        fitting_date_jalali=fitting_jalali,
+    )
+    if ok:
+        order.last_fitting_sms_sent_at = timezone.now()
+        order.save(update_fields=["last_fitting_sms_sent_at"])
+
+    return render(
+        request,
+        "atelier/partials/fitting_sms_button.html",
+        {
+            "order": order,
+            "sms_just_sent": ok,
+            "sms_error": "" if ok else msg,
+        },
     )
 
 

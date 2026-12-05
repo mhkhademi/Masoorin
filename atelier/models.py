@@ -126,6 +126,9 @@ class Order(models.Model):
     tracking_code = models.CharField(
         max_length=12, unique=True, blank=True, editable=False, verbose_name="کد پیگیری"
     )
+    last_fitting_sms_sent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="آخرین پیامک پرو"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:

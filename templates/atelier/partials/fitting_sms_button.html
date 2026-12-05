@@ -1,0 +1,23 @@
+{% load jalali_tags %}
+{% if order.status != 'delivered' %}
+<div id="fitting-sms-wrap-{{ order.id }}" class="fitting-sms-wrap">
+    <button type="button"
+            class="order-sms-btn {% if sms_just_sent or order.last_fitting_sms_sent_at %}is-sent{% endif %} {% if sms_error %}is-error{% endif %}"
+            hx-post="{% url 'atelier:send_fitting_sms' order.id %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-target="#fitting-sms-wrap-{{ order.id }}"
+            hx-swap="outerHTML"
+            hx-disabled-elt="this"
+            title="{% if sms_error %}{{ sms_error }}{% elif order.last_fitting_sms_sent_at %}ارسال شده در {{ order.last_fitting_sms_sent_at|to_jalali }} — برای ارسال مجدد کلیک کنید{% else %}ارسال پیامک دعوت به پرو برای مشتری{% endif %}">
+        {% if sms_error %}
+        <span>خطا در ارسال</span>
+        {% elif sms_just_sent or order.last_fitting_sms_sent_at %}
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <span>پیامک پرو ارسال شد</span>
+        {% else %}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <span>پیامک پرو</span>
+        {% endif %}
+    </button>
+</div>
+{% endif %}

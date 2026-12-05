@@ -17,6 +17,7 @@
 
             <div class="order-top-actions">
                 <span class="order-code-tag">{{ order.tracking_code }}</span>
+                {% include "atelier/partials/fitting_sms_button.html" with order=order %}
                 <a href="{% url 'atelier:track_order' order.tracking_code %}" target="_blank" class="order-vip-btn">
                     پرتال VIP
                 </a>

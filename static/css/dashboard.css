@@ -440,7 +440,50 @@
 .order-top-actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
+}
+
+.fitting-sms-wrap {
+    display: inline-flex;
+}
+
+.order-sms-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.order-sms-btn:hover {
+    border-color: var(--wine);
+    color: var(--wine);
+}
+
+.order-sms-btn.is-sent {
+    background: var(--success-bg);
+    color: var(--success);
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+.order-sms-btn.is-error {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.order-sms-btn.htmx-request {
+    opacity: 0.6;
+    cursor: wait;
 }
 
 .order-code-tag {
