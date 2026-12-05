@@ -26,7 +26,13 @@ from .models import (
     Order,
     SubscriptionPayment,
 )
-from .sms import is_valid_iran_mobile, normalize_phone, send_fitting_sms, send_otp_sms
+from .sms import (
+    is_valid_iran_mobile,
+    normalize_phone,
+    send_fitting_sms,
+    send_otp_sms,
+    send_subscription_sms,
+)
 from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
 
 User = get_user_model()
@@ -497,7 +503,7 @@ def _send_order_fitting_sms(request, atelier, order):
     tracking_url = request.build_absolute_uri(
         reverse("atelier:track_order", args=[order.tracking_code])
     )
-    sender_name = atelier.name if atelier.can_use_custom_sms_name else "سامانه ماسورین"
+    sender_name = atelier.name if atelier.can_use_custom_sms_name else ""
     return send_fitting_sms(
         phone=order.customer.phone,
         customer_name=order.customer.full_name,
@@ -801,6 +807,16 @@ def subscription_callback(request):
         payment.ref_id = ref_id
         payment.paid_at = now
         payment.save(update_fields=["status", "ref_id", "paid_at"])
+
+    send_subscription_sms(
+        phone=atelier.phone,
+        atelier_name=atelier.name,
+        plan_name=atelier.get_plan_display(),
+        cycle_label=payment.get_billing_cycle_display(),
+        amount_toman=payment.amount,
+        expires_jalali=to_jalali(atelier.subscription_ends_at.date()),
+        ref_id=ref_id,
+    )
 
     return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
 

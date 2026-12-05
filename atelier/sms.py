@@ -96,6 +96,14 @@ def _send_via_melipayamak(phone: str, code: str) -> tuple[bool, str]:
         return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
 
 
+def _format_sms_message(lines: list[str], brand_prefix: str = "") -> str:
+    """Format a multi-line Persian SMS with a consistent brand signature."""
+    clean_lines = [line for line in lines if line]
+    prefix = (brand_prefix or "").strip()
+    signature = f"{prefix} | ماسورین" if prefix and prefix != "ماسورین" else "ماسورین"
+    return "\n".join(clean_lines) + f"\n\n{signature}"
+
+
 def send_otp_sms(phone: str, code: str) -> tuple[bool, str]:
     """Send a 5-digit OTP using configured SMS provider, with local DEBUG fallback."""
     provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
@@ -108,7 +116,11 @@ def send_otp_sms(phone: str, code: str) -> tuple[bool, str]:
         return _send_via_kavenegar(phone, code)
 
     if settings.DEBUG:
-        print(f"\n[SMS DEV MODE] Phone: {phone} | OTP Code: {code}\n")
+        msg = _format_sms_message([
+            f"کد تایید شما: {code}",
+            "این کد تا ۲ دقیقه معتبر است.",
+        ])
+        print(f"\n[SMS DEV MODE - OTP] To: {phone}\n{msg}\n")
         return True, "dev"
     return False, "تنظیمات سرویس پیامکی انجام نشده است."
 
@@ -126,12 +138,16 @@ def send_fitting_sms(
     if not is_valid_iran_mobile(normalized):
         return False, "شماره موبایل مشتری معتبر نیست."
 
-    date_part = f" (موعد پرو: {fitting_date_jalali})" if fitting_date_jalali else ""
-    link_part = f" انتخاب روز و ساعت پرو: {tracking_url}" if tracking_url else ""
-    message = (
-        f"{customer_name} عزیز، سفارش «{garment_type}» شما در مزون «{atelier_name}» "
-        f"آماده پرو است{date_part}.{link_part}"
-    )
+    lines = [
+        f"{customer_name} عزیز،",
+        f"سفارش «{garment_type}» شما آماده پرو است.",
+    ]
+    if fitting_date_jalali:
+        lines.append(f"موعد پرو: {fitting_date_jalali}")
+    if tracking_url:
+        lines.append(f"انتخاب نوبت پرو:\n{tracking_url}")
+
+    message = _format_sms_message(lines, brand_prefix=atelier_name)
 
     provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
     if provider == "melipayamak" and getattr(settings, "MELIPAYAMAK_USERNAME", "").strip():
@@ -217,6 +233,60 @@ def send_fitting_sms(
                 return False, "ارتباط با سرویس پیامکی کاوه‌نگار برقرار نشد."
 
     if settings.DEBUG:
-        print(f"\n[SMS DEV MODE - FITTING INVITE] To: {normalized} | {message}\n")
+        print(f"\n[SMS DEV MODE - FITTING INVITE] To: {normalized}\n{message}\n")
         return True, "dev"
     return False, "الگوی پیامک دعوت به پرو تنظیم نشده است."
+
+
+def send_subscription_sms(
+    phone: str,
+    atelier_name: str,
+    plan_name: str,
+    cycle_label: str,
+    amount_toman: int,
+    expires_jalali: str,
+    ref_id: str,
+) -> tuple[bool, str]:
+    """Send a subscription activation/renewal receipt SMS to the atelier owner."""
+    normalized = normalize_phone(phone)
+    if not is_valid_iran_mobile(normalized):
+        return False, "شماره موبایل مزون معتبر نیست."
+
+    message = _format_sms_message(
+        [
+            f"{atelier_name} عزیز،",
+            f"اشتراک «{plan_name}» ({cycle_label}) با موفقیت فعال شد.",
+            f"مبلغ: {amount_toman:,} تومان",
+            f"اعتبار تا: {expires_jalali}",
+            f"کد پیگیری: {ref_id}",
+        ]
+    )
+
+    provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
+    if provider == "melipayamak" and getattr(settings, "MELIPAYAMAK_USERNAME", "").strip():
+        body_id = getattr(settings, "MELIPAYAMAK_SUB_BODY_ID", "").strip()
+        if body_id:
+            url = "https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber"
+            payload = urllib.parse.urlencode(
+                {
+                    "username": getattr(settings, "MELIPAYAMAK_USERNAME", "").strip(),
+                    "password": getattr(settings, "MELIPAYAMAK_PASSWORD", "").strip(),
+                    "bodyId": body_id,
+                    "text": f"{atelier_name};{plan_name};{amount_toman:,};{expires_jalali};{ref_id}",
+                    "to": normalized,
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if str(data.get("RetStatus")) == "1":
+                        return True, "sent"
+                    return False, data.get("StrRetStatus", "خطا در ارسال پیامک ملی‌پیامک")
+            except Exception:
+                return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
+
+    if settings.DEBUG:
+        print(f"\n[SMS DEV MODE - SUBSCRIPTION RECEIPT] To: {normalized}\n{message}\n")
+        return True, "dev"
+    return False, "الگوی پیامک اشتراک تنظیم نشده است."

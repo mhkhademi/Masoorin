@@ -453,9 +453,12 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(payment.amount, 790_000)
         self.assertEqual(payment.status, SubscriptionPayment.Status.PENDING)
 
-        # Follow callback
-        cb_resp = self.client.get(checkout_resp["Location"])
-        self.assertEqual(cb_resp.status_code, 302)
+        # Follow callback (triggers subscription receipt SMS)
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")) as mock_sub_sms:
+            cb_resp = self.client.get(checkout_resp["Location"])
+            self.assertEqual(cb_resp.status_code, 302)
+            mock_sub_sms.assert_called_once()
+            self.assertEqual(mock_sub_sms.call_args.kwargs["amount_toman"], 790_000)
         payment.refresh_from_db()
         self.atelier.refresh_from_db()
         self.assertEqual(payment.status, SubscriptionPayment.Status.PAID)
@@ -561,7 +564,7 @@ class OrderPaymentAndOOBTests(TestCase):
             sms_resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.id]))
             self.assertEqual(sms_resp.status_code, 200)
             mock_sms.assert_called_once()
-            self.assertEqual(mock_sms.call_args.kwargs["atelier_name"], "سامانه ماسورین")
+            self.assertEqual(mock_sms.call_args.kwargs["atelier_name"], "")
 
     def test_monthly_sms_quota_enforced_and_resets_next_month(self):
         self.atelier.plan = Atelier.Plan.STARTER
