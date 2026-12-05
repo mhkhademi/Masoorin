@@ -34,7 +34,7 @@
                    hx-include="#status-filter-input">
         </div>
 
-        <input type="hidden" id="status-filter-input" name="status" value="{{ active_status|default:'' }}">
+        <input type="hidden" id="status-filter-input" name="status_filter" value="{{ active_status|default:'' }}">
         <div class="filter-pills">
             <button type="button" class="filter-pill {% if not active_status %}active{% endif %}" onclick="filterOrders(this, '')">همه</button>
             {% for val, label in status_choices %}

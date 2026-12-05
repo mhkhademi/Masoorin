@@ -75,6 +75,7 @@
                         class="btn btn-gold next-stage-btn"
                         hx-post="{% url 'atelier:update_order_status' order.id %}"
                         hx-vals='{"status": "{{ order.next_status }}"}'
+                        hx-include="#status-filter-input, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                         hx-target="#orders-list"
                         hx-swap="innerHTML">

@@ -1,4 +1,5 @@
 import random
+from urllib.parse import urlparse
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -354,7 +355,7 @@ def orders_page(request):
     """Dedicated full orders list page with search and status filters."""
     atelier = _get_user_atelier(request.user)
     q = request.GET.get("q", "").strip()
-    status_filter = request.GET.get("status", "").strip()
+    status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
 
     if request.headers.get("HX-Request"):
         return render(
@@ -471,11 +472,21 @@ def update_order_status(request, order_id):
                 order.last_fitting_sms_sent_at = timezone.now()
                 update_fields.append("last_fitting_sms_sent_at")
         order.save(update_fields=update_fields)
-    return render(
-        request,
-        "atelier/partials/orders_list.html",
-        _dashboard_orders_context(atelier),
-    )
+
+    current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
+    if "/dashboard/orders/" in current_path:
+        q = request.POST.get("q", "").strip()
+        status_filter = request.POST.get("status_filter", "").strip()
+        ctx = _dashboard_orders_context(atelier, q, status_filter)
+    else:
+        active_qs = (
+            Order.objects.filter(atelier=atelier)
+            .exclude(status=Order.Status.DELIVERED)
+            .select_related("customer")
+        )
+        ctx = {"orders": active_qs[:4], "status_choices": Order.Status.choices}
+
+    return render(request, "atelier/partials/orders_list.html", ctx)
 
 
 @login_required
