@@ -751,6 +751,26 @@
     border-radius: 20px;
     padding: 26px 24px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+.modal-box::-webkit-scrollbar {
+    width: 6px;
+}
+
+.modal-box::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 16px 0;
+}
+
+.modal-box::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+.modal-box::-webkit-scrollbar-thumb:hover {
+    background: var(--gold);
 }
 
 .modal-box-wide {
