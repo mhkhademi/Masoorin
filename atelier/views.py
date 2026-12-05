@@ -929,10 +929,10 @@ def create_order(request):
 
 @login_required
 @require_POST
-def edit_order(request, order_id):
+def edit_order(request, tracking_code):
     """Update an existing order's details, fitting slot, pricing, or notes via HTMX."""
     atelier = _get_user_atelier(request.user)
-    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
@@ -985,10 +985,10 @@ def edit_order(request, order_id):
 
 @login_required
 @require_POST
-def delete_order(request, order_id):
+def delete_order(request, tracking_code):
     """Delete/cancel an order belonging to the user's atelier via HTMX."""
     atelier = _get_user_atelier(request.user)
-    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
@@ -997,11 +997,13 @@ def delete_order(request, order_id):
 
 
 @login_required
-def order_print(request, order_id):
+def order_print(request, tracking_code):
     """Render a clean, print-ready workshop job ticket for an order."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(
-        Order.objects.select_related("customer"), id=order_id, atelier=atelier
+        Order.objects.select_related("customer"),
+        tracking_code=tracking_code.upper(),
+        atelier=atelier,
     )
     measurement = order.customer.measurements.first()
     return render(
@@ -1013,10 +1015,10 @@ def order_print(request, order_id):
 
 @login_required
 @require_POST
-def update_order_status(request, order_id):
+def update_order_status(request, tracking_code):
     """Advance an order strictly to its next sequential status via HTMX."""
     atelier = _get_user_atelier(request.user)
-    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
@@ -1036,10 +1038,10 @@ def update_order_status(request, order_id):
 
 @login_required
 @require_POST
-def record_order_payment(request, order_id):
+def record_order_payment(request, tracking_code):
     """Record a partial payment or full settlement for an order via HTMX."""
     atelier = _get_user_atelier(request.user)
-    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
@@ -1080,10 +1082,10 @@ def record_order_payment(request, order_id):
 
 @login_required
 @require_POST
-def send_fitting_sms_view(request, order_id):
+def send_fitting_sms_view(request, tracking_code):
     """Send or resend a 1-click fitting invitation SMS when an order is ready for fitting."""
     atelier = _get_user_atelier(request.user)
-    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
@@ -1108,10 +1110,10 @@ def send_fitting_sms_view(request, order_id):
 
 
 @login_required
-def customer_detail(request, customer_id):
+def customer_detail(request, public_id):
     """Display and update a single customer's mannequin measurements and order history."""
     atelier = _get_user_atelier(request.user)
-    customer = get_object_or_404(Customer, id=customer_id, atelier=atelier)
+    customer = get_object_or_404(Customer, public_id=public_id.upper(), atelier=atelier)
 
     if request.method == "POST":
         blocked = _require_active_subscription(request, atelier)
@@ -1125,7 +1127,7 @@ def customer_detail(request, customer_id):
         Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
         customer.notes = notes
         customer.save(update_fields=["notes"])
-        return redirect("atelier:customer_detail", customer_id=customer.id)
+        return redirect("atelier:customer_detail", public_id=customer.public_id)
 
     measurement = customer.measurements.first()
     orders = customer.orders.all()

@@ -7,7 +7,7 @@
     {% if upcoming_fittings %}
     <div class="fittings-grid">
         {% for f in upcoming_fittings %}
-        <a href="{% url 'atelier:customer_detail' f.customer.id %}" class="fitting-mini-card">
+        <a href="{% url 'atelier:customer_detail' f.customer.public_id %}" class="fitting-mini-card">
             <div>
                 <div class="fitting-mini-name">{{ f.customer.full_name }}</div>
                 <div class="fitting-mini-sub">{{ f.garment_type }}</div>

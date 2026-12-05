@@ -5,7 +5,7 @@
     <article class="order-card {% if order.status == 'delivered' %}is-delivered{% endif %}">
         <div class="order-card-top">
             <div class="order-identity">
-                <a href="{% url 'atelier:customer_detail' order.customer.id %}" class="order-client">
+                <a href="{% url 'atelier:customer_detail' order.customer.public_id %}" class="order-client">
                     {{ order.customer.full_name }}
                 </a>
                 <span class="order-dot">•</span>
@@ -20,7 +20,7 @@
                 <button type="button"
                         class="order-edit-btn"
                         title="ویرایش سفارش"
-                        data-edit-url="{% url 'atelier:edit_order' order.id %}"
+                        data-edit-url="{% url 'atelier:edit_order' order.tracking_code %}"
                         data-customer="{{ order.customer.full_name }}"
                         data-code="{{ order.tracking_code }}"
                         data-garment="{{ order.garment_type }}"
@@ -34,13 +34,13 @@
                         onclick="openEditOrderModal(this)">
                     ویرایش
                 </button>
-                <a href="{% url 'atelier:order_print' order.id %}" target="_blank" class="order-print-btn" title="چاپ برگه کارگاه">
+                <a href="{% url 'atelier:order_print' order.tracking_code %}" target="_blank" class="order-print-btn" title="چاپ برگه کارگاه">
                     برگه کارگاه
                 </a>
                 <button type="button"
                         class="order-del-btn"
                         title="حذف سفارش"
-                        hx-post="{% url 'atelier:delete_order' order.id %}"
+                        hx-post="{% url 'atelier:delete_order' order.tracking_code %}"
                         hx-confirm="آیا از حذف/لغو سفارش «{{ order.garment_type }}» مطمئن هستید؟"
                         hx-include="#status-filter-input, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
@@ -117,7 +117,7 @@
                         </button>
                         <button type="button"
                                 class="pay-mini-btn is-settle"
-                                hx-post="{% url 'atelier:record_order_payment' order.id %}"
+                                hx-post="{% url 'atelier:record_order_payment' order.tracking_code %}"
                                 hx-vals='{"action": "settle"}'
                                 hx-include="#status-filter-input, .search-input"
                                 hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
@@ -128,7 +128,7 @@
                     </div>
                     <form class="pay-inline-form"
                           data-max="{{ order.remaining_balance }}"
-                          hx-post="{% url 'atelier:record_order_payment' order.id %}"
+                          hx-post="{% url 'atelier:record_order_payment' order.tracking_code %}"
                           hx-include="#status-filter-input, .search-input"
                           hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#orders-list"
@@ -175,7 +175,7 @@
                 {% if order.next_status %}
                 <button type="button"
                         class="btn btn-gold next-stage-btn"
-                        hx-post="{% url 'atelier:update_order_status' order.id %}"
+                        hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
                         hx-vals='{"status": "{{ order.next_status }}"}'
                         hx-include="#status-filter-input, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'

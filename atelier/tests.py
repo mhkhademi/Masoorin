@@ -48,7 +48,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.client.force_login(self.user)
 
     def test_partial_payment_supports_persian_digits_and_commas(self):
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"amount": "۱,۵۰۰,۰۰۰"},
@@ -61,7 +61,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(self.order.remaining_balance, 2_500_000)
 
     def test_partial_payment_rejects_amount_above_remaining_balance(self):
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"amount": "9,999,999"},
@@ -76,7 +76,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertIn("حداکثر مبلغ قابل ثبت: 4,000,000 تومان", html)
 
     def test_partial_payment_rejects_zero_or_empty_amount(self):
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"amount": "0"},
@@ -89,7 +89,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertIn("مبلغ پرداختی باید بیشتر از صفر باشد.", resp.content.decode("utf-8"))
 
     def test_settle_action_pays_full_remaining_balance(self):
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"action": "settle"},
@@ -102,7 +102,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(self.order.remaining_balance, 0)
 
     def test_payment_from_dashboard_includes_oob_panels(self):
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"action": "settle"},
@@ -126,7 +126,7 @@ class OrderPaymentAndOOBTests(TestCase):
             total_price=3_000_000,
             deposit=500_000,
         )
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"amount": "500000", "status_filter": Order.Status.REGISTERED, "q": "مانتو"},
@@ -140,7 +140,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertNotIn(other_order.garment_type, html)
 
     def test_status_update_from_dashboard_returns_oob_panels(self):
-        url = reverse("atelier:update_order_status", args=[self.order.id])
+        url = reverse("atelier:update_order_status", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {"status": Order.Status.CUTTING},
@@ -156,12 +156,12 @@ class OrderPaymentAndOOBTests(TestCase):
 
     def test_cannot_record_payment_for_other_atelier_order(self):
         self.client.force_login(self.other_user)
-        url = reverse("atelier:record_order_payment", args=[self.order.id])
+        url = reverse("atelier:record_order_payment", args=[self.order.tracking_code])
         resp = self.client.post(url, {"action": "settle"})
         self.assertEqual(resp.status_code, 404)
 
     def test_edit_order_updates_fields_and_returns_oob_from_dashboard(self):
-        url = reverse("atelier:edit_order", args=[self.order.id])
+        url = reverse("atelier:edit_order", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {
@@ -196,7 +196,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.order.fitting_time_slot = Order.FittingSlot.S10_12
         self.order.save(update_fields=["fitting_time_slot"])
 
-        url = reverse("atelier:edit_order", args=[self.order.id])
+        url = reverse("atelier:edit_order", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             {
@@ -219,7 +219,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertNotIn('hx-swap-oob="outerHTML"', resp.content.decode("utf-8"))
 
     def test_delete_order_removes_record_and_updates_dashboard_oob(self):
-        url = reverse("atelier:delete_order", args=[self.order.id])
+        url = reverse("atelier:delete_order", args=[self.order.tracking_code])
         resp = self.client.post(
             url,
             HTTP_HX_REQUEST="true",
@@ -234,11 +234,11 @@ class OrderPaymentAndOOBTests(TestCase):
     def test_cannot_edit_or_delete_other_atelier_order(self):
         self.client.force_login(self.other_user)
         edit_resp = self.client.post(
-            reverse("atelier:edit_order", args=[self.order.id]),
+            reverse("atelier:edit_order", args=[self.order.tracking_code]),
             {"garment_type": "تست"},
         )
         del_resp = self.client.post(
-            reverse("atelier:delete_order", args=[self.order.id]),
+            reverse("atelier:delete_order", args=[self.order.tracking_code]),
         )
         self.assertEqual(edit_resp.status_code, 404)
         self.assertEqual(del_resp.status_code, 404)
@@ -269,7 +269,7 @@ class OrderPaymentAndOOBTests(TestCase):
 
                 # Remove image via edit_order
                 edit_resp = self.client.post(
-                    reverse("atelier:edit_order", args=[created.id]),
+                    reverse("atelier:edit_order", args=[created.tracking_code]),
                     {
                         "garment_type": "کت و شلوار",
                         "total_price": "8,000,000",
@@ -307,7 +307,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.order.notes = "یقه ایستاده"
         self.order.save(update_fields=["notes"])
 
-        resp = self.client.get(reverse("atelier:order_print", args=[self.order.id]))
+        resp = self.client.get(reverse("atelier:order_print", args=[self.order.tracking_code]))
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode("utf-8")
         self.assertIn(self.order.tracking_code, html)
@@ -316,7 +316,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertIn("92", html)
 
         self.client.force_login(self.other_user)
-        other_resp = self.client.get(reverse("atelier:order_print", args=[self.order.id]))
+        other_resp = self.client.get(reverse("atelier:order_print", args=[self.order.tracking_code]))
         self.assertEqual(other_resp.status_code, 404)
 
     def test_customers_page_search_and_filters(self):
@@ -489,7 +489,7 @@ class OrderPaymentAndOOBTests(TestCase):
 
         # HTMX forged POST -> 403 + HX-Redirect, DB untouched
         resp = self.client.post(
-            reverse("atelier:record_order_payment", args=[self.order.id]),
+            reverse("atelier:record_order_payment", args=[self.order.tracking_code]),
             {"action": "settle"},
             HTTP_HX_REQUEST="true",
         )
@@ -499,7 +499,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(self.order.deposit, 1_000_000)
 
         # Normal forged POST -> 302 to subscription_page, order NOT deleted or created
-        del_resp = self.client.post(reverse("atelier:delete_order", args=[self.order.id]))
+        del_resp = self.client.post(reverse("atelier:delete_order", args=[self.order.tracking_code]))
         self.assertEqual(del_resp.status_code, 302)
         self.assertTrue(Order.objects.filter(id=self.order.id).exists())
 
@@ -517,7 +517,7 @@ class OrderPaymentAndOOBTests(TestCase):
 
         # Forged payment POST on Starter plan -> 403
         resp = self.client.post(
-            reverse("atelier:record_order_payment", args=[self.order.id]),
+            reverse("atelier:record_order_payment", args=[self.order.tracking_code]),
             {"action": "settle"},
             HTTP_HX_REQUEST="true",
         )
@@ -539,7 +539,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(new_order.deposit, 0)
 
         self.client.post(
-            reverse("atelier:edit_order", args=[self.order.id]),
+            reverse("atelier:edit_order", args=[self.order.tracking_code]),
             {
                 "garment_type": "مانتو مجلسی",
                 "total_price": "5,000,000",
@@ -561,7 +561,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.order.status = Order.Status.READY_FOR_FITTING
         self.order.save(update_fields=["status"])
         with patch("atelier.views.send_fitting_sms", return_value=(True, "ok")) as mock_sms:
-            sms_resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.id]))
+            sms_resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.tracking_code]))
             self.assertEqual(sms_resp.status_code, 200)
             mock_sms.assert_called_once()
             self.assertEqual(mock_sms.call_args.kwargs["atelier_name"], "")
@@ -576,7 +576,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.order.status = Order.Status.READY_FOR_FITTING
         self.order.save(update_fields=["status"])
         with patch("atelier.views.send_fitting_sms", return_value=(True, "ok")) as mock_sms:
-            resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.id]))
+            resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.tracking_code]))
             self.assertEqual(resp.status_code, 200)
             mock_sms.assert_not_called()
             self.assertIn("سهمیه پیامک ماهانه شما به پایان رسیده است", resp.content.decode("utf-8"))
@@ -613,3 +613,12 @@ class OrderPaymentAndOOBTests(TestCase):
             self.assertIn("نوبت پرو: 1405/09/18 (۱۸:۰۰ تا ۲۰:۰۰)", printed)
             self.assertIn("پیگیری سفارش:", printed)
             self.assertNotIn("انتخاب نوبت پرو:", printed)
+
+    def test_customer_and_order_urls_use_non_sequential_public_codes(self):
+        self.assertTrue(self.customer.public_id.startswith("C-"))
+        self.assertTrue(self.order.tracking_code.startswith("M-"))
+        url = reverse("atelier:customer_detail", args=[self.customer.public_id])
+        self.assertIn(self.customer.public_id, url)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.get(url).status_code, 404)

@@ -64,7 +64,7 @@
             {% if recent_customers %}
             <div class="recent-cust-list">
                 {% for c in recent_customers %}
-                <a href="{% url 'atelier:customer_detail' c.id %}" class="recent-cust-item">
+                <a href="{% url 'atelier:customer_detail' c.public_id %}" class="recent-cust-item">
                     <span class="recent-cust-name">{{ c.full_name }}</span>
                     <span class="recent-cust-phone">{{ c.phone }}</span>
                 </a>

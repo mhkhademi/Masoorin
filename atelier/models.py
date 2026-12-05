@@ -172,12 +172,29 @@ class Customer(models.Model):
     full_name = models.CharField(max_length=120, verbose_name="نام و نام خانوادگی")
     phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
     notes = models.TextField(blank=True, verbose_name="یادداشت")
+    public_id = models.CharField(
+        max_length=12,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="شناسه عمومی",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
         verbose_name = "مشتری"
         verbose_name_plural = "مشتری‌ها"
         ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self.public_id:
+            while True:
+                code = f"C-{secrets.token_hex(4).upper()}"
+                if not Customer.objects.filter(public_id=code).exists():
+                    self.public_id = code
+                    break
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.full_name} ({self.phone})"

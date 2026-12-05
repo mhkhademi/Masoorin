@@ -2,7 +2,7 @@
 {% if customers %}
 <div class="customers-dir-grid">
     {% for c in customers %}
-    <a href="{% url 'atelier:customer_detail' c.id %}" class="customer-dir-card">
+    <a href="{% url 'atelier:customer_detail' c.public_id %}" class="customer-dir-card">
         <div class="customer-dir-head">
             <div>
                 <div class="customer-dir-name">{{ c.full_name }}</div>
