@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Atelier, Customer, Measurement, Order
+from .models import Atelier, Customer, Measurement, Order, SubscriptionPayment
 
 User = get_user_model()
 
@@ -431,3 +431,49 @@ class OrderPaymentAndOOBTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.fitting_date, open_day)
         self.assertEqual(self.order.fitting_time_slot, Order.FittingSlot.S16_18)
+
+    def test_new_atelier_starts_with_14_day_trial_and_sandbox_checkout_upgrades_plan(self):
+        self.assertEqual(self.atelier.plan, Atelier.Plan.TRIAL)
+        self.assertTrue(self.atelier.has_active_subscription)
+        self.assertGreaterEqual(self.atelier.days_remaining, 13)
+
+        # Render subscription page
+        sub_resp = self.client.get(reverse("atelier:subscription_page"))
+        self.assertEqual(sub_resp.status_code, 200)
+        self.assertIn("پلن حرفه‌ای", sub_resp.content.decode("utf-8"))
+
+        # Checkout PRO monthly in sandbox mode -> redirects to callback with Authority & Status=OK
+        checkout_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly"},
+        )
+        self.assertEqual(checkout_resp.status_code, 302)
+        payment = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertEqual(payment.amount, 790_000)
+        self.assertEqual(payment.status, SubscriptionPayment.Status.PENDING)
+
+        # Follow callback
+        cb_resp = self.client.get(checkout_resp["Location"])
+        self.assertEqual(cb_resp.status_code, 302)
+        payment.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(payment.status, SubscriptionPayment.Status.PAID)
+        self.assertTrue(bool(payment.ref_id))
+        self.assertEqual(self.atelier.plan, Atelier.Plan.PRO)
+        self.assertGreaterEqual(self.atelier.days_remaining, 29)
+
+    def test_cancelled_subscription_callback_marks_payment_failed(self):
+        payment = SubscriptionPayment.objects.create(
+            atelier=self.atelier,
+            plan=Atelier.Plan.STARTER,
+            billing_cycle="monthly",
+            amount=490_000,
+            authority="SBX-CANCEL-123",
+        )
+        cb_url = reverse("atelier:subscription_callback")
+        resp = self.client.get(cb_url, {"Authority": "SBX-CANCEL-123", "Status": "NOK"})
+        self.assertEqual(resp.status_code, 302)
+        payment.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(payment.status, SubscriptionPayment.Status.FAILED)
+        self.assertEqual(self.atelier.plan, Atelier.Plan.TRIAL)

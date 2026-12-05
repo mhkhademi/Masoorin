@@ -8,6 +8,12 @@ from django.utils import timezone
 class Atelier(models.Model):
     """Represents a tailoring atelier or fashion maison."""
 
+    class Plan(models.TextChoices):
+        TRIAL = "trial", "دوره آزمایشی ۱۴ روزه"
+        STARTER = "starter", "پلن شروع"
+        PRO = "pro", "پلن حرفه‌ای"
+        BUSINESS = "business", "پلن ویژه"
+
     name = models.CharField(max_length=120, verbose_name="نام مزون")
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -29,12 +35,49 @@ class Atelier(models.Model):
         blank=True,
         verbose_name="بازه‌های ساعت کاری پرو",
     )
+    plan = models.CharField(
+        max_length=20,
+        choices=Plan.choices,
+        default=Plan.TRIAL,
+        verbose_name="پلن اشتراک",
+    )
+    trial_ends_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="پایان دوره آزمایشی"
+    )
+    subscription_ends_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="پایان اشتراک"
+    )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
         verbose_name = "مزون"
         verbose_name_plural = "مزون‌ها"
+
+    def save(self, *args, **kwargs):
+        if not self.pk and not self.trial_ends_at:
+            self.trial_ends_at = timezone.now() + timedelta(days=14)
+        super().save(*args, **kwargs)
+
+    @property
+    def active_until(self):
+        """Return expiration datetime for the current paid plan or 14-day trial."""
+        if self.plan != self.Plan.TRIAL and self.subscription_ends_at:
+            return self.subscription_ends_at
+        if self.trial_ends_at:
+            return self.trial_ends_at
+        if self.created_at:
+            return self.created_at + timedelta(days=14)
+        return timezone.now() + timedelta(days=14)
+
+    @property
+    def has_active_subscription(self) -> bool:
+        return self.active_until >= timezone.now()
+
+    @property
+    def days_remaining(self) -> int:
+        delta = self.active_until - timezone.now()
+        return max(delta.days + (1 if delta.seconds > 0 else 0), 0)
 
     def get_closed_weekday_set(self) -> set[int]:
         """Return set of Python weekday ints (0=Mon..6=Sun) when the atelier is closed."""
@@ -278,5 +321,56 @@ class OTPCode(models.Model):
 
     def __str__(self) -> str:
         return f"{self.phone} - {self.purpose}"
+
+
+class SubscriptionPayment(models.Model):
+    """Tracks subscription plan checkout and gateway verification records."""
+
+    class BillingCycle(models.TextChoices):
+        MONTHLY = "monthly", "ماهانه"
+        YEARLY = "yearly", "سالانه"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار پرداخت"
+        PAID = "paid", "پرداخت شده"
+        FAILED = "failed", "ناموفق"
+
+    atelier = models.ForeignKey(
+        Atelier,
+        on_delete=models.CASCADE,
+        related_name="subscription_payments",
+        verbose_name="مزون",
+    )
+    plan = models.CharField(
+        max_length=20, choices=Atelier.Plan.choices, verbose_name="پلن"
+    )
+    billing_cycle = models.CharField(
+        max_length=12,
+        choices=BillingCycle.choices,
+        default=BillingCycle.MONTHLY,
+        verbose_name="دوره",
+    )
+    amount = models.PositiveIntegerField(verbose_name="مبلغ (تومان)")
+    gateway = models.CharField(max_length=30, default="sandbox", verbose_name="درگاه")
+    authority = models.CharField(
+        max_length=80, blank=True, db_index=True, verbose_name="شناسه تراکنش"
+    )
+    ref_id = models.CharField(max_length=60, blank=True, verbose_name="کد پیگیری")
+    status = models.CharField(
+        max_length=15,
+        choices=Status.choices,
+        default=Status.PENDING,
+        verbose_name="وضعیت",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+    paid_at = models.DateTimeField(null=True, blank=True, verbose_name="تاریخ پرداخت")
+
+    class Meta:
+        verbose_name = "پرداخت اشتراک"
+        verbose_name_plural = "پرداخت‌های اشتراک"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.atelier.name} - {self.get_plan_display()} ({self.get_status_display()})"
 
 

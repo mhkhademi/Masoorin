@@ -13,7 +13,14 @@
     <div>
         <div class="cockpit-kicker">میز کار هوشمند مزون</div>
         <h1 class="cockpit-title">{{ atelier.name|default:"مزون من" }}</h1>
-        <div class="cockpit-sub">خوش آمدید {{ request.user.first_name|default:request.user.username }} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو</div>
+        <div class="cockpit-sub">
+            خوش آمدید {{ request.user.first_name|default:request.user.username }} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو
+            {% if atelier %}
+            <a href="{% url 'atelier:subscription_page' %}" class="sub-banner-pill">
+                {{ atelier.get_plan_display }} ({{ atelier.days_remaining }} روز) ←
+            </a>
+            {% endif %}
+        </div>
     </div>
     <div class="cockpit-actions">
         <a href="{% url 'atelier:atelier_settings' %}" class="btn btn-outline">تنظیمات مزون</a>

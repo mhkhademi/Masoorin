@@ -146,3 +146,7 @@ SMSIR_TEMPLATE_ID = os.environ.get('SMSIR_TEMPLATE_ID', '')
 MELIPAYAMAK_USERNAME = os.environ.get('MELIPAYAMAK_USERNAME', '')
 MELIPAYAMAK_PASSWORD = os.environ.get('MELIPAYAMAK_PASSWORD', '')
 MELIPAYAMAK_BODY_ID = os.environ.get('MELIPAYAMAK_BODY_ID', '')
+
+# Payment Gateway Configuration ('zarinpal' or '' for sandbox)
+PAYMENT_GATEWAY = os.environ.get('PAYMENT_GATEWAY', '').lower()
+ZARINPAL_MERCHANT_ID = os.environ.get('ZARINPAL_MERCHANT_ID', '')

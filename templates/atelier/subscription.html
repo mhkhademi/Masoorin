@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}اشتراک و پلن‌ها | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">مدیریت اشتراک مزون</div>
+        <h1 class="cockpit-title">{{ atelier.get_plan_display }}</h1>
+        <div class="cockpit-sub">
+            {% if atelier.has_active_subscription %}
+            {{ atelier.days_remaining }} روز اعتبار باقی‌مانده (تا {{ atelier.active_until|to_jalali }})
+            {% else %}
+            دوره اشتراک به پایان رسیده است — برای ادامه، یکی از پلن‌ها را تمدید کنید
+            {% endif %}
+        </div>
+    </div>
+    <div class="cockpit-actions">
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+    </div>
+</section>
+
+{% if payment_status == "ok" %}
+<div class="settings-alert is-success">پرداخت با موفقیت انجام شد و اشتراک مزون شما فعال/تمدید گردید.</div>
+{% elif payment_status == "error" %}
+<div class="settings-alert is-error">{{ payment_msg|default:"پرداخت انجام نشد." }}</div>
+{% endif %}
+
+<section class="panel-card" style="margin-bottom:20px;">
+    <div class="panel-head-row" style="margin-bottom:16px;">
+        <div>
+            <h2 class="panel-head-title">انتخاب پلن و تمدید اشتراک</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                {% if gateway_name == "zarinpal" %}
+                درگاه پرداخت آنلاین زرین‌پال فعال است
+                {% else %}
+                حالت آزمایشی (Sandbox) فعال است — پس از تنظیم مرچنت‌کد زرین‌پال به‌صورت آنی به شاپرک متصل می‌شود
+                {% endif %}
+            </div>
+        </div>
+        <div class="filter-pills">
+            <button type="button" class="filter-pill active" id="cycle-monthly-btn" onclick="setSubCycle('monthly')">پرداخت ماهانه</button>
+            <button type="button" class="filter-pill" id="cycle-yearly-btn" onclick="setSubCycle('yearly')">پرداخت سالانه (۲۰٪ تخفیف)</button>
+        </div>
+    </div>
+
+    <div class="sub-plans-grid">
+        {% for p in plans %}
+        <div class="sub-plan-card {% if p.featured %}is-featured{% endif %} {% if atelier.plan == p.key %}is-current{% endif %}">
+            <div>
+                <div class="sub-plan-top">
+                    <span class="sub-plan-name">{{ p.name }}</span>
+                    {% if atelier.plan == p.key %}
+                    <span class="sub-badge-current">پلن فعلی</span>
+                    {% elif p.featured %}
+                    <span class="sub-badge-pop">محبوب‌ترین</span>
+                    {% endif %}
+                </div>
+                <div class="sub-plan-sub">{{ p.subtitle }}</div>
+                <div class="sub-plan-price">
+                    <strong class="sub-price-val"
+                            data-monthly="{{ p.monthly_price|toman }}"
+                            data-yearly="{{ p.yearly_price|toman }}">{{ p.monthly_price|toman }}</strong>
+                    <span class="sub-price-unit">تومان / ماه</span>
+                </div>
+                <ul class="sub-features">
+                    {% for f in p.features %}
+                    <li>• {{ f }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <form method="post" action="{% url 'atelier:subscription_checkout' %}" style="margin-top:16px;">
+                {% csrf_token %}
+                <input type="hidden" name="plan" value="{{ p.key }}">
+                <input type="hidden" name="billing_cycle" class="sub-cycle-input" value="monthly">
+                <button type="submit" class="btn {% if p.featured %}btn-gold{% else %}btn-outline{% endif %}" style="width:100%;">
+                    {% if atelier.plan == p.key %}تمدید {{ p.name }}{% else %}انتخاب و پرداخت{% endif %}
+                </button>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="panel-card">
+    <div class="panel-head-row">
+        <h2 class="panel-head-title">سوابق پرداخت اشتراک</h2>
+    </div>
+    {% if payments %}
+    <div class="sub-history-list">
+        {% for pay in payments %}
+        <div class="sub-history-row">
+            <div>
+                <strong>{{ pay.get_plan_display }}</strong>
+                <span style="color:var(--text-muted);font-size:12px;">({{ pay.get_billing_cycle_display }})</span>
+            </div>
+            <div>{{ pay.amount|toman }} تومان</div>
+            <div style="font-size:12px;color:var(--text-muted);direction:ltr;">{{ pay.ref_id|default:pay.authority|default:"—" }}</div>
+            <div>
+                <span class="customer-dir-badge {% if pay.status == 'paid' %}is-active{% endif %}">{{ pay.get_status_display }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:18px;">هنوز تراکنش اشتراکی ثبت نشده است.</div>
+    {% endif %}
+</section>
+
+<script>
+function setSubCycle(cycle) {
+    document.getElementById('cycle-monthly-btn').classList.toggle('active', cycle === 'monthly');
+    document.getElementById('cycle-yearly-btn').classList.toggle('active', cycle === 'yearly');
+    document.querySelectorAll('.sub-cycle-input').forEach(inp => inp.value = cycle);
+    document.querySelectorAll('.sub-price-val').forEach(el => {
+        el.textContent = cycle === 'yearly' ? el.dataset.yearly : el.dataset.monthly;
+    });
+    document.querySelectorAll('.sub-price-unit').forEach(el => {
+        el.textContent = cycle === 'yearly' ? 'تومان / سال' : 'تومان / ماه';
+    });
+}
+</script>
+{% endblock %}

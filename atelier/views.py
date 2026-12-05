@@ -10,7 +10,22 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .models import Atelier, ConsultationRequest, Customer, Measurement, OTPCode, Order
+from .gateways import (
+    SUBSCRIPTION_PLANS,
+    get_active_gateway_name,
+    get_plan_amount,
+    request_gateway_payment,
+    verify_gateway_payment,
+)
+from .models import (
+    Atelier,
+    ConsultationRequest,
+    Customer,
+    Measurement,
+    OTPCode,
+    Order,
+    SubscriptionPayment,
+)
 from .sms import is_valid_iran_mobile, normalize_phone, send_fitting_sms, send_otp_sms
 from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
 
@@ -639,6 +654,109 @@ def atelier_settings(request):
             "error_msg": error_msg,
         },
     )
+
+
+@login_required
+def subscription_page(request):
+    """Display current 14-day trial / subscription status, plans, and payment history."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return redirect("atelier:dashboard")
+
+    payments = atelier.subscription_payments.all()[:15]
+    return render(
+        request,
+        "atelier/subscription.html",
+        {
+            "atelier": atelier,
+            "plans": list(SUBSCRIPTION_PLANS.values()),
+            "payments": payments,
+            "gateway_name": get_active_gateway_name(),
+            "payment_status": request.GET.get("status", ""),
+            "payment_msg": request.GET.get("msg", ""),
+        },
+    )
+
+
+@login_required
+@require_POST
+def subscription_checkout(request):
+    """Create a pending SubscriptionPayment and redirect to the payment gateway."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return redirect("atelier:dashboard")
+
+    plan_key = request.POST.get("plan", "").strip()
+    billing_cycle = request.POST.get("billing_cycle", "monthly").strip()
+    if billing_cycle not in ("monthly", "yearly"):
+        billing_cycle = "monthly"
+
+    amount = get_plan_amount(plan_key, billing_cycle)
+    if amount <= 0:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پلن+انتخاب‌شده+معتبر+نیست.")
+
+    gateway = get_active_gateway_name()
+    payment = SubscriptionPayment.objects.create(
+        atelier=atelier,
+        plan=plan_key,
+        billing_cycle=billing_cycle,
+        amount=amount,
+        gateway=gateway,
+    )
+    callback_url = request.build_absolute_uri(reverse("atelier:subscription_callback"))
+    desc = f"اشتراک {SUBSCRIPTION_PLANS[plan_key]['name']} - {atelier.name}"
+    ok, authority, redirect_url, err_msg = request_gateway_payment(amount, desc, callback_url)
+    if not ok:
+        payment.status = SubscriptionPayment.Status.FAILED
+        payment.save(update_fields=["status"])
+        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
+
+    payment.authority = authority
+    payment.save(update_fields=["authority"])
+    return redirect(redirect_url)
+
+
+@login_required
+def subscription_callback(request):
+    """Verify gateway callback, mark payment paid, and extend atelier subscription."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return redirect("atelier:dashboard")
+
+    authority = request.GET.get("Authority", "").strip()
+    gw_status = request.GET.get("Status", "").strip()
+    payment = SubscriptionPayment.objects.filter(atelier=atelier, authority=authority).first()
+    if not payment:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=تراکنش+یافت+نشد.")
+
+    if payment.status == SubscriptionPayment.Status.PAID:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+
+    if gw_status != "OK":
+        payment.status = SubscriptionPayment.Status.FAILED
+        payment.save(update_fields=["status"])
+        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پرداخت+لغو+شد.")
+
+    ok, ref_id, err_msg = verify_gateway_payment(payment.amount, authority)
+    if not ok:
+        payment.status = SubscriptionPayment.Status.FAILED
+        payment.save(update_fields=["status"])
+        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
+
+    with transaction.atomic():
+        now = timezone.now()
+        base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+        days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
+        atelier.plan = payment.plan
+        atelier.subscription_ends_at = base_end + timedelta(days=days)
+        atelier.save(update_fields=["plan", "subscription_ends_at"])
+
+        payment.status = SubscriptionPayment.Status.PAID
+        payment.ref_id = ref_id
+        payment.paid_at = now
+        payment.save(update_fields=["status", "ref_id", "paid_at"])
+
+    return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
 
 
 @login_required
