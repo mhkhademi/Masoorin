@@ -99,6 +99,12 @@ class Order(models.Model):
         READY_FOR_FITTING = "fitting", "آماده پرو"
         DELIVERED = "delivered", "تحویل شده"
 
+    class FittingSlot(models.TextChoices):
+        S10_12 = "10-12", "۱۰:۰۰ تا ۱۲:۰۰"
+        S12_14 = "12-14", "۱۲:۰۰ تا ۱۴:۰۰"
+        S16_18 = "16-18", "۱۶:۰۰ تا ۱۸:۰۰"
+        S18_20 = "18-20", "۱۸:۰۰ تا ۲۰:۰۰"
+
     atelier = models.ForeignKey(
         Atelier,
         on_delete=models.CASCADE,
@@ -119,6 +125,13 @@ class Order(models.Model):
         verbose_name="وضعیت",
     )
     fitting_date = models.DateField(null=True, blank=True, verbose_name="تاریخ پرو")
+    fitting_time_slot = models.CharField(
+        max_length=12,
+        choices=FittingSlot.choices,
+        blank=True,
+        default="",
+        verbose_name="ساعت پرو",
+    )
     delivery_date = models.DateField(null=True, blank=True, verbose_name="تاریخ تحویل")
     total_price = models.PositiveIntegerField(default=0, verbose_name="مبلغ کل (تومان)")
     deposit = models.PositiveIntegerField(default=0, verbose_name="بیعانه (تومان)")

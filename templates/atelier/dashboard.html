@@ -55,7 +55,7 @@
                         <div class="fitting-mini-name">{{ f.customer.full_name }}</div>
                         <div class="fitting-mini-sub">{{ f.garment_type }}</div>
                     </div>
-                    <span class="fitting-mini-date">{{ f.fitting_date|to_jalali|default:"آماده پرو" }}</span>
+                    <span class="fitting-mini-date">{{ f.fitting_date|to_jalali|default:"در انتظار انتخاب" }}{% if f.fitting_time_slot %} · {{ f.get_fitting_time_slot_display }}{% endif %}</span>
                 </a>
                 {% endfor %}
             </div>

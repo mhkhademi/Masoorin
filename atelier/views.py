@@ -1,4 +1,5 @@
 import random
+from datetime import date, timedelta
 from urllib.parse import urlparse
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
@@ -6,6 +7,7 @@ from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .models import Atelier, ConsultationRequest, Customer, Measurement, OTPCode, Order
@@ -249,22 +251,119 @@ def logout_view(request):
     return redirect("atelier:landing")
 
 
+_WEEKDAY_FA = {
+    5: "شنبه",
+    6: "یکشنبه",
+    0: "دوشنبه",
+    1: "سه‌شنبه",
+    2: "چهارشنبه",
+    3: "پنج‌شنبه",
+    4: "جمعه",
+}
+
+
+def _build_fitting_calendar(atelier, current_order):
+    """Return next 7 non-Friday working days with 2-hour fitting slots and availability."""
+    today = timezone.localdate()
+    days = []
+    offset = 1
+    while len(days) < 7:
+        candidate = today + timedelta(days=offset)
+        offset += 1
+        if candidate.weekday() == 4:  # Friday closed
+            continue
+        days.append(candidate)
+
+    taken = set(
+        Order.objects.filter(atelier=atelier, fitting_date__in=days)
+        .exclude(id=current_order.id)
+        .exclude(status=Order.Status.DELIVERED)
+        .exclude(fitting_time_slot="")
+        .values_list("fitting_date", "fitting_time_slot")
+    )
+
+    calendar = []
+    for d in days:
+        slots = [
+            {
+                "value": val,
+                "label": label,
+                "taken": (d, val) in taken,
+                "selected": current_order.fitting_date == d and current_order.fitting_time_slot == val,
+            }
+            for val, label in Order.FittingSlot.choices
+        ]
+        calendar.append(
+            {
+                "iso": d.isoformat(),
+                "jalali": to_jalali(d),
+                "weekday": _WEEKDAY_FA[d.weekday()],
+                "has_selected": any(s["selected"] for s in slots),
+                "slots": slots,
+            }
+        )
+    return calendar
+
+
 def track_order(request, tracking_code):
-    """Public VIP tracking portal for a client's order (no login required)."""
+    """Public VIP tracking portal for a client's order, including fitting self-booking."""
     order = get_object_or_404(
         Order.objects.select_related("atelier", "customer"),
         tracking_code=tracking_code.upper(),
     )
+    booking_error = ""
+
+    if request.method == "POST":
+        if order.status != Order.Status.READY_FOR_FITTING:
+            booking_error = "انتخاب زمان پرو فقط در مرحله «آماده پرو» امکان‌پذیر است."
+        else:
+            raw_date = request.POST.get("fitting_date", "").strip()
+            slot = request.POST.get("fitting_time_slot", "").strip()
+            try:
+                chosen_date = date.fromisoformat(raw_date)
+            except ValueError:
+                chosen_date = None
+
+            today = timezone.localdate()
+            if not chosen_date or chosen_date <= today or chosen_date > today + timedelta(days=14) or chosen_date.weekday() == 4:
+                booking_error = "تاریخ انتخاب‌شده معتبر نیست (جمعه‌ها تعطیل است)."
+            elif slot not in dict(Order.FittingSlot.choices):
+                booking_error = "بازه ساعتی انتخاب‌شده معتبر نیست."
+            elif (
+                Order.objects.filter(
+                    atelier=order.atelier,
+                    fitting_date=chosen_date,
+                    fitting_time_slot=slot,
+                )
+                .exclude(id=order.id)
+                .exclude(status=Order.Status.DELIVERED)
+                .exists()
+            ):
+                booking_error = "این بازه ساعتی لحظاتی پیش توسط مشتری دیگری رزرو شد. لطفاً ساعت دیگری انتخاب کنید."
+            else:
+                order.fitting_date = chosen_date
+                order.fitting_time_slot = slot
+                order.save(update_fields=["fitting_date", "fitting_time_slot"])
+                return redirect(f"{reverse('atelier:track_order', args=[order.tracking_code])}?booked=1")
+
     steps = [
         {"num": 1, "label": "ثبت سفارش", "desc": "اندازه‌ها و جزئیات مدل ثبت شد"},
         {"num": 2, "label": "برش و دوخت", "desc": "لباس در حال برش و دوخت تخصصی است"},
         {"num": 3, "label": "آماده پرو", "desc": "لباس آماده پرو در مزون است"},
         {"num": 4, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
     ]
+    fitting_days = _build_fitting_calendar(order.atelier, order) if order.status == Order.Status.READY_FOR_FITTING else []
+
     return render(
         request,
         "atelier/track.html",
-        {"order": order, "steps": steps},
+        {
+            "order": order,
+            "steps": steps,
+            "fitting_days": fitting_days,
+            "booking_error": booking_error,
+            "booking_success": request.GET.get("booked") == "1",
+        },
     )
 
 
@@ -461,12 +560,16 @@ def update_order_status(request, order_id):
         update_fields = ["status"]
         if new_status == Order.Status.READY_FOR_FITTING:
             fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
+            tracking_url = request.build_absolute_uri(
+                reverse("atelier:track_order", args=[order.tracking_code])
+            )
             ok, _ = send_fitting_sms(
                 phone=order.customer.phone,
                 customer_name=order.customer.full_name,
                 atelier_name=atelier.name,
                 garment_type=order.garment_type,
                 fitting_date_jalali=fitting_jalali,
+                tracking_url=tracking_url,
             )
             if ok:
                 order.last_fitting_sms_sent_at = timezone.now()
@@ -500,12 +603,16 @@ def send_fitting_sms_view(request, order_id):
         return HttpResponse("")
 
     fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
+    tracking_url = request.build_absolute_uri(
+        reverse("atelier:track_order", args=[order.tracking_code])
+    )
     ok, msg = send_fitting_sms(
         phone=order.customer.phone,
         customer_name=order.customer.full_name,
         atelier_name=atelier.name,
         garment_type=order.garment_type,
         fitting_date_jalali=fitting_jalali,
+        tracking_url=tracking_url,
     )
     if ok:
         order.last_fitting_sms_sent_at = timezone.now()

@@ -265,6 +265,160 @@
     color: var(--heading);
 }
 
+/* Customer Fitting Self-Booking */
+.vip-booking {
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 18px;
+    margin-bottom: 18px;
+}
+
+.vip-booking-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.vip-booking-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 2px 0 14px;
+}
+
+.vip-booking-alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 14px;
+}
+
+.vip-booking-alert.is-success {
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.vip-booking-alert.is-error {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.vip-booking-days {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+}
+
+.vip-day-pill {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 92px;
+    padding: 9px 10px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.vip-day-pill.active {
+    border-color: var(--gold);
+    background: var(--gold-soft);
+}
+
+[data-theme="light"] .vip-day-pill.active {
+    border-color: var(--wine);
+    background: rgba(139, 38, 62, 0.08);
+}
+
+.vip-day-week {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.vip-day-date {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.vip-booking-slots {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.vip-slot-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--heading);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.vip-slot-btn:hover:not(:disabled) {
+    border-color: var(--gold);
+}
+
+.vip-slot-btn.picking {
+    border-color: var(--gold);
+    background: var(--gold-soft);
+}
+
+[data-theme="light"] .vip-slot-btn.picking {
+    border-color: var(--wine);
+    background: rgba(139, 38, 62, 0.1);
+}
+
+.vip-slot-btn.selected {
+    border-color: rgba(16, 185, 129, 0.5);
+}
+
+.vip-slot-btn.taken {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.vip-slot-btn small {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.vip-booking-submit {
+    width: 100%;
+    padding: 11px 16px;
+    font-size: 13.5px;
+    justify-content: center;
+}
+
+.vip-booking-submit:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .vip-fin-row.total {
     padding-top: 10px;
     border-top: 1px dashed var(--border-strong);

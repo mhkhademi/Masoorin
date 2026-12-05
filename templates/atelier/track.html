@@ -82,13 +82,77 @@
                 <div class="vip-info-grid">
                     <div class="vip-info-box">
                         <div class="vip-info-label">موعد پرو</div>
-                        <div class="vip-info-value">{{ order.fitting_date|to_jalali|default:"در حال هماهنگی" }}</div>
+                        <div class="vip-info-value">
+                            {{ order.fitting_date|to_jalali|default:"در انتظار انتخاب شما" }}{% if order.fitting_time_slot %} · {{ order.get_fitting_time_slot_display }}{% endif %}
+                        </div>
                     </div>
                     <div class="vip-info-box">
                         <div class="vip-info-label">تاریخ تحویل</div>
                         <div class="vip-info-value">{{ order.delivery_date|to_jalali|default:"در حال هماهنگی" }}</div>
                     </div>
                 </div>
+
+                {% if order.status == 'fitting' and fitting_days %}
+                <div class="vip-booking" id="fitting-booking">
+                    <div class="vip-booking-head">
+                        <div>
+                            <h2 class="vip-booking-title">
+                                {% if order.fitting_date and order.fitting_time_slot %}تغییر یا مدیریت زمان پرو{% else %}انتخاب روز و ساعت پرو{% endif %}
+                            </h2>
+                            <p class="vip-booking-sub">روزهای کاری مزون (به‌جز جمعه‌ها) با بازه‌های دو ساعته</p>
+                        </div>
+                    </div>
+
+                    {% if booking_success %}
+                    <div class="vip-booking-alert is-success">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        <span>زمان پرو شما برای {{ order.fitting_date|to_jalali }} ({{ order.get_fitting_time_slot_display }}) با موفقیت ثبت شد.</span>
+                    </div>
+                    {% elif booking_error %}
+                    <div class="vip-booking-alert is-error">{{ booking_error }}</div>
+                    {% endif %}
+
+                    <form method="post" action="#fitting-booking" id="fitting-booking-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="fitting_date" id="booking-date-input" value="">
+                        <input type="hidden" name="fitting_time_slot" id="booking-slot-input" value="">
+
+                        <div class="vip-booking-days" role="tablist">
+                            {% for day in fitting_days %}
+                            <button type="button"
+                                    class="vip-day-pill {% if day.has_selected or forloop.first and not order.fitting_time_slot %}active{% endif %}"
+                                    data-day="{{ day.iso }}"
+                                    onclick="selectFittingDay('{{ day.iso }}', this)">
+                                <span class="vip-day-week">{{ day.weekday }}</span>
+                                <span class="vip-day-date">{{ day.jalali }}</span>
+                            </button>
+                            {% endfor %}
+                        </div>
+
+                        {% for day in fitting_days %}
+                        <div class="vip-booking-slots" data-day-slots="{{ day.iso }}" {% if not day.has_selected %}{% if not forloop.first or order.fitting_time_slot %}style="display:none;"{% endif %}{% endif %}>
+                            {% for slot in day.slots %}
+                            <button type="button"
+                                    class="vip-slot-btn {% if slot.selected %}selected{% endif %} {% if slot.taken %}taken{% endif %}"
+                                    {% if slot.taken %}disabled{% endif %}
+                                    onclick="selectFittingSlot('{{ day.iso }}', '{{ slot.value }}', this)">
+                                <span>{{ slot.label }}</span>
+                                {% if slot.taken %}
+                                <small>تکمیل</small>
+                                {% elif slot.selected %}
+                                <small>رزرو شما</small>
+                                {% endif %}
+                            </button>
+                            {% endfor %}
+                        </div>
+                        {% endfor %}
+
+                        <button type="submit" class="btn btn-gold vip-booking-submit" id="booking-submit-btn" disabled>
+                            تایید و ثبت زمان پرو
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
 
                 <div class="vip-finance">
                     <div class="vip-fin-row">
@@ -136,6 +200,27 @@
                 root.setAttribute('data-theme', 'light');
                 localStorage.setItem('masoorin-theme', 'light');
             }
+        }
+
+        function selectFittingDay(dayIso, btn) {
+            document.querySelectorAll('.vip-day-pill').forEach(p => p.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('[data-day-slots]').forEach(el => {
+                el.style.display = el.getAttribute('data-day-slots') === dayIso ? 'grid' : 'none';
+            });
+            document.getElementById('booking-date-input').value = '';
+            document.getElementById('booking-slot-input').value = '';
+            const submitBtn = document.getElementById('booking-submit-btn');
+            if (submitBtn) submitBtn.disabled = true;
+            document.querySelectorAll('.vip-slot-btn').forEach(b => b.classList.remove('picking'));
+        }
+
+        function selectFittingSlot(dayIso, slotVal, btn) {
+            document.querySelectorAll('.vip-slot-btn').forEach(b => b.classList.remove('picking'));
+            btn.classList.add('picking');
+            document.getElementById('booking-date-input').value = dayIso;
+            document.getElementById('booking-slot-input').value = slotVal;
+            document.getElementById('booking-submit-btn').disabled = false;
         }
     </script>
 </body>

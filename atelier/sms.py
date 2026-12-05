@@ -119,6 +119,7 @@ def send_fitting_sms(
     atelier_name: str,
     garment_type: str,
     fitting_date_jalali: str = "",
+    tracking_url: str = "",
 ) -> tuple[bool, str]:
     """Send a 1-click fitting invitation SMS to a customer."""
     normalized = normalize_phone(phone)
@@ -126,9 +127,10 @@ def send_fitting_sms(
         return False, "شماره موبایل مشتری معتبر نیست."
 
     date_part = f" (موعد پرو: {fitting_date_jalali})" if fitting_date_jalali else ""
+    link_part = f" انتخاب روز و ساعت پرو: {tracking_url}" if tracking_url else ""
     message = (
         f"{customer_name} عزیز، سفارش «{garment_type}» شما در مزون «{atelier_name}» "
-        f"آماده پرو است{date_part}."
+        f"آماده پرو است{date_part}.{link_part}"
     )
 
     provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
