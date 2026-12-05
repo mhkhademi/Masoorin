@@ -126,6 +126,20 @@
                 if (submitBtn) submitBtn.disabled = val <= 0;
             }
         }
+
+        function updateOrderFileLabel(input) {
+            const box = input.closest('.file-upload-box');
+            if (!box) return;
+            const nameEl = box.querySelector('.file-upload-name');
+            if (!nameEl) return;
+            if (input.files && input.files.length > 0) {
+                nameEl.textContent = input.files[0].name;
+                box.classList.add('has-file');
+            } else {
+                nameEl.textContent = 'فایلی انتخاب نشده (JPG, PNG, WEBP)';
+                box.classList.remove('has-file');
+            }
+        }
     </script>
 </body>
 </html>

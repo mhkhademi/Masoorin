@@ -75,7 +75,14 @@
                         حذف عکس فعلی
                     </label>
                 </div>
-                <input type="file" name="model_image" id="edit-model-image" accept="image/*" class="m-input">
+                <label class="file-upload-box">
+                    <input type="file" name="model_image" id="edit-model-image" accept="image/*" onchange="updateOrderFileLabel(this)">
+                    <span class="file-upload-btn">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                        <span>انتخاب عکس جدید</span>
+                    </span>
+                    <span class="file-upload-name">فایلی انتخاب نشده (JPG, PNG, WEBP)</span>
+                </label>
             </div>
             <button type="submit" id="edit-order-submit-btn" class="btn btn-gold" style="width:100%;">ذخیره تغییرات</button>
         </form>
@@ -101,7 +108,9 @@ function openEditOrderModal(btn) {
     depEl.value = d.deposit ? Number(d.deposit).toLocaleString('en-US') : '0';
 
     document.getElementById('edit-order-notes').value = d.notes || '';
-    document.getElementById('edit-model-image').value = '';
+    const fileInput = document.getElementById('edit-model-image');
+    fileInput.value = '';
+    if (typeof updateOrderFileLabel === 'function') updateOrderFileLabel(fileInput);
     const removeCb = document.getElementById('edit-remove-image');
     if (removeCb) removeCb.checked = false;
     const prevWrap = document.getElementById('edit-image-preview-wrap');
