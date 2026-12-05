@@ -116,10 +116,7 @@ def send_otp_sms(phone: str, code: str) -> tuple[bool, str]:
         return _send_via_kavenegar(phone, code)
 
     if settings.DEBUG:
-        msg = _format_sms_message([
-            f"کد تایید شما: {code}",
-            "این کد تا ۲ دقیقه معتبر است.",
-        ])
+        msg = _format_sms_message([f"کد تایید شما: {code}"])
         print(f"\n[SMS DEV MODE - OTP] To: {phone}\n{msg}\n")
         return True, "dev"
     return False, "تنظیمات سرویس پیامکی انجام نشده است."
