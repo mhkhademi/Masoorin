@@ -101,6 +101,31 @@
                 .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
             el.value = digits ? Number(digits).toLocaleString('en-US') : '';
         }
+
+        function validateOrderPayInput(el) {
+            formatOrderPayInput(el);
+            const form = el.closest('.pay-inline-form');
+            const controls = el.closest('.pay-controls');
+            if (!form || !controls) return;
+            const max = Number(form.dataset.max || 0);
+            const val = parseInt((el.value || '0').replace(/,/g, ''), 10) || 0;
+            const errEl = controls.querySelector('.pay-inline-error');
+            const submitBtn = form.querySelector('button[type="submit"]');
+
+            if (val > max) {
+                if (errEl) {
+                    errEl.textContent = `حداکثر مبلغ قابل ثبت: ${max.toLocaleString('en-US')} تومان`;
+                    errEl.classList.add('show');
+                }
+                if (submitBtn) submitBtn.disabled = true;
+            } else {
+                if (errEl) {
+                    errEl.textContent = '';
+                    errEl.classList.remove('show');
+                }
+                if (submitBtn) submitBtn.disabled = val <= 0;
+            }
+        }
     </script>
 </body>
 </html>

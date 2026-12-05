@@ -48,6 +48,8 @@
     </div>
 </section>
 
+{% include "atelier/partials/edit_order_modal.html" %}
+<script src="{% static 'js/jalali-picker.js' %}"></script>
 <script>
 function filterOrders(btn, statusVal) {
     document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));

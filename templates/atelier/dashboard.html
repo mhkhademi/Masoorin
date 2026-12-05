@@ -232,6 +232,7 @@
 </div>
 
 <script src="{% static 'js/jalali-picker.js' %}"></script>
+{% include "atelier/partials/edit_order_modal.html" %}
 <script>
 function blockNegative(e) {
     if (['-', '+', 'e', 'E'].includes(e.key)) {

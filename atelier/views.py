@@ -394,7 +394,11 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)
 
-    return {"orders": qs[:30], "status_choices": Order.Status.choices}
+    return {
+        "orders": qs[:30],
+        "status_choices": Order.Status.choices,
+        "fitting_slots": Order.FittingSlot.choices,
+    }
 
 
 def _dashboard_cockpit_stats(atelier):
@@ -410,6 +414,7 @@ def _dashboard_cockpit_stats(atelier):
             "upcoming_fittings": [],
             "stage_stats": [],
             "active_qs": Order.objects.none(),
+            "fitting_slots": Order.FittingSlot.choices,
         }
 
     customers = Customer.objects.filter(atelier=atelier)
@@ -442,10 +447,11 @@ def _dashboard_cockpit_stats(atelier):
         "upcoming_fittings": upcoming_fittings,
         "stage_stats": stage_stats,
         "active_qs": active_qs,
+        "fitting_slots": Order.FittingSlot.choices,
     }
 
 
-def _render_orders_mutation(request, atelier):
+def _render_orders_mutation(request, atelier, extra_ctx=None):
     """Render updated orders list partial, plus OOB cockpit panels when triggered from /dashboard/."""
     current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
     if "/dashboard/orders/" in current_path:
@@ -463,6 +469,8 @@ def _render_orders_mutation(request, atelier):
             "status_choices": Order.Status.choices,
             "include_oob": True,
         }
+    if extra_ctx:
+        ctx.update(extra_ctx)
     return render(request, "atelier/partials/orders_list_with_oob.html", ctx)
 
 
@@ -534,6 +542,12 @@ def create_customer(request):
     return redirect("atelier:dashboard")
 
 
+def _parse_toman_amount(raw_value):
+    """Parse a formatted/Persian-digit Toman string into a non-negative integer."""
+    cleaned = normalize_phone(raw_value or "0").replace(",", "")
+    return max(int("".join(ch for ch in cleaned if ch.isdigit()) or 0), 0)
+
+
 @login_required
 @require_POST
 def create_order(request):
@@ -555,12 +569,8 @@ def create_order(request):
     if fitting_date and delivery_date and delivery_date < fitting_date:
         delivery_date = fitting_date
 
-    total_price_raw = normalize_phone(request.POST.get("total_price") or "0").replace(",", "")
-    deposit_raw = normalize_phone(request.POST.get("deposit") or "0").replace(",", "")
-    total_price = max(int("".join(ch for ch in total_price_raw if ch.isdigit()) or 0), 0)
-    deposit = max(int("".join(ch for ch in deposit_raw if ch.isdigit()) or 0), 0)
-    if deposit > total_price:
-        deposit = total_price
+    total_price = _parse_toman_amount(request.POST.get("total_price"))
+    deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
     notes = request.POST.get("notes", "").strip()
 
     customer = Customer.objects.filter(id=customer_id, atelier=atelier).first()
@@ -577,6 +587,58 @@ def create_order(request):
         )
 
     return redirect("atelier:dashboard")
+
+
+@login_required
+@require_POST
+def edit_order(request, order_id):
+    """Update an existing order's details, fitting slot, pricing, or notes via HTMX."""
+    atelier = _get_user_atelier(request.user)
+    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+
+    garment_type = request.POST.get("garment_type", "").strip()
+    if garment_type:
+        order.garment_type = garment_type
+
+    fitting_date = parse_jalali_or_iso(request.POST.get("fitting_date", ""))
+    delivery_date = parse_jalali_or_iso(request.POST.get("delivery_date", ""))
+    if fitting_date and delivery_date and delivery_date < fitting_date:
+        delivery_date = fitting_date
+    order.fitting_date = fitting_date
+    order.delivery_date = delivery_date
+
+    slot = request.POST.get("fitting_time_slot", "").strip()
+    if slot in Order.FittingSlot.values or slot == "":
+        order.fitting_time_slot = slot
+
+    total_price = _parse_toman_amount(request.POST.get("total_price"))
+    deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
+    order.total_price = total_price
+    order.deposit = deposit
+    order.notes = request.POST.get("notes", "").strip()
+
+    order.save(
+        update_fields=[
+            "garment_type",
+            "fitting_date",
+            "fitting_time_slot",
+            "delivery_date",
+            "total_price",
+            "deposit",
+            "notes",
+        ]
+    )
+    return _render_orders_mutation(request, atelier)
+
+
+@login_required
+@require_POST
+def delete_order(request, order_id):
+    """Delete/cancel an order belonging to the user's atelier via HTMX."""
+    atelier = _get_user_atelier(request.user)
+    order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    order.delete()
+    return _render_orders_mutation(request, atelier)
 
 
 @login_required
@@ -622,11 +684,27 @@ def record_order_payment(request, order_id):
         order.deposit = order.total_price
         order.save(update_fields=["deposit"])
     else:
-        raw_amount = normalize_phone(request.POST.get("amount") or "0").replace(",", "")
-        amount = max(int("".join(ch for ch in raw_amount if ch.isdigit()) or 0), 0)
-        if amount > 0:
-            order.deposit = min(order.deposit + amount, order.total_price)
-            order.save(update_fields=["deposit"])
+        amount = _parse_toman_amount(request.POST.get("amount"))
+        if amount <= 0:
+            return _render_orders_mutation(
+                request,
+                atelier,
+                {
+                    "payment_error_order_id": order.id,
+                    "payment_error": "مبلغ پرداختی باید بیشتر از صفر باشد.",
+                },
+            )
+        if amount > order.remaining_balance:
+            return _render_orders_mutation(
+                request,
+                atelier,
+                {
+                    "payment_error_order_id": order.id,
+                    "payment_error": f"حداکثر مبلغ قابل ثبت: {order.remaining_balance:,} تومان",
+                },
+            )
+        order.deposit += amount
+        order.save(update_fields=["deposit"])
 
     return _render_orders_mutation(request, atelier)
 

@@ -1,0 +1,122 @@
+<!-- Modal: Edit Order -->
+<div id="modal-edit-order" class="modal-backdrop" onclick="if(event.target===this) closeEditOrderModal()">
+    <div class="modal-box">
+        <div class="modal-head">
+            <div>
+                <h2>ویرایش سفارش</h2>
+                <div id="edit-order-subtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;"></div>
+            </div>
+            <button type="button" class="modal-close" onclick="closeEditOrderModal()">×</button>
+        </div>
+        <form id="edit-order-form"
+              method="post"
+              hx-post=""
+              hx-include="#status-filter-input, .search-input"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#orders-list"
+              hx-swap="innerHTML"
+              hx-on::after-request="if(event.detail.successful) closeEditOrderModal()">
+            <div id="edit-order-form-error" class="order-form-error"></div>
+            <div class="m-group">
+                <label class="m-label">نوع لباس / مدل سفارش</label>
+                <input type="text" name="garment_type" id="edit-garment-type" class="m-input" required oninput="validateEditOrderForm()">
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">تاریخ پرو (شمسی)</label>
+                    <div class="date-input-wrap">
+                        <input type="text" data-jdp name="fitting_date" id="edit-fitting-date" class="m-input" placeholder="انتخاب تاریخ پرو" readonly onchange="validateEditOrderForm()">
+                        <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    </div>
+                </div>
+                <div class="m-group">
+                    <label class="m-label">ساعت پرو (اختیاری)</label>
+                    <select name="fitting_time_slot" id="edit-fitting-slot" class="m-input">
+                        <option value="">انتخاب نشده</option>
+                        {% for val, label in fitting_slots %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="m-group">
+                <label class="m-label">تاریخ تحویل (شمسی)</label>
+                <div class="date-input-wrap">
+                    <input type="text" data-jdp name="delivery_date" id="edit-delivery-date" class="m-input" placeholder="انتخاب تاریخ تحویل" readonly onchange="validateEditOrderForm()">
+                    <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                </div>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">مبلغ کل (تومان)</label>
+                    <input type="text" inputmode="numeric" name="total_price" id="edit-total-price" class="m-input" dir="ltr" oninput="formatOrderPayInput(this); validateEditOrderForm();">
+                </div>
+                <div class="m-group">
+                    <label class="m-label">پرداختی تاکنون / بیعانه (تومان)</label>
+                    <input type="text" inputmode="numeric" name="deposit" id="edit-deposit" class="m-input" dir="ltr" oninput="formatOrderPayInput(this); validateEditOrderForm();">
+                </div>
+            </div>
+            <div class="m-group">
+                <label class="m-label">توضیحات سفارش</label>
+                <textarea name="notes" id="edit-order-notes" rows="2" class="m-input" placeholder="توضیحات دوخت، پارچه یا یادداشت برای مشتری..."></textarea>
+            </div>
+            <button type="submit" id="edit-order-submit-btn" class="btn btn-gold" style="width:100%;">ذخیره تغییرات</button>
+        </form>
+    </div>
+</div>
+
+<script>
+function openEditOrderModal(btn) {
+    const d = btn.dataset;
+    const form = document.getElementById('edit-order-form');
+    form.setAttribute('hx-post', d.editUrl);
+    if (window.htmx) htmx.process(form);
+
+    document.getElementById('edit-order-subtitle').textContent = `${d.customer} · ${d.code}`;
+    document.getElementById('edit-garment-type').value = d.garment || '';
+    document.getElementById('edit-fitting-date').value = d.fittingDate || '';
+    document.getElementById('edit-fitting-slot').value = d.fittingSlot || '';
+    document.getElementById('edit-delivery-date').value = d.deliveryDate || '';
+
+    const totalEl = document.getElementById('edit-total-price');
+    const depEl = document.getElementById('edit-deposit');
+    totalEl.value = d.total ? Number(d.total).toLocaleString('en-US') : '0';
+    depEl.value = d.deposit ? Number(d.deposit).toLocaleString('en-US') : '0';
+
+    document.getElementById('edit-order-notes').value = d.notes || '';
+    validateEditOrderForm();
+    document.getElementById('modal-edit-order').classList.add('open');
+}
+
+function closeEditOrderModal() {
+    document.getElementById('modal-edit-order').classList.remove('open');
+}
+
+function validateEditOrderForm() {
+    const errBox = document.getElementById('edit-order-form-error');
+    const submitBtn = document.getElementById('edit-order-submit-btn');
+    const garment = (document.getElementById('edit-garment-type').value || '').trim();
+    const total = parseInt((document.getElementById('edit-total-price').value || '0').replace(/,/g, ''), 10) || 0;
+    const deposit = parseInt((document.getElementById('edit-deposit').value || '0').replace(/,/g, ''), 10) || 0;
+    const fit = document.getElementById('edit-fitting-date').value;
+    const deliv = document.getElementById('edit-delivery-date').value;
+
+    let logicErr = '';
+    if (deposit > total && (total > 0 || deposit > 0)) {
+        logicErr = 'مبلغ پرداختی نمی‌تواند از مبلغ کل سفارش بیشتر باشد.';
+    } else if (fit && deliv && deliv < fit) {
+        logicErr = 'تاریخ تحویل نمی‌تواند قبل از تاریخ پرو باشد.';
+    }
+
+    if (logicErr) {
+        errBox.textContent = logicErr;
+        errBox.classList.add('show');
+    } else {
+        errBox.classList.remove('show');
+    }
+
+    const isValid = Boolean(garment) && !logicErr;
+    if (submitBtn) submitBtn.disabled = !isValid;
+    return isValid;
+}
+</script>
