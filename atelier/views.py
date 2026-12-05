@@ -316,6 +316,8 @@ def track_order(request, tracking_code):
     if request.method == "POST":
         if order.status != Order.Status.READY_FOR_FITTING:
             booking_error = "انتخاب زمان پرو فقط در مرحله «آماده پرو» امکان‌پذیر است."
+        elif order.fitting_date and order.fitting_time_slot:
+            booking_error = "نوبت پرو شما قبلاً ثبت شده است. در صورت نیاز به تغییر، لطفاً با مزون تماس بگیرید."
         else:
             raw_date = request.POST.get("fitting_date", "").strip()
             slot = request.POST.get("fitting_time_slot", "").strip()
@@ -352,7 +354,11 @@ def track_order(request, tracking_code):
         {"num": 3, "label": "آماده پرو", "desc": "لباس آماده پرو در مزون است"},
         {"num": 4, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
     ]
-    fitting_days = _build_fitting_calendar(order.atelier, order) if order.status == Order.Status.READY_FOR_FITTING else []
+    can_book_fitting = (
+        order.status == Order.Status.READY_FOR_FITTING
+        and not (order.fitting_date and order.fitting_time_slot)
+    )
+    fitting_days = _build_fitting_calendar(order.atelier, order) if can_book_fitting else []
 
     return render(
         request,

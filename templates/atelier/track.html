@@ -92,23 +92,22 @@
                     </div>
                 </div>
 
-                {% if order.status == 'fitting' and fitting_days %}
+                {% if order.status == 'fitting' %}
+                {% if order.fitting_date and order.fitting_time_slot %}
+                <div class="vip-booking-alert is-success" id="fitting-booking" style="margin-bottom:18px;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <span>نوبت پرو شما برای {{ order.fitting_date|to_jalali }} ({{ order.get_fitting_time_slot_display }}) ثبت شده است.</span>
+                </div>
+                {% elif fitting_days %}
                 <div class="vip-booking" id="fitting-booking">
                     <div class="vip-booking-head">
                         <div>
-                            <h2 class="vip-booking-title">
-                                {% if order.fitting_date and order.fitting_time_slot %}تغییر یا مدیریت زمان پرو{% else %}انتخاب روز و ساعت پرو{% endif %}
-                            </h2>
+                            <h2 class="vip-booking-title">انتخاب روز و ساعت پرو</h2>
                             <p class="vip-booking-sub">روزهای کاری مزون (به‌جز جمعه‌ها) با بازه‌های دو ساعته</p>
                         </div>
                     </div>
 
-                    {% if booking_success %}
-                    <div class="vip-booking-alert is-success">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                        <span>زمان پرو شما برای {{ order.fitting_date|to_jalali }} ({{ order.get_fitting_time_slot_display }}) با موفقیت ثبت شد.</span>
-                    </div>
-                    {% elif booking_error %}
+                    {% if booking_error %}
                     <div class="vip-booking-alert is-error">{{ booking_error }}</div>
                     {% endif %}
 
@@ -152,6 +151,7 @@
                         </button>
                     </form>
                 </div>
+                {% endif %}
                 {% endif %}
 
                 <div class="vip-finance">
