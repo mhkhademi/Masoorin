@@ -1,23 +1,45 @@
 {% load jalali_tags %}
 {% if order.status == 'fitting' %}
 <div id="fitting-sms-wrap-{{ order.id }}" class="fitting-sms-wrap">
+    {% if sms_error %}
     <button type="button"
-            class="order-sms-btn {% if sms_just_sent or order.last_fitting_sms_sent_at %}is-sent{% endif %} {% if sms_error %}is-error{% endif %}"
+            class="order-sms-btn is-error"
             hx-post="{% url 'atelier:send_fitting_sms' order.id %}"
             hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
             hx-target="#fitting-sms-wrap-{{ order.id }}"
             hx-swap="outerHTML"
             hx-disabled-elt="this"
-            title="{% if sms_error %}{{ sms_error }}{% elif order.last_fitting_sms_sent_at %}ارسال شده در {{ order.last_fitting_sms_sent_at|to_jalali }} — برای ارسال مجدد کلیک کنید{% else %}ارسال پیامک دعوت به پرو برای مشتری{% endif %}">
-        {% if sms_error %}
-        <span>خطا در ارسال</span>
-        {% elif sms_just_sent or order.last_fitting_sms_sent_at %}
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        <span>پیامک پرو ارسال شد</span>
-        {% else %}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-        <span>پیامک پرو</span>
-        {% endif %}
+            title="{{ sms_error }}">
+        <span>خطا در ارسال · تلاش مجدد</span>
     </button>
+    {% elif sms_just_sent or order.last_fitting_sms_sent_at %}
+    <div class="order-sms-group" title="آخرین ارسال: {{ order.last_fitting_sms_sent_at|to_jalali }}">
+        <span class="order-sms-status">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>{% if sms_just_sent %}پیامک ارسال شد{% else %}پیامک پرو ارسال شد{% endif %}</span>
+        </span>
+        <button type="button"
+                class="order-sms-resend-btn"
+                hx-post="{% url 'atelier:send_fitting_sms' order.id %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#fitting-sms-wrap-{{ order.id }}"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <span>ارسال مجدد</span>
+        </button>
+    </div>
+    {% else %}
+    <button type="button"
+            class="order-sms-btn"
+            hx-post="{% url 'atelier:send_fitting_sms' order.id %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-target="#fitting-sms-wrap-{{ order.id }}"
+            hx-swap="outerHTML"
+            hx-disabled-elt="this">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <span>ارسال پیامک پرو</span>
+    </button>
+    {% endif %}
 </div>
 {% endif %}
