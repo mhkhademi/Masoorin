@@ -1,8 +1,12 @@
+import shutil
+import tempfile
+
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import Atelier, Customer, Order
+from .models import Atelier, Customer, Measurement, Order
 
 User = get_user_model()
 
@@ -235,3 +239,78 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(edit_resp.status_code, 404)
         self.assertEqual(del_resp.status_code, 404)
         self.assertTrue(Order.objects.filter(id=self.order.id).exists())
+
+    def test_create_and_edit_order_with_model_image_and_notes(self):
+        tmp_media = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                img = SimpleUploadedFile("dress.jpg", b"fake-jpeg-bytes", content_type="image/jpeg")
+                resp = self.client.post(
+                    reverse("atelier:create_order"),
+                    {
+                        "customer_id": self.customer.id,
+                        "garment_type": "کت و شلوار",
+                        "fitting_date": "1405/09/20",
+                        "delivery_date": "1405/09/25",
+                        "total_price": "8,000,000",
+                        "deposit": "2,000,000",
+                        "notes": "پارچه کرپ مازراتی",
+                        "model_image": img,
+                    },
+                )
+                self.assertEqual(resp.status_code, 302)
+                created = Order.objects.get(garment_type="کت و شلوار")
+                self.assertEqual(created.notes, "پارچه کرپ مازراتی")
+                self.assertTrue(bool(created.model_image.name))
+
+                # Remove image via edit_order
+                edit_resp = self.client.post(
+                    reverse("atelier:edit_order", args=[created.id]),
+                    {
+                        "garment_type": "کت و شلوار",
+                        "total_price": "8,000,000",
+                        "deposit": "2,000,000",
+                        "notes": "پارچه کرپ مازراتی",
+                        "remove_model_image": "1",
+                    },
+                    HTTP_HX_REQUEST="true",
+                    HTTP_HX_CURRENT_URL="http://testserver/dashboard/",
+                )
+                self.assertEqual(edit_resp.status_code, 200)
+                created.refresh_from_db()
+                self.assertFalse(bool(created.model_image.name))
+        finally:
+            shutil.rmtree(tmp_media, ignore_errors=True)
+
+    def test_create_order_ignores_non_image_upload(self):
+        bad_file = SimpleUploadedFile("script.txt", b"hello", content_type="text/plain")
+        resp = self.client.post(
+            reverse("atelier:create_order"),
+            {
+                "customer_id": self.customer.id,
+                "garment_type": "شومیز حریر",
+                "total_price": "2,000,000",
+                "deposit": "500,000",
+                "model_image": bad_file,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        created = Order.objects.get(garment_type="شومیز حریر")
+        self.assertFalse(bool(created.model_image.name))
+
+    def test_order_print_view_renders_measurements_and_enforces_atelier_scope(self):
+        Measurement.objects.create(customer=self.customer, bust=92, waist=70, notes="سرشانه افتاده")
+        self.order.notes = "یقه ایستاده"
+        self.order.save(update_fields=["notes"])
+
+        resp = self.client.get(reverse("atelier:order_print", args=[self.order.id]))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn(self.order.tracking_code, html)
+        self.assertIn("یقه ایستاده", html)
+        self.assertIn("سرشانه افتاده", html)
+        self.assertIn("92", html)
+
+        self.client.force_login(self.other_user)
+        other_resp = self.client.get(reverse("atelier:order_print", args=[self.order.id]))
+        self.assertEqual(other_resp.status_code, 404)

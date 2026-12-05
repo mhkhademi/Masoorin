@@ -1,0 +1,198 @@
+{% load static jalali_tags %}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>برگه کارگاه {{ order.tracking_code }} | {{ atelier.name }}</title>
+    <link rel="stylesheet" href="{% static 'css/fonts.css' %}">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'IRANSansX', Tahoma, sans-serif;
+            background: #f5f5f5;
+            color: #1a1a1a;
+            padding: 24px;
+            line-height: 1.7;
+        }
+        .print-toolbar {
+            max-width: 780px;
+            margin: 0 auto 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        .print-btn {
+            background: #5b182a;
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 10px 20px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .back-link {
+            color: #444;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .sheet {
+            max-width: 780px;
+            margin: 0 auto;
+            background: #fff;
+            border: 1.5px solid #222;
+            border-radius: 12px;
+            padding: 24px 28px;
+        }
+        .sheet-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+            border-bottom: 2px solid #222;
+        }
+        .atelier-title { font-size: 20px; font-weight: 900; }
+        .atelier-meta { font-size: 12px; color: #555; margin-top: 2px; }
+        .ticket-code {
+            text-align: left;
+            font-size: 15px;
+            font-weight: 900;
+            border: 1.5px solid #222;
+            padding: 6px 12px;
+            border-radius: 8px;
+            direction: ltr;
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        .box {
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 12px 14px;
+        }
+        .box-title {
+            font-size: 12px;
+            font-weight: 800;
+            color: #5b182a;
+            margin-bottom: 8px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 4px;
+        }
+        .row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+        .row span { color: #555; }
+        .measure-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 6px;
+        }
+        .m-cell {
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 8px 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+        }
+        .notes-box {
+            margin-top: 14px;
+            border: 1px dashed #999;
+            border-radius: 8px;
+            padding: 12px 14px;
+            font-size: 13px;
+            min-height: 60px;
+        }
+        .model-img-wrap {
+            margin-top: 14px;
+            text-align: center;
+        }
+        .model-img-wrap img {
+            max-width: 100%;
+            max-height: 280px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .print-toolbar { display: none; }
+            .sheet { border: none; padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="print-toolbar">
+        <a href="{% url 'atelier:dashboard' %}" class="back-link">→ بازگشت به میز کار</a>
+        <button type="button" class="print-btn" onclick="window.print()">چاپ برگه کارگاه</button>
+    </div>
+
+    <main class="sheet">
+        <header class="sheet-head">
+            <div>
+                <div class="atelier-title">{{ atelier.name }} — برگه دوخت کارگاه</div>
+                <div class="atelier-meta">تلفن مزون: {{ atelier.phone }}{% if atelier.address %} · {{ atelier.address }}{% endif %}</div>
+            </div>
+            <div class="ticket-code">{{ order.tracking_code }}</div>
+        </header>
+
+        <section class="grid-2">
+            <div class="box">
+                <div class="box-title">مشخصات مشتری و سفارش</div>
+                <div class="row"><span>نام مشتری:</span><strong>{{ order.customer.full_name }}</strong></div>
+                <div class="row"><span>موبایل:</span><strong dir="ltr">{{ order.customer.phone }}</strong></div>
+                <div class="row"><span>نوع لباس:</span><strong>{{ order.garment_type }}</strong></div>
+                <div class="row"><span>وضعیت فعلی:</span><strong>{{ order.get_status_display }}</strong></div>
+            </div>
+            <div class="box">
+                <div class="box-title">زمان‌بندی و مالی</div>
+                <div class="row"><span>تاریخ پرو:</span><strong>{{ order.fitting_date|to_jalali|default:"تعیین نشده" }}{% if order.fitting_time_slot %} ({{ order.get_fitting_time_slot_display }}){% endif %}</strong></div>
+                <div class="row"><span>تاریخ تحویل:</span><strong>{{ order.delivery_date|to_jalali|default:"تعیین نشده" }}</strong></div>
+                <div class="row"><span>مبلغ کل:</span><strong>{{ order.total_price|toman }} تومان</strong></div>
+                <div class="row"><span>پرداختی / مانده:</span><strong>{{ order.deposit|toman }} / {{ order.remaining_balance|toman }} تومان</strong></div>
+            </div>
+        </section>
+
+        <section class="box">
+            <div class="box-title">اندازه‌های ثبت‌شده مشتری (سانتی‌متر)</div>
+            {% if measurement %}
+            <div class="measure-grid">
+                <div class="m-cell"><span>دور سینه</span><strong>{{ measurement.bust|default:"—" }}</strong></div>
+                <div class="m-cell"><span>دور کمر</span><strong>{{ measurement.waist|default:"—" }}</strong></div>
+                <div class="m-cell"><span>دور باسن</span><strong>{{ measurement.hip|default:"—" }}</strong></div>
+                <div class="m-cell"><span>سرشانه</span><strong>{{ measurement.shoulder|default:"—" }}</strong></div>
+                <div class="m-cell"><span>قد آستین</span><strong>{{ measurement.sleeve_length|default:"—" }}</strong></div>
+                <div class="m-cell"><span>قد لباس</span><strong>{{ measurement.garment_length|default:"—" }}</strong></div>
+            </div>
+            {% if measurement.notes %}
+            <div style="margin-top:8px;font-size:12.5px;color:#444;"><strong>یادداشت الگو:</strong> {{ measurement.notes }}</div>
+            {% endif %}
+            {% else %}
+            <div style="font-size:12.5px;color:#666;">اندازه‌ای برای این مشتری ثبت نشده است.</div>
+            {% endif %}
+        </section>
+
+        <section class="notes-box">
+            <strong>توضیحات سفارش و پارچه:</strong>
+            <div style="margin-top:4px;">{{ order.notes|default:"—"|linebreaksbr }}</div>
+        </section>
+
+        {% if order.model_image %}
+        <section class="model-img-wrap">
+            <img src="{{ order.model_image.url }}" alt="عکس مدل {{ order.garment_type }}">
+        </section>
+        {% endif %}
+    </main>
+</body>
+</html>

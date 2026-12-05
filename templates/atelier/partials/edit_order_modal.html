@@ -11,6 +11,7 @@
         <form id="edit-order-form"
               method="post"
               hx-post=""
+              hx-encoding="multipart/form-data"
               hx-include="#status-filter-input, .search-input"
               hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
               hx-target="#orders-list"
@@ -60,6 +61,17 @@
                 <label class="m-label">توضیحات سفارش</label>
                 <textarea name="notes" id="edit-order-notes" rows="2" class="m-input" placeholder="توضیحات دوخت، پارچه یا یادداشت برای مشتری..."></textarea>
             </div>
+            <div class="m-group">
+                <label class="m-label">عکس مدل / پارچه (اختیاری)</label>
+                <div id="edit-image-preview-wrap" style="display:none;align-items:center;gap:10px;margin-bottom:8px;">
+                    <img id="edit-image-preview" src="" alt="پیش‌نمایش مدل" style="width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid var(--border);">
+                    <label style="font-size:12px;color:var(--danger-text);display:flex;align-items:center;gap:5px;cursor:pointer;">
+                        <input type="checkbox" name="remove_model_image" id="edit-remove-image" value="1">
+                        حذف عکس فعلی
+                    </label>
+                </div>
+                <input type="file" name="model_image" id="edit-model-image" accept="image/*" class="m-input">
+            </div>
             <button type="submit" id="edit-order-submit-btn" class="btn btn-gold" style="width:100%;">ذخیره تغییرات</button>
         </form>
     </div>
@@ -84,6 +96,17 @@ function openEditOrderModal(btn) {
     depEl.value = d.deposit ? Number(d.deposit).toLocaleString('en-US') : '0';
 
     document.getElementById('edit-order-notes').value = d.notes || '';
+    document.getElementById('edit-model-image').value = '';
+    const removeCb = document.getElementById('edit-remove-image');
+    if (removeCb) removeCb.checked = false;
+    const prevWrap = document.getElementById('edit-image-preview-wrap');
+    const prevImg = document.getElementById('edit-image-preview');
+    if (d.imageUrl) {
+        prevImg.src = d.imageUrl;
+        prevWrap.style.display = 'flex';
+    } else {
+        prevWrap.style.display = 'none';
+    }
     validateEditOrderForm();
     document.getElementById('modal-edit-order').classList.add('open');
 }

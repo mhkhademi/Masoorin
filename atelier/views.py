@@ -548,6 +548,22 @@ def _parse_toman_amount(raw_value):
     return max(int("".join(ch for ch in cleaned if ch.isdigit()) or 0), 0)
 
 
+_ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+def _extract_valid_image(uploaded_file):
+    """Return uploaded_file if it is a valid image within size limits, else None."""
+    if not uploaded_file:
+        return None
+    name = (getattr(uploaded_file, "name", "") or "").lower()
+    if not any(name.endswith(ext) for ext in _ALLOWED_IMAGE_EXTS):
+        return None
+    if getattr(uploaded_file, "size", 0) > _MAX_IMAGE_BYTES:
+        return None
+    return uploaded_file
+
+
 @login_required
 @require_POST
 def create_order(request):
@@ -572,6 +588,7 @@ def create_order(request):
     total_price = _parse_toman_amount(request.POST.get("total_price"))
     deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
     notes = request.POST.get("notes", "").strip()
+    model_image = _extract_valid_image(request.FILES.get("model_image"))
 
     customer = Customer.objects.filter(id=customer_id, atelier=atelier).first()
     if customer and garment_type:
@@ -584,6 +601,7 @@ def create_order(request):
             total_price=total_price,
             deposit=deposit,
             notes=notes,
+            model_image=model_image,
         )
 
     return redirect("atelier:dashboard")
@@ -617,17 +635,26 @@ def edit_order(request, order_id):
     order.deposit = deposit
     order.notes = request.POST.get("notes", "").strip()
 
-    order.save(
-        update_fields=[
-            "garment_type",
-            "fitting_date",
-            "fitting_time_slot",
-            "delivery_date",
-            "total_price",
-            "deposit",
-            "notes",
-        ]
-    )
+    update_fields = [
+        "garment_type",
+        "fitting_date",
+        "fitting_time_slot",
+        "delivery_date",
+        "total_price",
+        "deposit",
+        "notes",
+    ]
+    if request.POST.get("remove_model_image") == "1" and order.model_image:
+        order.model_image.delete(save=False)
+        order.model_image = None
+        update_fields.append("model_image")
+    new_image = _extract_valid_image(request.FILES.get("model_image"))
+    if new_image:
+        order.model_image = new_image
+        if "model_image" not in update_fields:
+            update_fields.append("model_image")
+
+    order.save(update_fields=update_fields)
     return _render_orders_mutation(request, atelier)
 
 
@@ -639,6 +666,21 @@ def delete_order(request, order_id):
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
     order.delete()
     return _render_orders_mutation(request, atelier)
+
+
+@login_required
+def order_print(request, order_id):
+    """Render a clean, print-ready workshop job ticket for an order."""
+    atelier = _get_user_atelier(request.user)
+    order = get_object_or_404(
+        Order.objects.select_related("customer"), id=order_id, atelier=atelier
+    )
+    measurement = order.customer.measurements.first()
+    return render(
+        request,
+        "atelier/order_print.html",
+        {"atelier": atelier, "order": order, "measurement": measurement},
+    )
 
 
 @login_required

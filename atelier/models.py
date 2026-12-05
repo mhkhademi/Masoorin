@@ -136,6 +136,12 @@ class Order(models.Model):
     total_price = models.PositiveIntegerField(default=0, verbose_name="مبلغ کل (تومان)")
     deposit = models.PositiveIntegerField(default=0, verbose_name="بیعانه (تومان)")
     notes = models.TextField(blank=True, verbose_name="توضیحات سفارش")
+    model_image = models.FileField(
+        upload_to="orders/models/",
+        null=True,
+        blank=True,
+        verbose_name="عکس مدل / پارچه",
+    )
     tracking_code = models.CharField(
         max_length=12, unique=True, blank=True, editable=False, verbose_name="کد پیگیری"
     )

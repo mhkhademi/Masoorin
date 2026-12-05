@@ -167,7 +167,7 @@
             <h2>ثبت سفارش جدید</h2>
             <button type="button" class="modal-close" onclick="closeModal('modal-order')">×</button>
         </div>
-        <form method="post" action="{% url 'atelier:create_order' %}" onsubmit="return validateOrderForm()">
+        <form method="post" action="{% url 'atelier:create_order' %}" enctype="multipart/form-data" onsubmit="return validateOrderForm()">
             {% csrf_token %}
             <div id="order-form-error" class="order-form-error"></div>
             <div class="m-group">
@@ -225,6 +225,14 @@
                     <label class="m-label">بیعانه (تومان)</label>
                     <input type="text" inputmode="numeric" name="deposit" class="m-input" dir="ltr" placeholder="1,500,000" oninput="formatMoneyInput(this); validateOrderForm();">
                 </div>
+            </div>
+            <div class="m-group">
+                <label class="m-label">توضیحات سفارش و پارچه (اختیاری)</label>
+                <textarea name="notes" rows="2" class="m-input" placeholder="مثلاً: یقه انگلیسی، پارچه کرپ مشکی..."></textarea>
+            </div>
+            <div class="m-group">
+                <label class="m-label">عکس مدل / پارچه (اختیاری)</label>
+                <input type="file" name="model_image" accept="image/*" class="m-input">
             </div>
             <button type="submit" id="order-submit-btn" class="btn btn-gold" style="width:100%;" {% if not customers %}disabled{% endif %}>ثبت سفارش</button>
         </form>

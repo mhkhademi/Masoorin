@@ -30,9 +30,13 @@
                         data-total="{{ order.total_price }}"
                         data-deposit="{{ order.deposit }}"
                         data-notes="{{ order.notes }}"
+                        data-image-url="{% if order.model_image %}{{ order.model_image.url }}{% endif %}"
                         onclick="openEditOrderModal(this)">
                     ویرایش
                 </button>
+                <a href="{% url 'atelier:order_print' order.id %}" target="_blank" class="order-print-btn" title="چاپ برگه کارگاه">
+                    برگه کارگاه
+                </a>
                 <button type="button"
                         class="order-del-btn"
                         title="حذف سفارش"
@@ -76,6 +80,12 @@
                 <div class="order-note-strip" title="{{ order.notes }}">
                     {{ order.notes }}
                 </div>
+                {% endif %}
+                {% if order.model_image %}
+                <a href="{{ order.model_image.url }}" target="_blank" class="order-model-thumb-link" title="مشاهده عکس مدل">
+                    <img src="{{ order.model_image.url }}" alt="مدل {{ order.garment_type }}" class="order-model-thumb">
+                    <span>مشاهده عکس مدل</span>
+                </a>
                 {% endif %}
             </div>
 
