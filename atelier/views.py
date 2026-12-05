@@ -401,7 +401,7 @@ def _get_user_atelier(user):
 
 def _dashboard_orders_context(atelier, q="", status_filter=""):
     if not atelier:
-        return {"orders": [], "status_choices": Order.Status.choices}
+        return {"atelier": None, "orders": [], "status_choices": Order.Status.choices}
 
     qs = Order.objects.filter(atelier=atelier).select_related("customer")
     if q:
@@ -414,6 +414,7 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
         qs = qs.filter(status=status_filter)
 
     return {
+        "atelier": atelier,
         "orders": qs[:30],
         "status_choices": Order.Status.choices,
         "fitting_slots": Order.FittingSlot.choices,
@@ -470,6 +471,35 @@ def _dashboard_cockpit_stats(atelier):
     }
 
 
+def _require_active_subscription(request, atelier):
+    """Return a blocking response if the atelier's trial/subscription has expired."""
+    if atelier and atelier.has_active_subscription:
+        return None
+    sub_url = reverse("atelier:subscription_page")
+    if request.headers.get("HX-Request"):
+        return HttpResponse("", status=403, headers={"HX-Redirect": sub_url})
+    return redirect(sub_url)
+
+
+def _send_order_fitting_sms(request, atelier, order):
+    """Consume monthly SMS quota and send fitting SMS with plan-appropriate sender name."""
+    if not atelier.consume_sms_quota():
+        return False, "سهمیه پیامک ماهانه شما به پایان رسیده است. لطفاً پلن خود را ارتقا دهید."
+    fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
+    tracking_url = request.build_absolute_uri(
+        reverse("atelier:track_order", args=[order.tracking_code])
+    )
+    sender_name = atelier.name if atelier.can_use_custom_sms_name else "سامانه ماسورین"
+    return send_fitting_sms(
+        phone=order.customer.phone,
+        customer_name=order.customer.full_name,
+        atelier_name=sender_name,
+        garment_type=order.garment_type,
+        fitting_date_jalali=fitting_jalali,
+        tracking_url=tracking_url,
+    )
+
+
 def _render_orders_mutation(request, atelier, extra_ctx=None):
     """Render updated orders list partial, plus OOB cockpit panels when triggered from /dashboard/."""
     current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
@@ -483,6 +513,7 @@ def _render_orders_mutation(request, atelier, extra_ctx=None):
     else:
         stats = _dashboard_cockpit_stats(atelier)
         ctx = {
+            "atelier": atelier,
             **stats,
             "orders": stats["active_qs"][:4],
             "status_choices": Order.Status.choices,
@@ -604,6 +635,9 @@ def atelier_settings(request):
     error_msg = ""
 
     if request.method == "POST":
+        blocked = _require_active_subscription(request, atelier)
+        if blocked:
+            return blocked
         name = request.POST.get("name", "").strip()
         phone = normalize_phone(request.POST.get("phone", ""))
         address = request.POST.get("address", "").strip()
@@ -725,25 +759,29 @@ def subscription_callback(request):
 
     authority = request.GET.get("Authority", "").strip()
     gw_status = request.GET.get("Status", "").strip()
-    payment = SubscriptionPayment.objects.filter(atelier=atelier, authority=authority).first()
-    if not payment:
-        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=تراکنش+یافت+نشد.")
-
-    if payment.status == SubscriptionPayment.Status.PAID:
-        return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
-
-    if gw_status != "OK":
-        payment.status = SubscriptionPayment.Status.FAILED
-        payment.save(update_fields=["status"])
-        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پرداخت+لغو+شد.")
-
-    ok, ref_id, err_msg = verify_gateway_payment(payment.amount, authority)
-    if not ok:
-        payment.status = SubscriptionPayment.Status.FAILED
-        payment.save(update_fields=["status"])
-        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
-
     with transaction.atomic():
+        payment = (
+            SubscriptionPayment.objects.select_for_update()
+            .filter(atelier=atelier, authority=authority)
+            .first()
+        )
+        if not payment:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=تراکنش+یافت+نشد.")
+
+        if payment.status == SubscriptionPayment.Status.PAID:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+
+        if gw_status != "OK":
+            payment.status = SubscriptionPayment.Status.FAILED
+            payment.save(update_fields=["status"])
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پرداخت+لغو+شد.")
+
+        ok, ref_id, err_msg = verify_gateway_payment(payment.amount, authority)
+        if not ok:
+            payment.status = SubscriptionPayment.Status.FAILED
+            payment.save(update_fields=["status"])
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
+
         now = timezone.now()
         base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
         days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
@@ -766,6 +804,9 @@ def create_customer(request):
     atelier = _get_user_atelier(request.user)
     if not atelier:
         return redirect("atelier:dashboard")
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
 
     full_name = request.POST.get("full_name", "").strip()
     phone = normalize_phone(request.POST.get("phone", ""))
@@ -817,6 +858,9 @@ def create_order(request):
     atelier = _get_user_atelier(request.user)
     if not atelier:
         return redirect("atelier:dashboard")
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
 
     customer_id = request.POST.get("customer_id")
     garment_type = request.POST.get("garment_type", "").strip()
@@ -832,7 +876,11 @@ def create_order(request):
         delivery_date = fitting_date
 
     total_price = _parse_toman_amount(request.POST.get("total_price"))
-    deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
+    deposit = (
+        min(_parse_toman_amount(request.POST.get("deposit")), total_price)
+        if atelier.can_use_payment_tracking
+        else 0
+    )
     notes = request.POST.get("notes", "").strip()
     model_image = _extract_valid_image(request.FILES.get("model_image"))
 
@@ -859,6 +907,9 @@ def edit_order(request, order_id):
     """Update an existing order's details, fitting slot, pricing, or notes via HTMX."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
 
     garment_type = request.POST.get("garment_type", "").strip()
     if garment_type:
@@ -876,9 +927,11 @@ def edit_order(request, order_id):
         order.fitting_time_slot = slot
 
     total_price = _parse_toman_amount(request.POST.get("total_price"))
-    deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
     order.total_price = total_price
-    order.deposit = deposit
+    if atelier.can_use_payment_tracking:
+        order.deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
+    else:
+        order.deposit = min(order.deposit, total_price)
     order.notes = request.POST.get("notes", "").strip()
 
     update_fields = [
@@ -910,6 +963,9 @@ def delete_order(request, order_id):
     """Delete/cancel an order belonging to the user's atelier via HTMX."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
     order.delete()
     return _render_orders_mutation(request, atelier)
 
@@ -935,23 +991,15 @@ def update_order_status(request, order_id):
     """Advance an order strictly to its next sequential status via HTMX."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
     new_status = request.POST.get("status", "")
     if order.next_status and new_status == order.next_status:
         order.status = new_status
         update_fields = ["status"]
         if new_status == Order.Status.READY_FOR_FITTING:
-            fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
-            tracking_url = request.build_absolute_uri(
-                reverse("atelier:track_order", args=[order.tracking_code])
-            )
-            ok, _ = send_fitting_sms(
-                phone=order.customer.phone,
-                customer_name=order.customer.full_name,
-                atelier_name=atelier.name,
-                garment_type=order.garment_type,
-                fitting_date_jalali=fitting_jalali,
-                tracking_url=tracking_url,
-            )
+            ok, _ = _send_order_fitting_sms(request, atelier, order)
             if ok:
                 order.last_fitting_sms_sent_at = timezone.now()
                 update_fields.append("last_fitting_sms_sent_at")
@@ -966,6 +1014,13 @@ def record_order_payment(request, order_id):
     """Record a partial payment or full settlement for an order via HTMX."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
+    if not atelier.can_use_payment_tracking:
+        return HttpResponse(
+            "ثبت پرداخت و تسویه حساب ویژه پلن حرفه‌ای و ویژه است.", status=403
+        )
     action = request.POST.get("action", "").strip()
 
     if action == "settle":
@@ -1003,22 +1058,14 @@ def send_fitting_sms_view(request, order_id):
     """Send or resend a 1-click fitting invitation SMS when an order is ready for fitting."""
     atelier = _get_user_atelier(request.user)
     order = get_object_or_404(Order, id=order_id, atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
 
     if order.status != Order.Status.READY_FOR_FITTING:
         return HttpResponse("")
 
-    fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
-    tracking_url = request.build_absolute_uri(
-        reverse("atelier:track_order", args=[order.tracking_code])
-    )
-    ok, msg = send_fitting_sms(
-        phone=order.customer.phone,
-        customer_name=order.customer.full_name,
-        atelier_name=atelier.name,
-        garment_type=order.garment_type,
-        fitting_date_jalali=fitting_jalali,
-        tracking_url=tracking_url,
-    )
+    ok, msg = _send_order_fitting_sms(request, atelier, order)
     if ok:
         order.last_fitting_sms_sent_at = timezone.now()
         order.save(update_fields=["last_fitting_sms_sent_at"])
@@ -1041,6 +1088,9 @@ def customer_detail(request, customer_id):
     customer = get_object_or_404(Customer, id=customer_id, atelier=atelier)
 
     if request.method == "POST":
+        blocked = _require_active_subscription(request, atelier)
+        if blocked:
+            return blocked
         notes = request.POST.get("notes", "").strip()
         measure_fields = {
             f: request.POST.get(f) or None

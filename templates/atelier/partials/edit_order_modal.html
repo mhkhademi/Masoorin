@@ -54,7 +54,12 @@
                 </div>
                 <div class="m-group">
                     <label class="m-label">پرداختی تاکنون / بیعانه (تومان)</label>
+                    {% if not atelier or atelier.can_use_payment_tracking %}
                     <input type="text" inputmode="numeric" name="deposit" id="edit-deposit" class="m-input" dir="ltr" oninput="formatOrderPayInput(this); validateEditOrderForm();">
+                    {% else %}
+                    <input type="hidden" id="edit-deposit" value="0">
+                    <div class="m-input" style="color:var(--text-muted);font-size:12px;">ویژه پلن حرفه‌ای و ویژه</div>
+                    {% endif %}
                 </div>
             </div>
             <div class="m-group">

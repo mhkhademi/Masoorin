@@ -17,7 +17,7 @@
             خوش آمدید {{ request.user.first_name|default:request.user.username }} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو
             {% if atelier %}
             <a href="{% url 'atelier:subscription_page' %}" class="sub-banner-pill">
-                {{ atelier.get_plan_display }} ({{ atelier.days_remaining }} روز) ←
+                {{ atelier.get_plan_display }} ({{ atelier.days_remaining }} روز · {{ atelier.sms_remaining }} پیامک) ←
             </a>
             {% endif %}
         </div>
@@ -28,6 +28,13 @@
         <button type="button" class="btn btn-gold" onclick="openModal('modal-order')">+ ثبت سفارش جدید</button>
     </div>
 </section>
+
+{% if atelier and not atelier.has_active_subscription %}
+<div class="settings-alert is-error" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <span>دوره اشتراک مزون شما به پایان رسیده است. برای ثبت یا ویرایش سفارش و مشتری جدید، اشتراک خود را تمدید کنید.</span>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید و انتخاب پلن ←</a>
+</div>
+{% endif %}
 
 {% include "atelier/partials/dashboard_stats.html" %}
 
@@ -232,7 +239,11 @@
                 </div>
                 <div class="m-group">
                     <label class="m-label">بیعانه (تومان)</label>
+                    {% if not atelier or atelier.can_use_payment_tracking %}
                     <input type="text" inputmode="numeric" name="deposit" class="m-input" dir="ltr" placeholder="1,500,000" oninput="formatMoneyInput(this); validateOrderForm();">
+                    {% else %}
+                    <div class="m-input" style="color:var(--text-muted);font-size:12px;">ویژه پلن حرفه‌ای و ویژه</div>
+                    {% endif %}
                 </div>
             </div>
             <div class="m-group">

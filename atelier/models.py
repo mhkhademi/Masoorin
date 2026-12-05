@@ -47,8 +47,21 @@ class Atelier(models.Model):
     subscription_ends_at = models.DateTimeField(
         null=True, blank=True, verbose_name="پایان اشتراک"
     )
+    sms_sent_count = models.PositiveIntegerField(
+        default=0, verbose_name="پیامک‌های ارسالی این ماه"
+    )
+    sms_quota_month = models.CharField(
+        max_length=7, blank=True, default="", verbose_name="ماه سهمیه پیامک"
+    )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
+
+    SMS_QUOTAS = {
+        Plan.TRIAL: 30,
+        Plan.STARTER: 50,
+        Plan.PRO: 150,
+        Plan.BUSINESS: 350,
+    }
 
     class Meta:
         verbose_name = "مزون"
@@ -78,6 +91,53 @@ class Atelier(models.Model):
     def days_remaining(self) -> int:
         delta = self.active_until - timezone.now()
         return max(delta.days + (1 if delta.seconds > 0 else 0), 0)
+
+    @property
+    def sms_quota(self) -> int:
+        return self.SMS_QUOTAS.get(self.plan, 30)
+
+    @property
+    def current_sms_used(self) -> int:
+        ym = timezone.localdate().strftime("%Y-%m")
+        return self.sms_sent_count if self.sms_quota_month == ym else 0
+
+    @property
+    def sms_remaining(self) -> int:
+        return max(self.sms_quota - self.current_sms_used, 0)
+
+    @property
+    def can_use_payment_tracking(self) -> bool:
+        return self.has_active_subscription and self.plan in {
+            self.Plan.TRIAL,
+            self.Plan.PRO,
+            self.Plan.BUSINESS,
+        }
+
+    @property
+    def can_use_custom_sms_name(self) -> bool:
+        return self.has_active_subscription and self.plan in {
+            self.Plan.TRIAL,
+            self.Plan.PRO,
+            self.Plan.BUSINESS,
+        }
+
+    def consume_sms_quota(self) -> bool:
+        """Atomically check and consume 1 SMS from this month's plan quota."""
+        from django.db import transaction
+
+        ym = timezone.localdate().strftime("%Y-%m")
+        with transaction.atomic():
+            locked = Atelier.objects.select_for_update().get(pk=self.pk)
+            if locked.sms_quota_month != ym:
+                locked.sms_quota_month = ym
+                locked.sms_sent_count = 0
+            if locked.sms_sent_count >= locked.sms_quota:
+                return False
+            locked.sms_sent_count += 1
+            locked.save(update_fields=["sms_quota_month", "sms_sent_count"])
+            self.sms_quota_month = locked.sms_quota_month
+            self.sms_sent_count = locked.sms_sent_count
+            return True
 
     def get_closed_weekday_set(self) -> set[int]:
         """Return set of Python weekday ints (0=Mon..6=Sun) when the atelier is closed."""

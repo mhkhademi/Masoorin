@@ -2,6 +2,7 @@ import shutil
 import tempfile
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -477,3 +478,110 @@ class OrderPaymentAndOOBTests(TestCase):
         self.atelier.refresh_from_db()
         self.assertEqual(payment.status, SubscriptionPayment.Status.FAILED)
         self.assertEqual(self.atelier.plan, Atelier.Plan.TRIAL)
+
+    def test_expired_subscription_blocks_all_mutations_server_side(self):
+        self.atelier.trial_ends_at = timezone.now() - timedelta(days=1)
+        self.atelier.save(update_fields=["trial_ends_at"])
+        self.assertFalse(self.atelier.has_active_subscription)
+
+        # HTMX forged POST -> 403 + HX-Redirect, DB untouched
+        resp = self.client.post(
+            reverse("atelier:record_order_payment", args=[self.order.id]),
+            {"action": "settle"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp["HX-Redirect"], reverse("atelier:subscription_page"))
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.deposit, 1_000_000)
+
+        # Normal forged POST -> 302 to subscription_page, order NOT deleted or created
+        del_resp = self.client.post(reverse("atelier:delete_order", args=[self.order.id]))
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertTrue(Order.objects.filter(id=self.order.id).exists())
+
+        create_resp = self.client.post(
+            reverse("atelier:create_order"),
+            {"customer_id": self.customer.id, "garment_type": "دور زدن", "total_price": "1000"},
+        )
+        self.assertEqual(create_resp.status_code, 302)
+        self.assertFalse(Order.objects.filter(garment_type="دور زدن").exists())
+
+    def test_starter_plan_blocks_payment_tracking_and_uses_generic_sms_name(self):
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = timezone.now() + timedelta(days=30)
+        self.atelier.save(update_fields=["plan", "subscription_ends_at"])
+
+        # Forged payment POST on Starter plan -> 403
+        resp = self.client.post(
+            reverse("atelier:record_order_payment", args=[self.order.id]),
+            {"action": "settle"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.deposit, 1_000_000)
+
+        # Forged deposit in create_order & edit_order on Starter plan -> ignored
+        self.client.post(
+            reverse("atelier:create_order"),
+            {
+                "customer_id": self.customer.id,
+                "garment_type": "شال ابریشم",
+                "total_price": "2,000,000",
+                "deposit": "1,500,000",
+            },
+        )
+        new_order = Order.objects.get(garment_type="شال ابریشم")
+        self.assertEqual(new_order.deposit, 0)
+
+        self.client.post(
+            reverse("atelier:edit_order", args=[self.order.id]),
+            {
+                "garment_type": "مانتو مجلسی",
+                "total_price": "5,000,000",
+                "deposit": "4,500,000",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.deposit, 1_000_000)
+
+        # Fitting SMS on Starter uses generic sender name
+        self.order.status = Order.Status.READY_FOR_FITTING
+        self.order.save(update_fields=["status"])
+        with patch("atelier.views.send_fitting_sms", return_value=(True, "ok")) as mock_sms:
+            sms_resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.id]))
+            self.assertEqual(sms_resp.status_code, 200)
+            mock_sms.assert_called_once()
+            self.assertEqual(mock_sms.call_args.kwargs["atelier_name"], "سامانه ماسورین")
+
+    def test_monthly_sms_quota_enforced_and_resets_next_month(self):
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = timezone.now() + timedelta(days=30)
+        self.atelier.sms_quota_month = timezone.localdate().strftime("%Y-%m")
+        self.atelier.sms_sent_count = 50  # Quota exhausted
+        self.atelier.save(update_fields=["plan", "subscription_ends_at", "sms_quota_month", "sms_sent_count"])
+
+        self.order.status = Order.Status.READY_FOR_FITTING
+        self.order.save(update_fields=["status"])
+        with patch("atelier.views.send_fitting_sms", return_value=(True, "ok")) as mock_sms:
+            resp = self.client.post(reverse("atelier:send_fitting_sms", args=[self.order.id]))
+            self.assertEqual(resp.status_code, 200)
+            mock_sms.assert_not_called()
+            self.assertIn("سهمیه پیامک ماهانه شما به پایان رسیده است", resp.content.decode("utf-8"))
+
+        # Previous month resets automatically
+        self.atelier.sms_quota_month = "2020-01"
+        self.atelier.save(update_fields=["sms_quota_month"])
+        self.assertEqual(self.atelier.current_sms_used, 0)
+        self.assertEqual(self.atelier.sms_remaining, 50)
+
+    def test_checkout_ignores_tampered_amount_in_post(self):
+        resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "amount": "1"},
+        )
+        self.assertEqual(resp.status_code, 302)
+        payment = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertEqual(payment.amount, 790_000)

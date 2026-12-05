@@ -15,7 +15,7 @@
         <h1 class="cockpit-title">{{ atelier.get_plan_display }}</h1>
         <div class="cockpit-sub">
             {% if atelier.has_active_subscription %}
-            {{ atelier.days_remaining }} روز اعتبار باقی‌مانده (تا {{ atelier.active_until|to_jalali }})
+            {{ atelier.days_remaining }} روز اعتبار باقی‌مانده (تا {{ atelier.active_until|to_jalali }}) · {{ atelier.current_sms_used }} از {{ atelier.sms_quota }} پیامک ماهانه مصرف شده
             {% else %}
             دوره اشتراک به پایان رسیده است — برای ادامه، یکی از پلن‌ها را تمدید کنید
             {% endif %}

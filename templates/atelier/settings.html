@@ -52,6 +52,9 @@
                 {% for wd_val, wd_label in weekdays %}
                 <label class="settings-check-pill">
                     <input type="checkbox" name="closed_weekdays" value="{{ wd_val }}" {% if wd_val in closed_set %}checked{% endif %}>
+                    <span class="settings-check-box" aria-hidden="true">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </span>
                     <span>{{ wd_label }}</span>
                 </label>
                 {% endfor %}
@@ -64,6 +67,9 @@
                 {% for slot_val, slot_label in slot_choices %}
                 <label class="settings-check-pill">
                     <input type="checkbox" name="active_fitting_slots" value="{{ slot_val }}" {% if slot_val in active_slots_set %}checked{% endif %}>
+                    <span class="settings-check-box" aria-hidden="true">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </span>
                     <span>{{ slot_label }}</span>
                 </label>
                 {% endfor %}

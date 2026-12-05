@@ -4,7 +4,7 @@ This project is configured with two specialized, project-scoped skill packages:
 1. **`startup-skill`** (by ferdinandobons)
 2. **`claude-skill-founder`** (by emotixco)
 
-These skills are strictly scoped to this workspace (`D:\w\Tailoring`) under `.agents/skills/` and are active for all planning, market research, and business validation workflows.
+These skills are strictly scoped to this workspace (`D:\w\Masoorin`) under `.agents/skills/` and are active for all planning, market research, and business validation workflows.
 
 ---
 
