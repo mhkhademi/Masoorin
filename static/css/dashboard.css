@@ -728,8 +728,7 @@
 .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(10, 10, 14, 0.72);
-    backdrop-filter: blur(6px);
+    background: rgba(10, 10, 14, 0.78);
     z-index: 200;
     display: none;
     align-items: center;
@@ -746,6 +745,8 @@
     max-width: 520px;
     max-height: 90vh;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateZ(0);
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: 20px;
