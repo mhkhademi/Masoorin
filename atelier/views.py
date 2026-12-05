@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -509,6 +509,56 @@ def orders_page(request):
             "atelier": atelier,
             "active_status": status_filter,
             **_dashboard_orders_context(atelier, q, status_filter),
+        },
+    )
+
+
+def _dashboard_customers_context(atelier, q="", filter_type=""):
+    """Build filtered customer directory queryset for the customers page."""
+    if not atelier:
+        return {"customers": [], "total_customers": 0}
+
+    base_qs = Customer.objects.filter(atelier=atelier)
+    qs = base_qs.annotate(
+        orders_count=Count("orders", distinct=True),
+        active_orders_count=Count(
+            "orders", filter=~Q(orders__status=Order.Status.DELIVERED), distinct=True
+        ),
+        measurements_count=Count("measurements", distinct=True),
+    )
+    if q:
+        qs = qs.filter(
+            Q(full_name__icontains=q) | Q(phone__icontains=q) | Q(notes__icontains=q)
+        )
+    if filter_type == "active":
+        qs = qs.filter(active_orders_count__gt=0)
+    elif filter_type == "measured":
+        qs = qs.filter(measurements_count__gt=0)
+
+    return {"customers": qs[:60], "total_customers": base_qs.count()}
+
+
+@login_required
+def customers_page(request):
+    """Dedicated full customers directory page with search and filters."""
+    atelier = _get_user_atelier(request.user)
+    q = request.GET.get("q", "").strip()
+    filter_type = (request.GET.get("filter") or "").strip()
+
+    if request.headers.get("HX-Request"):
+        return render(
+            request,
+            "atelier/partials/customers_list.html",
+            _dashboard_customers_context(atelier, q, filter_type),
+        )
+
+    return render(
+        request,
+        "atelier/customers.html",
+        {
+            "atelier": atelier,
+            "active_filter": filter_type,
+            **_dashboard_customers_context(atelier, q, filter_type),
         },
     )
 

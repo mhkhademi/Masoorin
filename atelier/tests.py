@@ -314,3 +314,43 @@ class OrderPaymentAndOOBTests(TestCase):
         self.client.force_login(self.other_user)
         other_resp = self.client.get(reverse("atelier:order_print", args=[self.order.id]))
         self.assertEqual(other_resp.status_code, 404)
+
+    def test_customers_page_search_and_filters(self):
+        c2 = Customer.objects.create(
+            atelier=self.atelier,
+            full_name="زهرا کریمی",
+            phone="09129998877",
+        )
+        Measurement.objects.create(customer=self.customer, bust=90)
+        other_cust = Customer.objects.create(
+            atelier=self.other_atelier,
+            full_name="مشتری مزون دیگر",
+            phone="09120009999",
+        )
+
+        url = reverse("atelier:customers_page")
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn(self.customer.full_name, html)
+        self.assertIn(c2.full_name, html)
+        self.assertNotIn(other_cust.full_name, html)
+
+        # Search by name/phone via HTMX
+        search_resp = self.client.get(url, {"q": "0912999"}, HTTP_HX_REQUEST="true")
+        self.assertEqual(search_resp.status_code, 200)
+        s_html = search_resp.content.decode("utf-8")
+        self.assertIn(c2.full_name, s_html)
+        self.assertNotIn(self.customer.full_name, s_html)
+
+        # Filter by active orders
+        active_resp = self.client.get(url, {"filter": "active"}, HTTP_HX_REQUEST="true")
+        a_html = active_resp.content.decode("utf-8")
+        self.assertIn(self.customer.full_name, a_html)
+        self.assertNotIn(c2.full_name, a_html)
+
+        # Filter by measured customers
+        meas_resp = self.client.get(url, {"filter": "measured"}, HTTP_HX_REQUEST="true")
+        m_html = meas_resp.content.decode("utf-8")
+        self.assertIn(self.customer.full_name, m_html)
+        self.assertNotIn(c2.full_name, m_html)

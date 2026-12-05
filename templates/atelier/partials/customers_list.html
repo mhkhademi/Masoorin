@@ -1,0 +1,28 @@
+{% load jalali_tags %}
+{% if customers %}
+<div class="customers-dir-grid">
+    {% for c in customers %}
+    <a href="{% url 'atelier:customer_detail' c.id %}" class="customer-dir-card">
+        <div class="customer-dir-head">
+            <div>
+                <div class="customer-dir-name">{{ c.full_name }}</div>
+                <div class="customer-dir-phone">{{ c.phone }}</div>
+            </div>
+            {% if c.active_orders_count > 0 %}
+            <span class="customer-dir-badge is-active">{{ c.active_orders_count }} سفارش فعال</span>
+            {% else %}
+            <span class="customer-dir-badge">{{ c.orders_count }} سفارش</span>
+            {% endif %}
+        </div>
+        <div class="customer-dir-meta">
+            <span>{% if c.measurements_count > 0 %}دارای پرونده اندازه{% else %}بدون اندازه{% endif %}</span>
+            <span>← مشاهده پرونده</span>
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    مشتری مطابق با جستجو یا فیلتر انتخاب‌شده یافت نشد.
+</div>
+{% endif %}

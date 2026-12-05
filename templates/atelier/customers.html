@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}همه مشتریان | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">دفترچه پرونده مشتریان</div>
+        <h1 class="cockpit-title">مشتریان {{ atelier.name|default:"مزون" }} ({{ total_customers }})</h1>
+        <div class="cockpit-sub">جستجو، مشاهده اندازه‌ها و تاریخچه سفارش هر مشتری</div>
+    </div>
+    <div class="cockpit-actions">
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+    </div>
+</section>
+
+<section class="panel-card">
+    <div class="panel-toolbar">
+        <div class="search-box">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="q"
+                   class="search-input"
+                   placeholder="جستجوی نام، شماره موبایل یا یادداشت..."
+                   hx-get="{% url 'atelier:customers_page' %}"
+                   hx-trigger="keyup changed delay:250ms, search"
+                   hx-target="#customers-list"
+                   hx-include="#customer-filter-input">
+        </div>
+
+        <input type="hidden" id="customer-filter-input" name="filter" value="{{ active_filter|default:'' }}">
+        <div class="filter-pills">
+            <button type="button" class="filter-pill {% if not active_filter %}active{% endif %}" onclick="filterCustomersPage(this, '')">همه</button>
+            <button type="button" class="filter-pill {% if active_filter == 'active' %}active{% endif %}" onclick="filterCustomersPage(this, 'active')">دارای سفارش فعال</button>
+            <button type="button" class="filter-pill {% if active_filter == 'measured' %}active{% endif %}" onclick="filterCustomersPage(this, 'measured')">دارای پرونده اندازه</button>
+        </div>
+    </div>
+
+    <div id="customers-list">
+        {% include "atelier/partials/customers_list.html" %}
+    </div>
+</section>
+
+<script>
+function filterCustomersPage(btn, filterVal) {
+    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('customer-filter-input').value = filterVal;
+    const q = document.querySelector('.search-input').value;
+    htmx.ajax('GET', `{% url 'atelier:customers_page' %}?filter=${encodeURIComponent(filterVal)}&q=${encodeURIComponent(q)}`, '#customers-list');
+}
+</script>
+{% endblock %}

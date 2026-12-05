@@ -44,6 +44,7 @@
         <section class="panel-card">
             <div class="panel-head-row">
                 <h2 class="panel-head-title">مشتریان اخیر</h2>
+                <a href="{% url 'atelier:customers_page' %}" class="panel-link">همه ({{ total_customers }}) ←</a>
             </div>
             {% if recent_customers %}
             <div class="recent-cust-list">
