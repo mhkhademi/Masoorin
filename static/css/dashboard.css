@@ -446,6 +446,8 @@
 
 .fitting-sms-wrap {
     display: inline-flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .order-sms-btn {
@@ -469,15 +471,6 @@
     color: var(--wine);
 }
 
-.order-sms-group {
-    display: inline-flex;
-    align-items: center;
-    border-radius: 8px;
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    background: var(--success-bg);
-    overflow: hidden;
-}
-
 .order-sms-status {
     display: inline-flex;
     align-items: center;
@@ -485,33 +478,10 @@
     font-size: 12px;
     font-weight: 700;
     color: var(--success);
+    background: var(--success-bg);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    border-radius: 8px;
     padding: 5px 10px;
-}
-
-.order-sms-resend-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-family: inherit;
-    font-size: 11.5px;
-    font-weight: 700;
-    padding: 5px 10px;
-    background: var(--surface);
-    color: var(--text);
-    border: none;
-    border-right: 1px solid rgba(16, 185, 129, 0.3);
-    cursor: pointer;
-    transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
-}
-
-.order-sms-resend-btn:hover {
-    background: var(--surface-2);
-    color: var(--wine);
-}
-
-.order-sms-resend-btn.htmx-request {
-    opacity: 0.6;
-    cursor: wait;
 }
 
 .order-sms-btn.is-error {
