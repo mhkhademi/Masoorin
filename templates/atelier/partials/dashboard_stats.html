@@ -12,8 +12,15 @@
         <div class="stat-label">آماده پرو</div>
         <div class="stat-value">{{ ready_for_fitting }}</div>
     </div>
+    {% if not atelier or atelier.can_use_payment_tracking %}
     <div class="stat-card">
         <div class="stat-label">مانده‌حساب جاری</div>
         <div class="stat-value">{{ pending_balance|toman }} <span class="stat-unit">تومان</span></div>
     </div>
+    {% else %}
+    <div class="stat-card">
+        <div class="stat-label">سفارش‌های تحویل‌شده</div>
+        <div class="stat-value">{{ delivered_orders }}</div>
+    </div>
+    {% endif %}
 </section>

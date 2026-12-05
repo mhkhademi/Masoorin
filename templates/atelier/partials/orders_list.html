@@ -94,6 +94,7 @@
                     <span>مبلغ کل:</span>
                     <strong>{{ order.total_price|toman }} تومان</strong>
                 </div>
+                {% if not atelier or atelier.can_use_payment_tracking %}
                 <div class="info-mini-row">
                     <span>پرداختی تاکنون:</span>
                     <strong>{{ order.deposit|toman }} تومان</strong>
@@ -107,7 +108,6 @@
                     {% endif %}
                 </div>
                 {% if order.remaining_balance > 0 %}
-                {% if not atelier or atelier.can_use_payment_tracking %}
                 <div class="pay-controls {% if payment_error_order_id == order.id %}is-editing{% endif %}" id="pay-controls-{{ order.id }}">
                     <div class="pay-btn-row">
                         <button type="button"
@@ -146,13 +146,13 @@
                     </form>
                     <div class="pay-inline-error {% if payment_error_order_id == order.id %}show{% endif %}">{% if payment_error_order_id == order.id %}{{ payment_error }}{% endif %}</div>
                 </div>
+                {% endif %}
                 {% else %}
                 <div class="pay-controls">
                     <a href="{% url 'atelier:subscription_page' %}" class="pay-mini-btn" style="display:block;text-align:center;text-decoration:none;width:100%;">
-                        ثبت پرداخت و تسویه (ویژه پلن حرفه‌ای) ←
+                        ثبت بیعانه و تسویه (ویژه پلن حرفه‌ای) ←
                     </a>
                 </div>
-                {% endif %}
                 {% endif %}
             </div>
 
