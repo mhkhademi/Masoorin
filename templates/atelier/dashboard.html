@@ -16,6 +16,7 @@
         <div class="cockpit-sub">خوش آمدید {{ request.user.first_name|default:request.user.username }} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو</div>
     </div>
     <div class="cockpit-actions">
+        <a href="{% url 'atelier:atelier_settings' %}" class="btn btn-outline">تنظیمات مزون</a>
         <button type="button" class="btn btn-outline" onclick="openModal('modal-customer')">+ مشتری و اندازه جدید</button>
         <button type="button" class="btn btn-gold" onclick="openModal('modal-order')">+ ثبت سفارش جدید</button>
     </div>

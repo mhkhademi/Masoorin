@@ -18,6 +18,7 @@ urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/orders/", views.orders_page, name="orders_page"),
     path("dashboard/customers/", views.customers_page, name="customers_page"),
+    path("dashboard/settings/", views.atelier_settings, name="atelier_settings"),
     path("dashboard/customers/add/", views.create_customer, name="create_customer"),
     path("dashboard/customers/<int:customer_id>/", views.customer_detail, name="customer_detail"),
     path("dashboard/orders/add/", views.create_order, name="create_order"),

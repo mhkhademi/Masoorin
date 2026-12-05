@@ -263,14 +263,16 @@ _WEEKDAY_FA = {
 
 
 def _build_fitting_calendar(atelier, current_order):
-    """Return next 7 non-Friday working days with 2-hour fitting slots and availability."""
+    """Return next 7 working days (respecting atelier closed weekdays & active slots)."""
     today = timezone.localdate()
+    closed_weekdays = atelier.get_closed_weekday_set()
+    slot_choices = atelier.get_active_slot_choices()
     days = []
     offset = 1
-    while len(days) < 7:
+    while len(days) < 7 and offset <= 30:
         candidate = today + timedelta(days=offset)
         offset += 1
-        if candidate.weekday() == 4:  # Friday closed
+        if candidate.weekday() in closed_weekdays:
             continue
         days.append(candidate)
 
@@ -291,7 +293,7 @@ def _build_fitting_calendar(atelier, current_order):
                 "taken": (d, val) in taken,
                 "selected": current_order.fitting_date == d and current_order.fitting_time_slot == val,
             }
-            for val, label in Order.FittingSlot.choices
+            for val, label in slot_choices
         ]
         calendar.append(
             {
@@ -327,10 +329,12 @@ def track_order(request, tracking_code):
                 chosen_date = None
 
             today = timezone.localdate()
-            if not chosen_date or chosen_date <= today or chosen_date > today + timedelta(days=14) or chosen_date.weekday() == 4:
-                booking_error = "تاریخ انتخاب‌شده معتبر نیست (جمعه‌ها تعطیل است)."
-            elif slot not in dict(Order.FittingSlot.choices):
-                booking_error = "بازه ساعتی انتخاب‌شده معتبر نیست."
+            closed_weekdays = order.atelier.get_closed_weekday_set()
+            active_slots = dict(order.atelier.get_active_slot_choices())
+            if not chosen_date or chosen_date <= today or chosen_date > today + timedelta(days=14) or chosen_date.weekday() in closed_weekdays:
+                booking_error = "تاریخ انتخاب‌شده معتبر نیست یا در روزهای تعطیل مزون قرار دارد."
+            elif slot not in active_slots:
+                booking_error = "بازه ساعتی انتخاب‌شده معتبر نیست یا فعال نمی‌باشد."
             elif (
                 Order.objects.filter(
                     atelier=order.atelier,
@@ -559,6 +563,80 @@ def customers_page(request):
             "atelier": atelier,
             "active_filter": filter_type,
             **_dashboard_customers_context(atelier, q, filter_type),
+        },
+    )
+
+
+_PERSIAN_WEEKDAYS_ORDER = [
+    (5, "شنبه"),
+    (6, "یکشنبه"),
+    (0, "دوشنبه"),
+    (1, "سه‌شنبه"),
+    (2, "چهارشنبه"),
+    (3, "پنج‌شنبه"),
+    (4, "جمعه"),
+]
+
+
+@login_required
+def atelier_settings(request):
+    """Manage atelier profile (name, phone, address) and fitting calendar hours/closed days."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return redirect("atelier:dashboard")
+
+    saved = False
+    error_msg = ""
+
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip()
+        phone = normalize_phone(request.POST.get("phone", ""))
+        address = request.POST.get("address", "").strip()
+        closed_raw = [
+            str(int(d))
+            for d in request.POST.getlist("closed_weekdays")
+            if d.isdigit() and 0 <= int(d) <= 6
+        ]
+        slots_raw = [
+            s for s in request.POST.getlist("active_fitting_slots")
+            if s in Order.FittingSlot.values
+        ]
+
+        if not name:
+            error_msg = "نام مزون نمی‌تواند خالی باشد."
+        elif len(closed_raw) >= 7:
+            error_msg = "حداقل یک روز در هفته باید برای نوبت‌دهی پرو باز باشد."
+        elif not slots_raw:
+            error_msg = "حداقل یک بازه ساعتی برای پرو باید فعال باشد."
+        else:
+            atelier.name = name
+            if phone:
+                atelier.phone = phone
+            atelier.address = address
+            atelier.closed_weekdays = ",".join(dict.fromkeys(closed_raw))
+            atelier.active_fitting_slots = ",".join(dict.fromkeys(slots_raw))
+            atelier.save(
+                update_fields=[
+                    "name",
+                    "phone",
+                    "address",
+                    "closed_weekdays",
+                    "active_fitting_slots",
+                ]
+            )
+            saved = True
+
+    return render(
+        request,
+        "atelier/settings.html",
+        {
+            "atelier": atelier,
+            "weekdays": _PERSIAN_WEEKDAYS_ORDER,
+            "closed_set": atelier.get_closed_weekday_set(),
+            "slot_choices": Order.FittingSlot.choices,
+            "active_slots_set": {val for val, _ in atelier.get_active_slot_choices()},
+            "saved": saved,
+            "error_msg": error_msg,
         },
     )
 

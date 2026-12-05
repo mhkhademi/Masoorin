@@ -1,10 +1,13 @@
 import shutil
 import tempfile
 
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import Atelier, Customer, Measurement, Order
 
@@ -354,3 +357,77 @@ class OrderPaymentAndOOBTests(TestCase):
         m_html = meas_resp.content.decode("utf-8")
         self.assertIn(self.customer.full_name, m_html)
         self.assertNotIn(c2.full_name, m_html)
+
+    def test_atelier_settings_updates_profile_and_fitting_calendar_rules(self):
+        url = reverse("atelier:atelier_settings")
+        resp = self.client.post(
+            url,
+            {
+                "name": "مزون پرنسس",
+                "phone": "09128887766",
+                "address": "همدان، خیابان مهدیه",
+                "closed_weekdays": ["3", "4"],  # Thu & Fri closed
+                "active_fitting_slots": [Order.FittingSlot.S10_12, Order.FittingSlot.S16_18],
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.name, "مزون پرنسس")
+        self.assertEqual(self.atelier.address, "همدان، خیابان مهدیه")
+        self.assertEqual(self.atelier.get_closed_weekday_set(), {3, 4})
+        self.assertEqual(
+            self.atelier.get_active_slot_choices(),
+            [
+                (Order.FittingSlot.S10_12, "۱۰:۰۰ تا ۱۲:۰۰"),
+                (Order.FittingSlot.S16_18, "۱۶:۰۰ تا ۱۸:۰۰"),
+            ],
+        )
+
+        # Reject all 7 days closed
+        bad_resp = self.client.post(
+            url,
+            {
+                "name": "مزون پرنسس",
+                "phone": "09128887766",
+                "closed_weekdays": ["0", "1", "2", "3", "4", "5", "6"],
+                "active_fitting_slots": [Order.FittingSlot.S10_12],
+            },
+        )
+        self.assertIn("حداقل یک روز در هفته باید برای نوبت‌دهی پرو باز باشد.", bad_resp.content.decode("utf-8"))
+
+        # VIP tracking portal enforces closed_weekdays & active_fitting_slots
+        self.order.status = Order.Status.READY_FOR_FITTING
+        self.order.save(update_fields=["status"])
+        today = timezone.localdate()
+        closed_day = next(
+            today + timedelta(days=i)
+            for i in range(1, 10)
+            if (today + timedelta(days=i)).weekday() == 3
+        )
+        open_day = next(
+            today + timedelta(days=i)
+            for i in range(1, 10)
+            if (today + timedelta(days=i)).weekday() not in {3, 4}
+        )
+
+        track_url = reverse("atelier:track_order", args=[self.order.tracking_code])
+        closed_post = self.client.post(
+            track_url,
+            {"fitting_date": closed_day.isoformat(), "fitting_time_slot": Order.FittingSlot.S10_12},
+        )
+        self.assertIn("روزهای تعطیل مزون", closed_post.content.decode("utf-8"))
+
+        disabled_slot_post = self.client.post(
+            track_url,
+            {"fitting_date": open_day.isoformat(), "fitting_time_slot": Order.FittingSlot.S12_14},
+        )
+        self.assertIn("بازه ساعتی انتخاب‌شده معتبر نیست", disabled_slot_post.content.decode("utf-8"))
+
+        ok_post = self.client.post(
+            track_url,
+            {"fitting_date": open_day.isoformat(), "fitting_time_slot": Order.FittingSlot.S16_18},
+        )
+        self.assertEqual(ok_post.status_code, 302)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.fitting_date, open_day)
+        self.assertEqual(self.order.fitting_time_slot, Order.FittingSlot.S16_18)

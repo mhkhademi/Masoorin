@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}تنظیمات مزون | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">پیکربندی کارگاه و تقویم پرو</div>
+        <h1 class="cockpit-title">تنظیمات {{ atelier.name }}</h1>
+        <div class="cockpit-sub">اطلاعات تماس، آدرس، بازه‌های ساعت کاری و روزهای تعطیل تقویم VIP</div>
+    </div>
+    <div class="cockpit-actions">
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+    </div>
+</section>
+
+<section class="panel-card" style="max-width:780px;margin:0 auto;">
+    {% if saved %}
+    <div class="settings-alert is-success">تنظیمات مزون با موفقیت ذخیره شد.</div>
+    {% endif %}
+    {% if error_msg %}
+    <div class="settings-alert is-error">{{ error_msg }}</div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">نام مزون</label>
+                <input type="text" name="name" class="m-input" value="{{ atelier.name }}" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">شماره تماس مزون</label>
+                <input type="tel" name="phone" class="m-input" dir="ltr" value="{{ atelier.phone }}" required>
+            </div>
+        </div>
+
+        <div class="m-group">
+            <label class="m-label">آدرس مزون (نمایش در برگه کارگاه)</label>
+            <textarea name="address" rows="2" class="m-input" placeholder="آدرس دقیق مزون...">{{ atelier.address }}</textarea>
+        </div>
+
+        <div class="m-group">
+            <label class="m-label">روزهای تعطیل هفته (در تقویم رزرو VIP حذف می‌شوند)</label>
+            <div class="settings-check-grid">
+                {% for wd_val, wd_label in weekdays %}
+                <label class="settings-check-pill">
+                    <input type="checkbox" name="closed_weekdays" value="{{ wd_val }}" {% if wd_val in closed_set %}checked{% endif %}>
+                    <span>{{ wd_label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="m-group">
+            <label class="m-label">بازه‌های ساعت کاری برای رزرو پرو</label>
+            <div class="settings-check-grid">
+                {% for slot_val, slot_label in slot_choices %}
+                <label class="settings-check-pill">
+                    <input type="checkbox" name="active_fitting_slots" value="{{ slot_val }}" {% if slot_val in active_slots_set %}checked{% endif %}>
+                    <span>{{ slot_label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-gold" style="width:100%;margin-top:6px;">ذخیره تنظیمات مزون</button>
+    </form>
+</section>
+{% endblock %}

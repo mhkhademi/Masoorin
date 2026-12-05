@@ -17,12 +17,41 @@ class Atelier(models.Model):
     )
     phone = models.CharField(max_length=15, verbose_name="شماره تماس")
     address = models.TextField(blank=True, verbose_name="آدرس")
+    closed_weekdays = models.CharField(
+        max_length=20,
+        default="4",
+        blank=True,
+        verbose_name="روزهای تعطیل هفته",
+    )
+    active_fitting_slots = models.CharField(
+        max_length=60,
+        default="10-12,12-14,16-18,18-20",
+        blank=True,
+        verbose_name="بازه‌های ساعت کاری پرو",
+    )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
         verbose_name = "مزون"
         verbose_name_plural = "مزون‌ها"
+
+    def get_closed_weekday_set(self) -> set[int]:
+        """Return set of Python weekday ints (0=Mon..6=Sun) when the atelier is closed."""
+        result = set()
+        for part in (self.closed_weekdays or "").split(","):
+            part = part.strip()
+            if part.isdigit():
+                val = int(part)
+                if 0 <= val <= 6:
+                    result.add(val)
+        return result
+
+    def get_active_slot_choices(self) -> list[tuple[str, str]]:
+        """Return enabled (value, label) tuples from Order.FittingSlot.choices."""
+        enabled = {s.strip() for s in (self.active_fitting_slots or "").split(",") if s.strip()}
+        choices = [(val, label) for val, label in Order.FittingSlot.choices if val in enabled]
+        return choices or list(Order.FittingSlot.choices)
 
     def __str__(self) -> str:
         return self.name
