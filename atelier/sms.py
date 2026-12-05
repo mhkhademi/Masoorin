@@ -128,6 +128,7 @@ def send_fitting_sms(
     atelier_name: str,
     garment_type: str,
     fitting_date_jalali: str = "",
+    fitting_slot_display: str = "",
     tracking_url: str = "",
 ) -> tuple[bool, str]:
     """Send a 1-click fitting invitation SMS to a customer."""
@@ -139,10 +140,14 @@ def send_fitting_sms(
         f"{customer_name} عزیز،",
         f"سفارش «{garment_type}» شما آماده پرو است.",
     ]
-    if fitting_date_jalali:
+    has_booked_slot = bool(fitting_date_jalali and fitting_slot_display)
+    if has_booked_slot:
+        lines.append(f"نوبت پرو: {fitting_date_jalali} ({fitting_slot_display})")
+    elif fitting_date_jalali:
         lines.append(f"موعد پرو: {fitting_date_jalali}")
     if tracking_url:
-        lines.append(f"انتخاب نوبت پرو:\n{tracking_url}")
+        link_label = "پیگیری سفارش:" if has_booked_slot else "انتخاب نوبت پرو:"
+        lines.append(f"{link_label}\n{tracking_url}")
 
     message = _format_sms_message(lines, brand_prefix=atelier_name)
 

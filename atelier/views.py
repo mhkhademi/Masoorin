@@ -500,6 +500,7 @@ def _send_order_fitting_sms(request, atelier, order):
     if not atelier.consume_sms_quota():
         return False, "سهمیه پیامک ماهانه شما به پایان رسیده است. لطفاً پلن خود را ارتقا دهید."
     fitting_jalali = to_jalali(order.fitting_date) if order.fitting_date else ""
+    slot_display = order.get_fitting_time_slot_display() if order.fitting_time_slot else ""
     tracking_url = request.build_absolute_uri(
         reverse("atelier:track_order", args=[order.tracking_code])
     )
@@ -510,6 +511,7 @@ def _send_order_fitting_sms(request, atelier, order):
         atelier_name=sender_name,
         garment_type=order.garment_type,
         fitting_date_jalali=fitting_jalali,
+        fitting_slot_display=slot_display,
         tracking_url=tracking_url,
     )
 

@@ -595,3 +595,21 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         payment = SubscriptionPayment.objects.get(atelier=self.atelier)
         self.assertEqual(payment.amount, 790_000)
+
+    def test_fitting_sms_switches_link_label_when_slot_already_booked(self):
+        from .sms import send_fitting_sms
+
+        with patch("builtins.print") as mock_print, override_settings(DEBUG=True, SMS_PROVIDER=""):
+            send_fitting_sms(
+                phone="09121112233",
+                customer_name="مریم",
+                atelier_name="",
+                garment_type="مانتو",
+                fitting_date_jalali="1405/09/18",
+                fitting_slot_display="۱۸:۰۰ تا ۲۰:۰۰",
+                tracking_url="http://testserver/track/M-123/",
+            )
+            printed = mock_print.call_args[0][0]
+            self.assertIn("نوبت پرو: 1405/09/18 (۱۸:۰۰ تا ۲۰:۰۰)", printed)
+            self.assertIn("پیگیری سفارش:", printed)
+            self.assertNotIn("انتخاب نوبت پرو:", printed)
