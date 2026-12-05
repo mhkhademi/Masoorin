@@ -41,11 +41,19 @@
             </a>
 
             <nav class="nav-menu">
+                {% if request.path|slice:":10" == "/dashboard" %}
+                <a href="{% url 'atelier:dashboard' %}" {% if request.path == '/dashboard/' %}style="color:var(--gold);"{% endif %}>میز کار</a>
+                <a href="{% url 'atelier:orders_page' %}" {% if '/dashboard/orders/' in request.path %}style="color:var(--gold);"{% endif %}>سفارش‌ها</a>
+                <a href="{% url 'atelier:customers_page' %}" {% if '/dashboard/customers/' in request.path %}style="color:var(--gold);"{% endif %}>مشتریان</a>
+                <a href="{% url 'atelier:subscription_page' %}" {% if '/dashboard/subscription/' in request.path %}style="color:var(--gold);"{% endif %}>اشتراک</a>
+                <a href="{% url 'atelier:atelier_settings' %}" {% if '/dashboard/settings/' in request.path %}style="color:var(--gold);"{% endif %}>تنظیمات</a>
+                {% else %}
                 <a href="{% url 'atelier:landing' %}#benefits">امکانات</a>
                 <a href="{% url 'atelier:landing' %}#compare">قبل و بعد</a>
                 <a href="{% url 'atelier:landing' %}#how">روش کار</a>
                 <a href="{% url 'atelier:landing' %}#pricing">تعرفه‌ها</a>
                 <a href="{% url 'atelier:landing' %}#faq">سوالات متداول</a>
+                {% endif %}
             </nav>
 
             <div class="header-actions">
@@ -66,7 +74,9 @@
                     </svg>
                 </button>
                 {% if request.user.is_authenticated %}
+                {% if request.path|slice:":10" != "/dashboard" %}
                 <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">پنل مزون</a>
+                {% endif %}
                 <a href="{% url 'atelier:logout' %}" class="btn btn-outline">خروج</a>
                 {% else %}
                 <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
