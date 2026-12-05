@@ -107,8 +107,18 @@ function openEditOrderModal(btn) {
 
     const totalEl = document.getElementById('edit-total-price');
     const depEl = document.getElementById('edit-deposit');
-    totalEl.value = d.total ? Number(d.total).toLocaleString('en-US') : '0';
-    depEl.value = d.deposit ? Number(d.deposit).toLocaleString('en-US') : '0';
+    const fmt = (v) => {
+        const s = v ? Number(v).toLocaleString('en-US') : '0';
+        return window.toFaDigits ? toFaDigits(s) : s;
+    };
+    totalEl.value = fmt(d.total);
+    if (depEl) depEl.value = fmt(d.deposit);
+    if (window.toFaDigits) {
+        const fitEl = document.getElementById('edit-fitting-date');
+        const delEl = document.getElementById('edit-delivery-date');
+        if (fitEl.value) fitEl.value = toFaDigits(fitEl.value);
+        if (delEl.value) delEl.value = toFaDigits(delEl.value);
+    }
 
     document.getElementById('edit-order-notes').value = d.notes || '';
     const fileInput = document.getElementById('edit-model-image');
@@ -136,10 +146,11 @@ function validateEditOrderForm() {
     const errBox = document.getElementById('edit-order-form-error');
     const submitBtn = document.getElementById('edit-order-submit-btn');
     const garment = (document.getElementById('edit-garment-type').value || '').trim();
-    const total = parseInt((document.getElementById('edit-total-price').value || '0').replace(/,/g, ''), 10) || 0;
-    const deposit = parseInt((document.getElementById('edit-deposit').value || '0').replace(/,/g, ''), 10) || 0;
-    const fit = document.getElementById('edit-fitting-date').value;
-    const deliv = document.getElementById('edit-delivery-date').value;
+    const total = window.parseFaInt ? parseFaInt(document.getElementById('edit-total-price').value) : 0;
+    const depInput = document.getElementById('edit-deposit');
+    const deposit = depInput && window.parseFaInt ? parseFaInt(depInput.value) : 0;
+    const fit = window.toEnDigits ? toEnDigits(document.getElementById('edit-fitting-date').value) : document.getElementById('edit-fitting-date').value;
+    const deliv = window.toEnDigits ? toEnDigits(document.getElementById('edit-delivery-date').value) : document.getElementById('edit-delivery-date').value;
 
     let logicErr = '';
     if (deposit > total && (total > 0 || deposit > 0)) {

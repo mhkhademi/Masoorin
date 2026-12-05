@@ -115,12 +115,14 @@
                 <button type="button" class="jdp-clear-btn">پاک کردن</button>
             </div>`;
         popup.innerHTML = html;
+        if (window.localizePersianDigits) window.localizePersianDigits(popup);
     }
 
     function openFor(input) {
         activeInput = input;
-        if (input.value && /^\d{4}\/\d{2}\/\d{2}$/.test(input.value)) {
-            const parts = input.value.split("/").map(Number);
+        const cleanVal = window.toEnDigits ? window.toEnDigits(input.value) : input.value;
+        if (cleanVal && /^\d{4}\/\d{2}\/\d{2}$/.test(cleanVal)) {
+            const parts = cleanVal.split("/").map(Number);
             viewY = parts[0];
             viewM = parts[1];
         } else {
@@ -149,13 +151,14 @@
         }
         const dayBtn = e.target.closest(".jdp-day:not(.disabled)");
         if (dayBtn && activeInput) {
-            activeInput.value = dayBtn.dataset.val;
+            activeInput.value = window.toFaDigits ? window.toFaDigits(dayBtn.dataset.val) : dayBtn.dataset.val;
             activeInput.dispatchEvent(new Event("change", { bubbles: true }));
             popup.style.display = "none";
             return;
         }
         if (e.target.closest(".jdp-today-btn") && activeInput) {
-            activeInput.value = `${todayJ[0]}/${String(todayJ[1]).padStart(2, "0")}/${String(todayJ[2]).padStart(2, "0")}`;
+            const todayStr = `${todayJ[0]}/${String(todayJ[1]).padStart(2, "0")}/${String(todayJ[2]).padStart(2, "0")}`;
+            activeInput.value = window.toFaDigits ? window.toFaDigits(todayStr) : todayStr;
             activeInput.dispatchEvent(new Event("change", { bubbles: true }));
             popup.style.display = "none";
             return;

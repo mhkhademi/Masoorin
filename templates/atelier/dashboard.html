@@ -280,15 +280,14 @@ function sanitizePositive(el) {
     }
 }
 function formatMoneyInput(el) {
-    const digits = el.value.replace(/[^\d۰-۹٠-٩]/g, '')
-        .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-        .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-    el.value = digits ? Number(digits).toLocaleString('en-US') : '';
+    const digits = (window.toEnDigits ? toEnDigits(el.value) : el.value).replace(/[^\d]/g, '');
+    const formatted = digits ? Number(digits).toLocaleString('en-US') : '';
+    el.value = window.toFaDigits ? toFaDigits(formatted) : formatted;
 }
 function parseMoneyVal(name) {
     const el = document.querySelector(`#modal-order input[name="${name}"]`);
     if (!el || !el.value) return 0;
-    return parseInt(el.value.replace(/,/g, ''), 10) || 0;
+    return window.parseFaInt ? parseFaInt(el.value) : (parseInt(el.value.replace(/,/g, ''), 10) || 0);
 }
 function validateOrderForm() {
     const errBox = document.getElementById('order-form-error');
@@ -297,8 +296,8 @@ function validateOrderForm() {
     const garment = (document.querySelector('#modal-order input[name="garment_type"]').value || '').trim();
     const total = parseMoneyVal('total_price');
     const deposit = parseMoneyVal('deposit');
-    const fit = document.querySelector('#modal-order input[name="fitting_date"]').value;
-    const deliv = document.querySelector('#modal-order input[name="delivery_date"]').value;
+    const fit = window.toEnDigits ? toEnDigits(document.querySelector('#modal-order input[name="fitting_date"]').value) : document.querySelector('#modal-order input[name="fitting_date"]').value;
+    const deliv = window.toEnDigits ? toEnDigits(document.querySelector('#modal-order input[name="delivery_date"]').value) : document.querySelector('#modal-order input[name="delivery_date"]').value;
 
     let logicErr = '';
     if (deposit > total && (total > 0 || deposit > 0)) {

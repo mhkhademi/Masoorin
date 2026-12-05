@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     {% block extra_css %}{% endblock %}
     <script src="{% static 'js/htmx.min.js' %}"></script>
+    <script src="{% static 'js/persian-digits.js' %}"></script>
 </head>
 <body>
     <header class="site-header">
@@ -106,10 +107,9 @@
         }
 
         function formatOrderPayInput(el) {
-            const digits = el.value.replace(/[^\d۰-۹٠-٩]/g, '')
-                .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-                .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-            el.value = digits ? Number(digits).toLocaleString('en-US') : '';
+            const digits = (window.toEnDigits ? toEnDigits(el.value) : el.value).replace(/[^\d]/g, '');
+            const formatted = digits ? Number(digits).toLocaleString('en-US') : '';
+            el.value = window.toFaDigits ? toFaDigits(formatted) : formatted;
         }
 
         function validateOrderPayInput(el) {
@@ -118,13 +118,14 @@
             const controls = el.closest('.pay-controls');
             if (!form || !controls) return;
             const max = Number(form.dataset.max || 0);
-            const val = parseInt((el.value || '0').replace(/,/g, ''), 10) || 0;
+            const val = window.parseFaInt ? parseFaInt(el.value) : (parseInt((el.value || '0').replace(/,/g, ''), 10) || 0);
             const errEl = controls.querySelector('.pay-inline-error');
             const submitBtn = form.querySelector('button[type="submit"]');
 
             if (val > max) {
                 if (errEl) {
-                    errEl.textContent = `حداکثر مبلغ قابل ثبت: ${max.toLocaleString('en-US')} تومان`;
+                    const maxFa = window.toFaDigits ? toFaDigits(max.toLocaleString('en-US')) : max.toLocaleString('en-US');
+                    errEl.textContent = `حداکثر مبلغ قابل ثبت: ${maxFa} تومان`;
                     errEl.classList.add('show');
                 }
                 if (submitBtn) submitBtn.disabled = true;
