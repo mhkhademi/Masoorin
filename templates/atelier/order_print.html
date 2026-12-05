@@ -125,10 +125,13 @@
             border-radius: 8px;
             border: 1px solid #ccc;
         }
+        @page {
+            margin: 0;
+        }
         @media print {
-            body { background: #fff; padding: 0; }
+            body { background: #fff; padding: 12mm; }
             .print-toolbar { display: none; }
-            .sheet { border: none; padding: 8px; }
+            .sheet { border: 1.5px solid #222; padding: 18px 22px; }
         }
     </style>
 </head>
