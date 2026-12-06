@@ -461,11 +461,13 @@ input[type="number"] {
     max-height: 230px;
     overflow-y: auto;
     display: none;
+    flex-direction: column;
+    gap: 4px;
     scrollbar-width: thin;
 }
 
 .m-select-wrap.open .m-select-menu {
-    display: block;
+    display: flex;
 }
 
 .m-select-option {
