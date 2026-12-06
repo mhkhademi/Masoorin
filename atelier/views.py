@@ -22,6 +22,7 @@ from .gateways import (
 )
 from .models import (
     Atelier,
+    AtelierMember,
     ConsultationRequest,
     Customer,
     Measurement,
@@ -411,8 +412,41 @@ def track_order(request, tracking_code):
     )
 
 
+def _is_atelier_owner(user, atelier) -> bool:
+    return bool(atelier and user.is_authenticated and (atelier.owner_id == user.id or user.is_superuser))
+
+
+def _get_user_member(user, atelier):
+    if not atelier or not user.is_authenticated or atelier.owner_id == user.id:
+        return None
+    return (
+        AtelierMember.objects.filter(
+            Q(user=user) | Q(phone=user.username),
+            atelier=atelier,
+            is_active=True,
+        )
+        .first()
+    )
+
+
 def _get_user_atelier(user, request=None):
     atelier = user.ateliers.first()
+    if not atelier:
+        member = (
+            AtelierMember.objects.select_related("atelier")
+            .filter(
+                Q(user=user) | Q(phone=user.username),
+                is_active=True,
+                atelier__is_active=True,
+                atelier__plan=Atelier.Plan.BUSINESS,
+            )
+            .first()
+        )
+        if member:
+            if member.user_id != user.id:
+                member.user = user
+                member.save(update_fields=["user"])
+            atelier = member.atelier
     if not atelier and user.is_superuser:
         atelier = Atelier.objects.first()
     return atelier
@@ -558,8 +592,11 @@ def dashboard(request):
     """Render the focused daily atelier cockpit dashboard (urgent fittings, top 4 active orders, pipeline)."""
     atelier = _get_user_atelier(request.user, request)
     stats = _dashboard_cockpit_stats(atelier)
+    member = _get_user_member(request.user, atelier)
     context = {
         "atelier": atelier,
+        "is_atelier_owner": _is_atelier_owner(request.user, atelier),
+        "member_role_label": member.get_role_display() if member else "",
         **stats,
         "orders": stats["active_qs"][:4],
         "status_choices": Order.Status.choices,
@@ -659,6 +696,9 @@ def atelier_settings(request):
     atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "دسترسی به تنظیمات مزون فقط برای مالک مزون مجاز است.")
+        return redirect("atelier:dashboard")
 
     saved = False
     error_msg = ""
@@ -720,8 +760,108 @@ def atelier_settings(request):
             "active_slots_set": {val for val, _ in atelier.get_active_slot_choices()},
             "saved": saved,
             "error_msg": error_msg,
+            "team_members": atelier.members.all(),
+            "role_choices": AtelierMember.Role.choices,
         },
     )
+
+
+@login_required
+@require_POST
+def team_member_add(request):
+    """Add a staff member (up to 5 total users) to a Business-plan atelier."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "فقط مالک مزون مجاز به مدیریت همکاران است.")
+        return redirect("atelier:dashboard")
+    if not atelier.can_use_multi_user:
+        messages.error(request, "افزودن همکار فقط در پلن ویژه فعال و منقضی‌نشده امکان‌پذیر است.")
+        return redirect("atelier:atelier_settings")
+    if atelier.total_users_count >= atelier.max_users_limit:
+        messages.error(request, f"سقف هم‌زمان {atelier.max_users_limit} کاربر (مالک + ۴ همکار) تکمیل شده است.")
+        return redirect("atelier:atelier_settings")
+
+    full_name = request.POST.get("full_name", "").strip()
+    phone = normalize_phone(request.POST.get("phone", ""))
+    role = request.POST.get("role", AtelierMember.Role.TAILOR).strip()
+    password = request.POST.get("password", "")
+
+    if role not in AtelierMember.Role.values:
+        role = AtelierMember.Role.TAILOR
+    if len(full_name) < 2 or not is_valid_iran_mobile(phone):
+        messages.error(request, "نام همکار و شماره موبایل معتبر را وارد کنید.")
+        return redirect("atelier:atelier_settings")
+
+    owner_phones = {
+        normalize_phone(p)
+        for p in (atelier.phone, getattr(atelier.owner, "username", ""))
+        if p
+    }
+    if phone in owner_phones:
+        messages.error(request, "شماره موبایل مالک مزون از قبل دسترسی کامل دارد.")
+        return redirect("atelier:atelier_settings")
+    if AtelierMember.objects.filter(atelier=atelier, phone=phone).exists():
+        messages.error(request, "این شماره موبایل قبلاً در فهرست همکاران مزون ثبت شده است.")
+        return redirect("atelier:atelier_settings")
+
+    existing_user = User.objects.filter(username=phone).first()
+    if not existing_user and len(password) < 6:
+        messages.error(request, "برای همکار جدید رمز عبور حداقل ۶ کاراکتری تعیین کنید.")
+        return redirect("atelier:atelier_settings")
+
+    with transaction.atomic():
+        if existing_user:
+            member_user = existing_user
+            note_msg = " (این شماره از قبل حساب کاربری داشت و با رمز فعلی خود وارد می‌شود.)"
+        else:
+            member_user = User.objects.create_user(
+                username=phone,
+                password=password,
+                first_name=full_name,
+            )
+            note_msg = ""
+        AtelierMember.objects.create(
+            atelier=atelier,
+            user=member_user,
+            full_name=full_name,
+            phone=phone,
+            role=role,
+            is_active=True,
+        )
+    messages.success(request, f"همکار «{full_name}» با دسترسی فعال اضافه شد.{note_msg}")
+    return redirect("atelier:atelier_settings")
+
+
+@login_required
+@require_POST
+def team_member_toggle(request, member_id):
+    """Enable or disable a team member's access within the 5-user limit."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+    member = get_object_or_404(AtelierMember, id=member_id, atelier=atelier)
+    if not member.is_active and atelier.total_users_count >= atelier.max_users_limit:
+        messages.error(request, f"سقف هم‌زمان {atelier.max_users_limit} کاربر فعال تکمیل شده است.")
+        return redirect("atelier:atelier_settings")
+    member.is_active = not member.is_active
+    member.save(update_fields=["is_active"])
+    state_label = "فعال" if member.is_active else "غیرفعال"
+    messages.success(request, f"دسترسی «{member.full_name}» {state_label} شد.")
+    return redirect("atelier:atelier_settings")
+
+
+@login_required
+@require_POST
+def team_member_delete(request, member_id):
+    """Remove a team member from the atelier."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+    member = get_object_or_404(AtelierMember, id=member_id, atelier=atelier)
+    name = member.full_name
+    member.delete()
+    messages.success(request, f"همکار «{name}» از فهرست مزون حذف شد.")
+    return redirect("atelier:atelier_settings")
 
 
 @login_required
@@ -729,6 +869,9 @@ def subscription_page(request):
     """Display current 14-day trial / subscription status, plans, and payment history."""
     atelier = _get_user_atelier(request.user, request)
     if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "مدیریت اشتراک و پرداخت‌ها فقط برای مالک مزون مجاز است.")
         return redirect("atelier:dashboard")
 
     payments = atelier.subscription_payments.all()[:15]
@@ -839,6 +982,8 @@ def subscription_checkout(request):
     atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
 
     pack_key = request.POST.get("sms_pack", "").strip()
     raw_promo = request.POST.get("promo_code", "").strip().upper()

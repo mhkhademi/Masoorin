@@ -1166,3 +1166,97 @@ class CustomerPhoneRulesTests(TestCase):
             {"full_name": "مدیر مزون یک", "phone": "09121111111"},
         )
         self.assertEqual(Customer.objects.filter(atelier=self.atelier2).count(), 2)
+
+
+class MultiUserTeamTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09120000001", password="ownerpass", first_name="مدیر")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون ویژه",
+            phone="09120000001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+
+    def test_multi_user_requires_business_plan_enforces_5_user_limit_and_permissions(self):
+        from .models import AtelierMember
+
+        self.client.force_login(self.owner)
+        # Blocked on PRO plan
+        resp_pro = self.client.post(
+            reverse("atelier:team_member_add"),
+            {"full_name": "زهرا", "phone": "09121110001", "role": "tailor", "password": "pass123"},
+            follow=True,
+        )
+        self.assertEqual(AtelierMember.objects.count(), 0)
+        self.assertIn("فقط در پلن ویژه", resp_pro.content.decode("utf-8"))
+
+        # Upgrade to BUSINESS
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+
+        # Add 4 active staff members (total 5 users including owner)
+        for i in range(1, 5):
+            self.client.post(
+                reverse("atelier:team_member_add"),
+                {
+                    "full_name": f"همکار {i}",
+                    "phone": f"0912111000{i}",
+                    "role": AtelierMember.Role.TAILOR,
+                    "password": "pass123",
+                },
+            )
+        self.assertEqual(self.atelier.total_users_count, 5)
+
+        # Adding 5th staff member (6th user) is blocked
+        resp_limit = self.client.post(
+            reverse("atelier:team_member_add"),
+            {"full_name": "نفر ششم", "phone": "09121110009", "role": "cutter", "password": "pass123"},
+            follow=True,
+        )
+        self.assertEqual(AtelierMember.objects.count(), 4)
+        self.assertIn("تکمیل شده است", resp_limit.content.decode("utf-8"))
+
+        # Staff member #1 logs in via mobile + password
+        self.client.logout()
+        login_resp = self.client.post(
+            reverse("atelier:login_submit"),
+            {"phone": "09121110001", "password": "pass123"},
+        )
+        self.assertEqual(login_resp.headers.get("HX-Redirect"), "/dashboard/")
+
+        # Staff member can access dashboard & see their role, and create a customer
+        dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("مزون ویژه", dash_html)
+        self.assertIn("خیاط", dash_html)
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "مشتری همکار", "phone": "09128887766"},
+        )
+        self.assertTrue(Customer.objects.filter(atelier=self.atelier, phone="09128887766").exists())
+
+        # Staff member cannot access settings, subscription, or checkout
+        self.assertRedirects(self.client.get(reverse("atelier:atelier_settings")), reverse("atelier:dashboard"))
+        self.assertRedirects(self.client.get(reverse("atelier:subscription_page")), reverse("atelier:dashboard"))
+        self.assertEqual(
+            self.client.post(reverse("atelier:subscription_checkout"), {"plan": "pro"}).status_code,
+            403,
+        )
+
+        # Owner disables member #1 -> member loses atelier access, freeing 1 slot
+        self.client.force_login(self.owner)
+        m1 = AtelierMember.objects.get(phone="09121110001")
+        self.client.post(reverse("atelier:team_member_toggle", args=[m1.id]))
+        m1.refresh_from_db()
+        self.assertFalse(m1.is_active)
+        self.assertEqual(self.atelier.total_users_count, 4)
+
+        self.client.force_login(m1.user)
+        staff_dash = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertNotIn("مشتری همکار", staff_dash)
+
+        # Owner can delete a member
+        self.client.force_login(self.owner)
+        self.client.post(reverse("atelier:team_member_delete", args=[m1.id]))
+        self.assertFalse(AtelierMember.objects.filter(id=m1.id).exists())

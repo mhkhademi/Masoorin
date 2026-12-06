@@ -21,6 +21,11 @@
 </section>
 
 <section class="panel-card" style="max-width:780px;margin:0 auto;">
+    {% if messages %}
+        {% for message in messages %}
+        <div class="settings-alert {% if 'error' in message.tags %}is-error{% else %}is-success{% endif %}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
     {% if saved %}
     <div class="settings-alert is-success">تنظیمات مزون با موفقیت ذخیره شد.</div>
     {% endif %}
@@ -88,5 +93,102 @@
 
         <button type="submit" class="btn btn-gold" style="width:100%;margin-top:6px;">ذخیره تنظیمات مزون</button>
     </form>
+</section>
+
+<section class="panel-card" style="max-width:780px;margin:20px auto 0;">
+    <div class="panel-head-row" style="margin-bottom:14px;">
+        <div>
+            <h2 class="panel-head-title" style="margin:0;">مدیریت همکاران کارگاه (تا ۵ کاربر هم‌زمان)</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                خیاط، برش‌کار و منشی می‌توانند با شماره موبایل و رمز خود به میز کار مزون دسترسی داشته باشند.
+            </div>
+        </div>
+        {% if atelier.can_use_multi_user %}
+        <span class="sub-banner-pill">{{ atelier.total_users_count }} از {{ atelier.max_users_limit }} کاربر فعال</span>
+        {% endif %}
+    </div>
+
+    {% if atelier.can_use_multi_user %}
+    <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-elevated, rgba(255,255,255,0.02));">
+            <div>
+                <strong style="font-size:14px;">{{ atelier.owner.first_name|default:atelier.owner.username }}</strong>
+                <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ atelier.owner.username }}</span>
+            </div>
+            <span class="sub-banner-pill">مالک مزون (دسترسی کامل)</span>
+        </div>
+
+        {% for m in team_members %}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:12px;">
+            <div>
+                <strong style="font-size:14px;">{{ m.full_name }}</strong>
+                <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ m.phone }}</span>
+                <span class="sub-banner-pill" style="margin-right:6px;">{{ m.get_role_display }}</span>
+                {% if not m.is_active %}
+                <span style="font-size:11px;color:#e05a5a;margin-right:6px;">(غیرفعال)</span>
+                {% endif %}
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <form method="post" action="{% url 'atelier:team_member_toggle' m.id %}" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline" style="padding:5px 10px;font-size:12px;">
+                        {% if m.is_active %}غیرفعال کردن{% else %}فعال کردن{% endif %}
+                    </button>
+                </form>
+                <form method="post" action="{% url 'atelier:team_member_delete' m.id %}" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline" style="padding:5px 10px;font-size:12px;color:#e05a5a;border-color:rgba(224,90,90,0.35);">حذف</button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">هنوز همکاری به کارگاه اضافه نشده است.</div>
+        {% endfor %}
+    </div>
+
+    {% if atelier.total_users_count < atelier.max_users_limit %}
+    <form method="post" action="{% url 'atelier:team_member_add' %}" style="border-top:1px solid var(--border-subtle);padding-top:16px;">
+        {% csrf_token %}
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px;">افزودن همکار جدید</div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">نام و نام خانوادگی</label>
+                <input type="text" name="full_name" class="m-input" placeholder="مثلاً زهرا حسینی" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">شماره موبایل (نام کاربری ورود)</label>
+                <input type="tel" name="phone" class="m-input" dir="ltr" placeholder="09123334455" required>
+            </div>
+        </div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">نقش در کارگاه</label>
+                <select name="role" class="m-input">
+                    {% for r_val, r_label in role_choices %}
+                    <option value="{{ r_val }}">{{ r_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m-group">
+                <label class="m-label">رمز عبور اولیه (حداقل ۶ کاراکتر)</label>
+                <input type="password" name="password" class="m-input" dir="ltr" placeholder="••••••" minlength="6">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-gold" style="width:100%;">افزودن همکار به مزون</button>
+    </form>
+    {% else %}
+    <div class="settings-alert is-warning" style="margin-top:8px;">
+        سقف هم‌زمان {{ atelier.max_users_limit }} کاربر فعال پر شده است. برای افزودن فرد جدید، ابتدا یکی از همکاران فعلی را غیرفعال یا حذف کنید.
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px dashed var(--border-strong);border-radius:12px;">
+        <div style="font-size:13px;color:var(--text-muted);">
+            امکان افزودن خیاط، برش‌کار و منشی (تا ۵ کاربر هم‌زمان) مخصوص <strong>پلن ویژه</strong> است.
+        </div>
+        <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">ارتقا به پلن ویژه ←</a>
+    </div>
+    {% endif %}
 </section>
 {% endblock %}

@@ -181,6 +181,18 @@ class Atelier(models.Model):
             self.Plan.BUSINESS,
         }
 
+    @property
+    def can_use_multi_user(self) -> bool:
+        return self.has_active_subscription and self.plan == self.Plan.BUSINESS
+
+    @property
+    def max_users_limit(self) -> int:
+        return 5 if self.plan == self.Plan.BUSINESS else 1
+
+    @property
+    def total_users_count(self) -> int:
+        return 1 + self.members.filter(is_active=True).count()
+
     def consume_sms_quota(self) -> bool:
         """Consume 1 SMS from monthly plan quota first, then permanent extra_sms_balance."""
         from django.db import transaction
@@ -619,5 +631,60 @@ class SubscriptionPayment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.atelier.name} - {self.get_plan_display()} ({self.get_status_display()})"
+
+
+class AtelierMember(models.Model):
+    """Staff member granted access to a Business-plan atelier."""
+
+    class Role(models.TextChoices):
+        TAILOR = "tailor", "خیاط"
+        CUTTER = "cutter", "برش‌کار"
+        SECRETARY = "secretary", "منشی"
+        MANAGER = "manager", "مدیر داخلی"
+
+    atelier = models.ForeignKey(
+        Atelier,
+        on_delete=models.CASCADE,
+        related_name="members",
+        verbose_name="مزون",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="atelier_memberships",
+        verbose_name="کاربر",
+    )
+    full_name = models.CharField(max_length=120, verbose_name="نام و نام خانوادگی")
+    phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+        default=Role.TAILOR,
+        verbose_name="نقش در کارگاه",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ افزودن")
+
+    class Meta:
+        verbose_name = "همکار مزون"
+        verbose_name_plural = "همکاران مزون"
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["atelier", "phone"],
+                name="uniq_member_phone_per_atelier",
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.get_role_display()} - {self.atelier.name})"
+
 
 

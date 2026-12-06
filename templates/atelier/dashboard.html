@@ -14,8 +14,8 @@
         <div class="cockpit-kicker">میز کار هوشمند مزون</div>
         <h1 class="cockpit-title">{{ atelier.name|default:"مزون من" }}</h1>
         <div class="cockpit-sub">
-            خوش آمدید {{ request.user.first_name|default:request.user.username }} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو
-            {% if atelier %}
+            خوش آمدید {{ request.user.first_name|default:request.user.username }}{% if member_role_label %} ({{ member_role_label }}){% endif %} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو
+            {% if atelier and is_atelier_owner %}
             <a href="{% url 'atelier:subscription_page' %}" class="sub-banner-pill">
                 {{ atelier.get_plan_display }} ({{ atelier.days_remaining }} روز · {{ atelier.sms_remaining }} پیامک) ←
             </a>
@@ -23,7 +23,9 @@
         </div>
     </div>
     <div class="cockpit-actions">
+        {% if is_atelier_owner %}
         <a href="{% url 'atelier:atelier_settings' %}" class="btn btn-outline">تنظیمات مزون</a>
+        {% endif %}
         <button type="button" class="btn btn-outline" onclick="openModal('modal-customer')">+ مشتری و اندازه جدید</button>
         <button type="button" class="btn btn-gold" onclick="openModal('modal-order')">+ ثبت سفارش جدید</button>
     </div>
