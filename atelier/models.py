@@ -464,6 +464,20 @@ class Order(models.Model):
         nxt = self.next_status
         return dict(self.Status.choices).get(nxt) if nxt else None
 
+    @property
+    def prev_status(self) -> str | None:
+        transitions = {
+            self.Status.CUTTING: self.Status.REGISTERED,
+            self.Status.READY_FOR_FITTING: self.Status.CUTTING,
+            self.Status.DELIVERED: self.Status.READY_FOR_FITTING,
+        }
+        return transitions.get(self.status)
+
+    @property
+    def prev_status_label(self) -> str | None:
+        prv = self.prev_status
+        return dict(self.Status.choices).get(prv) if prv else None
+
     def __str__(self) -> str:
         return f"{self.garment_type} - {self.customer.full_name}"
 

@@ -1448,3 +1448,39 @@ class AtelierFinanceTests(TestCase):
         )
         self.client.force_login(staff_user)
         self.assertRedirects(self.client.get(fin_url), reverse("atelier:dashboard"))
+
+
+class OrderStageSafetyTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09128880001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون ایمن",
+            phone="09128880001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="لیلا", phone="09128881111")
+        self.order = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="پیراهن",
+            status=Order.Status.CUTTING,
+        )
+
+    def test_tap_to_confirm_markup_and_prev_status_rollback_without_sms(self):
+        self.client.force_login(self.owner)
+        orders_html = self.client.get(reverse("atelier:orders_page")).content.decode("utf-8")
+        self.assertIn('hx-trigger="confirmed"', orders_html)
+        self.assertIn("confirmNextStage(this)", orders_html)
+        self.assertIn("بازگشت به ثبت شده", orders_html)
+
+        # Rollback from CUTTING to REGISTERED does not consume SMS
+        self.client.post(
+            reverse("atelier:update_order_status", args=[self.order.tracking_code]),
+            {"status": Order.Status.REGISTERED},
+        )
+        self.order.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.REGISTERED)
+        self.assertEqual(self.atelier.current_sms_used, 0)

@@ -1533,6 +1533,9 @@ def update_order_status(request, tracking_code):
                 order.last_fitting_sms_sent_at = timezone.now()
                 update_fields.append("last_fitting_sms_sent_at")
         order.save(update_fields=update_fields)
+    elif order.prev_status and new_status == order.prev_status:
+        order.status = new_status
+        order.save(update_fields=["status"])
 
     return _render_orders_mutation(request, atelier)
 

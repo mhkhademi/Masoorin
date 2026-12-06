@@ -156,6 +156,32 @@
                 box.classList.remove('has-file');
             }
         }
+
+        function confirmNextStage(btn) {
+            if (!btn) return;
+            if (btn.dataset.armed === '1') {
+                clearTimeout(Number(btn.dataset.armTimer || 0));
+                delete btn.dataset.armed;
+                if (window.htmx) {
+                    htmx.trigger(btn, 'confirmed');
+                }
+                return;
+            }
+            btn.dataset.armed = '1';
+            btn.dataset.origHtml = btn.innerHTML;
+            const nextLabel = btn.dataset.nextLabel || 'مرحله بعد';
+            btn.textContent = `تایید انتقال به «${nextLabel}»؟ دوباره بزنید`;
+            btn.style.outline = '2px solid var(--gold)';
+            btn.style.outlineOffset = '2px';
+            btn.dataset.armTimer = String(setTimeout(() => {
+                if (btn.dataset.armed === '1') {
+                    delete btn.dataset.armed;
+                    btn.innerHTML = btn.dataset.origHtml;
+                    btn.style.outline = '';
+                    btn.style.outlineOffset = '';
+                }
+            }, 4000));
+        }
     </script>
 </body>
 </html>

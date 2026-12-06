@@ -175,17 +175,34 @@
                 {% if order.next_status %}
                 <button type="button"
                         class="btn btn-gold next-stage-btn"
+                        data-next-label="{{ order.next_status_label }}"
                         hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
+                        hx-trigger="confirmed"
                         hx-vals='{"status": "{{ order.next_status }}"}'
                         hx-include="#status-filter-input, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                         hx-target="#orders-list"
-                        hx-swap="innerHTML">
+                        hx-swap="innerHTML"
+                        onclick="confirmNextStage(this)">
                     <span>مرحله بعد: {{ order.next_status_label }}</span>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                 </button>
                 {% else %}
                 <div class="order-done-pill" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">تکمیل و تحویل شده <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+                {% endif %}
+                {% if order.prev_status %}
+                <button type="button"
+                        class="pay-mini-btn"
+                        style="width:100%;margin-top:6px;font-size:11px;opacity:0.85;"
+                        hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
+                        hx-vals='{"status": "{{ order.prev_status }}"}'
+                        hx-confirm="آیا وضعیت سفارش به «{{ order.prev_status_label }}» برگردد؟"
+                        hx-include="#status-filter-input, .search-input"
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#orders-list"
+                        hx-swap="innerHTML">
+                    ↩ بازگشت به {{ order.prev_status_label }}
+                </button>
                 {% endif %}
             </div>
         </div>
