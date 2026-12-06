@@ -117,41 +117,77 @@
 <section class="hq-panel">
     <div class="hq-panel-head">
         <h2 class="hq-panel-title">نقشه پراکندگی مزون‌ها در ایران</h2>
-        <span style="font-size:12px;color:var(--text-muted);">برای مشاهده مزون‌های هر استان، روی استان کلیک کنید</span>
+        <div class="iran-map-legend">
+            <span><i class="lg-dot lvl-0"></i>۰</span>
+            <span><i class="lg-dot lvl-1"></i>۱</span>
+            <span><i class="lg-dot lvl-2"></i>۲+</span>
+            <span><i class="lg-dot lvl-3"></i>پرتراکم</span>
+        </div>
     </div>
     <div class="iran-map-layout">
-        <div class="iran-map-grid">
-            {% for tile in iran_map_tiles %}
+        <div class="iran-svg-stage" id="iran-svg-stage">
+            {% include "atelier/hq/partials/_iran_svg.html" %}
+            <div id="iran-map-tooltip" class="iran-map-tooltip"></div>
+        </div>
+
+        <div class="iran-top-list">
+            <div style="font-size:13px;font-weight:800;color:var(--heading);margin-bottom:4px;">استان‌های پیشتاز</div>
+            {% if top_provinces %}
+            {% for tp in top_provinces %}
             <button type="button"
-                    class="iran-prov-tile lvl-{{ tile.level }}"
-                    style="grid-row: {{ tile.row }}; grid-column: {{ tile.col }};"
-                    title="{{ tile.label }}: {{ tile.count }} مزون"
-                    hx-get="{% url 'atelier:hq_home' %}?tab=ateliers&province={{ tile.key }}"
+                    class="hq-feed-item"
+                    style="width:100%;cursor:pointer;font-family:inherit;text-align:right;"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=ateliers&province={{ tp.key }}"
                     hx-target="#hq-stage"
                     hx-swap="innerHTML"
                     hx-push-url="true"
                     onclick="setHqNav(document.querySelectorAll('#hq-nav .hq-nav-btn')[1])">
-                <span class="iran-prov-name">{{ tile.label }}</span>
-                <span class="iran-prov-count">{{ tile.count }}</span>
-            </button>
-            {% endfor %}
-        </div>
-
-        <div class="iran-top-list">
-            <div style="font-size:13px;font-weight:800;color:var(--heading);margin-bottom:8px;">استان‌های پیشتاز</div>
-            {% if top_provinces %}
-            {% for tp in top_provinces %}
-            <div class="hq-feed-item">
                 <strong style="color:var(--heading);">{{ tp.label }}</strong>
                 <span class="hq-pill is-gold">{{ tp.count }} مزون</span>
-            </div>
+            </button>
             {% endfor %}
             {% else %}
             <div class="empty-state" style="padding:16px;">هنوز استانی برای مزون‌ها ثبت نشده است.</div>
             {% endif %}
         </div>
     </div>
+    {{ iran_map_data|json_script:"iran-map-data" }}
 </section>
+
+<script>
+(function () {
+    const dataEl = document.getElementById('iran-map-data');
+    const stage = document.getElementById('iran-svg-stage');
+    const tooltip = document.getElementById('iran-map-tooltip');
+    if (!dataEl || !stage || !tooltip) return;
+
+    const mapData = JSON.parse(dataEl.textContent || '{}');
+    stage.querySelectorAll('.iran-svg-prov').forEach((path) => {
+        const key = path.dataset.prov;
+        const info = mapData[key] || {label: key, count: 0, level: 0};
+        path.classList.remove('lvl-0', 'lvl-1', 'lvl-2', 'lvl-3');
+        path.classList.add('lvl-' + info.level);
+
+        path.addEventListener('mouseenter', () => {
+            const cnt = window.toFaDigits ? toFaDigits(info.count) : info.count;
+            tooltip.textContent = `${info.label}: ${cnt} مزون`;
+            tooltip.style.display = 'block';
+        });
+        path.addEventListener('mousemove', (e) => {
+            const rect = stage.getBoundingClientRect();
+            tooltip.style.left = (e.clientX - rect.left + 12) + 'px';
+            tooltip.style.top = (e.clientY - rect.top - 28) + 'px';
+        });
+        path.addEventListener('mouseleave', () => {
+            tooltip.style.display = 'none';
+        });
+        path.addEventListener('click', () => {
+            setHqNav(document.querySelectorAll('#hq-nav .hq-nav-btn')[1]);
+            htmx.ajax('GET', `{% url 'atelier:hq_home' %}?tab=ateliers&province=${encodeURIComponent(key)}`, '#hq-stage');
+        });
+    });
+})();
+</script>
 
 <section class="hq-feed-grid">
     <div class="hq-panel">

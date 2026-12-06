@@ -120,6 +120,11 @@ def _build_overview_context():
         reverse=True,
     )[:6]
 
+    iran_map_data = {
+        t["key"]: {"label": t["label"], "count": t["count"], "level": t["level"]}
+        for t in iran_map_tiles
+    }
+
     return {
         "total_revenue": total_revenue,
         "month_revenue": month_revenue,
@@ -132,7 +137,7 @@ def _build_overview_context():
         "sms_used_month": sms_used_month,
         "pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
         "plan_breakdown": plan_breakdown,
-        "iran_map_tiles": iran_map_tiles,
+        "iran_map_data": iran_map_data,
         "top_provinces": top_provinces,
         "recent_payments": SubscriptionPayment.objects.select_related("atelier", "promo_code")[:6],
         "recent_ateliers": Atelier.objects.select_related("owner").order_by("-created_at")[:6],

@@ -593,100 +593,135 @@
     }
 }
 
-/* Interactive 31-Province Iran Geographic Cartogram */
+/* Interactive Real SVG Map of Iran (31 Provinces) */
 .iran-map-layout {
     display: grid;
-    grid-template-columns: 1.7fr 0.8fr;
-    gap: 18px;
-    align-items: start;
+    grid-template-columns: 1.55fr 0.85fr;
+    gap: 20px;
+    align-items: center;
 }
 
-.iran-map-grid {
-    direction: ltr;
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 6px;
-    padding: 12px;
+.iran-svg-stage {
+    position: relative;
+    padding: 16px;
     border-radius: 16px;
     background: var(--surface-deep);
     border: 1px solid var(--border);
-}
-
-.iran-prov-tile {
-    direction: rtl;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    padding: 8px 4px;
-    min-height: 54px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-muted);
-    font-family: inherit;
+}
+
+.iran-svg-map {
+    width: 100%;
+    max-width: 540px;
+    height: auto;
+    display: block;
+}
+
+.iran-svg-sea {
+    fill: rgba(56, 189, 248, 0.12);
+    stroke: rgba(56, 189, 248, 0.25);
+    stroke-width: 1.2;
+}
+
+.iran-svg-island {
+    fill: var(--surface-2);
+    stroke: var(--border-strong);
+    stroke-width: 1.2;
+}
+
+.iran-svg-prov {
+    stroke: var(--surface-deep);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
     cursor: pointer;
-    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    transition: fill 0.16s ease, filter 0.16s ease, stroke 0.16s ease;
 }
 
-.iran-prov-tile:hover {
-    transform: translateY(-2px);
-    border-color: var(--gold);
+.iran-svg-prov.lvl-0 {
+    fill: var(--surface-2);
+}
+
+.iran-svg-prov.lvl-1 {
+    fill: rgba(212, 175, 55, 0.42);
+}
+
+.iran-svg-prov.lvl-2 {
+    fill: rgba(139, 38, 62, 0.72);
+}
+
+.iran-svg-prov.lvl-3 {
+    fill: var(--gold);
+}
+
+.iran-svg-prov:hover {
+    stroke: var(--gold);
+    stroke-width: 2.4;
+    filter: brightness(1.12);
+}
+
+[data-theme="light"] .iran-svg-prov.lvl-0 {
+    fill: #e8e2d9;
+}
+
+[data-theme="light"] .iran-svg-prov.lvl-1 {
+    fill: rgba(200, 159, 40, 0.48);
+}
+
+[data-theme="light"] .iran-svg-prov.lvl-2 {
+    fill: rgba(139, 38, 62, 0.72);
+}
+
+[data-theme="light"] .iran-svg-prov.lvl-3 {
+    fill: var(--wine);
+}
+
+.iran-map-tooltip {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+    z-index: 20;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--gold);
     color: var(--heading);
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
-.iran-prov-name {
-    font-size: 10.5px;
+.iran-map-legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 11.5px;
+    color: var(--text-muted);
     font-weight: 700;
-    line-height: 1.25;
-    text-align: center;
 }
 
-.iran-prov-count {
-    font-size: 11px;
-    font-weight: 900;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--surface-2);
+.iran-map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
 }
 
-.iran-prov-tile.lvl-1 {
-    background: rgba(212, 175, 55, 0.12);
-    border-color: rgba(212, 175, 55, 0.4);
-    color: var(--heading);
+.lg-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+    border: 1px solid var(--border);
 }
 
-.iran-prov-tile.lvl-1 .iran-prov-count {
-    background: rgba(212, 175, 55, 0.22);
-    color: var(--gold);
-}
+.lg-dot.lvl-0 { background: var(--surface-2); }
+.lg-dot.lvl-1 { background: rgba(212, 175, 55, 0.45); }
+.lg-dot.lvl-2 { background: rgba(139, 38, 62, 0.75); }
+.lg-dot.lvl-3 { background: var(--gold); }
 
-.iran-prov-tile.lvl-2 {
-    background: rgba(139, 38, 62, 0.22);
-    border-color: rgba(212, 175, 55, 0.55);
-    color: var(--heading);
-}
-
-.iran-prov-tile.lvl-2 .iran-prov-count {
-    background: var(--wine);
-    color: #fff;
-}
-
-.iran-prov-tile.lvl-3 {
-    background: linear-gradient(135deg, var(--wine), #6e1a2e);
-    border-color: var(--gold);
-    color: #fff;
-}
-
-.iran-prov-tile.lvl-3 .iran-prov-count {
-    background: var(--gold);
-    color: #1b1308;
-}
-
-[data-theme="light"] .iran-prov-tile.lvl-1 .iran-prov-count {
-    color: var(--gold-text);
-}
+[data-theme="light"] .lg-dot.lvl-3 { background: var(--wine); }
 
 .iran-top-list {
     display: flex;
@@ -697,9 +732,5 @@
 @media (max-width: 960px) {
     .iran-map-layout {
         grid-template-columns: 1fr;
-    }
-    .iran-map-grid {
-        overflow-x: auto;
-        grid-template-columns: repeat(7, minmax(76px, 1fr));
     }
 }
