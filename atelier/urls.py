@@ -20,6 +20,7 @@ urlpatterns = [
     path("dashboard/customers/", views.customers_page, name="customers_page"),
     path("dashboard/settings/", views.atelier_settings, name="atelier_settings"),
     path("dashboard/subscription/", views.subscription_page, name="subscription_page"),
+    path("dashboard/subscription/promo/", views.validate_promo_code, name="validate_promo_code"),
     path("dashboard/subscription/checkout/", views.subscription_checkout, name="subscription_checkout"),
     path("dashboard/subscription/callback/", views.subscription_callback, name="subscription_callback"),
     path("dashboard/customers/add/", views.create_customer, name="create_customer"),

@@ -32,6 +32,25 @@
 <div class="settings-alert is-error">{{ payment_msg|default:"پرداخت انجام نشد." }}</div>
 {% endif %}
 
+<section class="panel-card" style="margin-bottom:20px;padding:16px 20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+            <strong style="font-size:14px;color:var(--heading);">کد تخفیف دارید؟</strong>
+            <span style="font-size:12px;color:var(--text-muted);margin-right:8px;">قبل از انتخاب پلن یا بسته پیامکی، کد را اعمال کنید.</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;" data-no-fa="1">
+            <input type="text"
+                   id="promo-code-input"
+                   class="m-input"
+                   dir="ltr"
+                   placeholder="مثلاً NOWRUZ20"
+                   style="width:170px;padding:8px 12px;text-transform:uppercase;">
+            <button type="button" class="btn btn-outline" onclick="applyPromoCode()" style="padding:8px 14px;font-size:12.5px;">اعمال کد</button>
+        </div>
+    </div>
+    <div id="promo-feedback" style="display:none;margin-top:10px;font-size:12.5px;font-weight:700;"></div>
+</section>
+
 <section class="panel-card" style="margin-bottom:20px;">
     <div class="panel-head-row" style="margin-bottom:16px;">
         <div>
@@ -89,6 +108,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="plan" value="{{ p.key }}">
                 <input type="hidden" name="billing_cycle" class="sub-cycle-input" value="monthly">
+                <input type="hidden" name="promo_code" class="sub-promo-input" value="">
                 {% if not p.allowed %}
                 <button type="button" class="btn btn-outline" style="width:100%;opacity:0.5;cursor:not-allowed;" disabled>
                     پس از پایان دوره فعلی
@@ -128,6 +148,7 @@
             {% csrf_token %}
             <input type="hidden" name="plan" value="{{ upsell_banner.target_plan }}">
             <input type="hidden" name="billing_cycle" value="monthly">
+            <input type="hidden" name="promo_code" class="sub-promo-input" value="">
             <button type="submit" class="btn btn-gold" style="white-space:nowrap;">
                 ارتقای سریع به {{ upsell_banner.target_name }} ←
             </button>
@@ -155,6 +176,7 @@
             <form method="post" action="{% url 'atelier:subscription_checkout' %}" style="margin-top:12px;">
                 {% csrf_token %}
                 <input type="hidden" name="sms_pack" value="{{ pack.key }}">
+                <input type="hidden" name="promo_code" class="sub-promo-input" value="">
                 <button type="submit" class="btn {% if pack.featured %}btn-gold{% else %}btn-outline{% endif %}" style="width:100%;">
                     خرید {{ pack.name }}
                 </button>
@@ -219,6 +241,37 @@ function setSubCycle(cycle) {
             box.style.display = 'none';
         }
     });
+}
+
+async function applyPromoCode() {
+    const inp = document.getElementById('promo-code-input');
+    const fb = document.getElementById('promo-feedback');
+    const code = (inp.value || '').trim().toUpperCase();
+    const formData = new FormData();
+    formData.append('code', code);
+
+    try {
+        const res = await fetch("{% url 'atelier:validate_promo_code' %}", {
+            method: 'POST',
+            headers: {'X-CSRFToken': '{{ csrf_token }}'},
+            body: formData,
+        });
+        const data = await res.json();
+        fb.style.display = 'block';
+        if (data.ok) {
+            fb.style.color = 'var(--gold)';
+            fb.textContent = window.toFaDigits ? toFaDigits(data.message) : data.message;
+            document.querySelectorAll('.sub-promo-input').forEach(el => el.value = data.code);
+        } else {
+            fb.style.color = 'var(--danger-text)';
+            fb.textContent = data.error || 'کد تخفیف معتبر نیست.';
+            document.querySelectorAll('.sub-promo-input').forEach(el => el.value = '');
+        }
+    } catch (_) {
+        fb.style.display = 'block';
+        fb.style.color = 'var(--danger-text)';
+        fb.textContent = 'خطا در بررسی کد تخفیف.';
+    }
 }
 </script>
 {% endblock %}

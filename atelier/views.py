@@ -5,7 +5,7 @@ from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +26,7 @@ from .models import (
     Measurement,
     OTPCode,
     Order,
+    PromoCode,
     SubscriptionPayment,
 )
 from .sms import (
@@ -774,6 +775,50 @@ def subscription_page(request):
 
 @login_required
 @require_POST
+def validate_promo_code(request):
+    """Validate a promo code via fetch/AJAX and return discount details."""
+    atelier = _get_user_atelier(request.user)
+    if not atelier:
+        return JsonResponse({"ok": False, "error": "مزون یافت نشد."}, status=400)
+
+    raw_code = request.POST.get("code", "").strip().upper()
+    if not raw_code:
+        return JsonResponse({"ok": False, "error": "لطفاً کد تخفیف را وارد کنید."})
+
+    promo = PromoCode.objects.filter(code=raw_code).first()
+    if not promo:
+        return JsonResponse({"ok": False, "error": "کد تخفیف واردشده معتبر نیست."})
+
+    # Preview discount against a reference amount (1,000,000) to verify validity/rules
+    target_type = PromoCode.AppliesTo.SMS_PACK if promo.applies_to == PromoCode.AppliesTo.SMS_PACK else PromoCode.AppliesTo.PLAN
+    ok, _, err = promo.compute_discount(1_000_000, target_type, atelier=atelier)
+    if not ok:
+        return JsonResponse({"ok": False, "error": err})
+
+    if promo.discount_percent > 0:
+        desc = f"{promo.discount_percent}٪ تخفیف"
+        if promo.max_discount_amount > 0:
+            desc += f" (تا سقف {promo.max_discount_amount:,} تومان)"
+    else:
+        desc = f"{promo.discount_amount:,} تومان تخفیف"
+
+    scope_label = ""
+    if promo.applies_to == PromoCode.AppliesTo.PLAN:
+        scope_label = " برای خرید یا ارتقای اشتراک"
+    elif promo.applies_to == PromoCode.AppliesTo.SMS_PACK:
+        scope_label = " برای خرید بسته پیامکی"
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "code": promo.code,
+            "message": f"کد «{promo.code}» با {desc}{scope_label} روی فاکتور شما اعمال می‌شود.",
+        }
+    )
+
+
+@login_required
+@require_POST
 def subscription_checkout(request):
     """Create a pending SubscriptionPayment (plan or SMS pack) and redirect to gateway."""
     atelier = _get_user_atelier(request.user)
@@ -781,21 +826,19 @@ def subscription_checkout(request):
         return redirect("atelier:dashboard")
 
     pack_key = request.POST.get("sms_pack", "").strip()
+    raw_promo = request.POST.get("promo_code", "").strip().upper()
     gateway = get_active_gateway_name()
 
     if pack_key:
         pack = get_sms_pack(pack_key)
         if not pack:
             return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=بسته+پیامکی+معتبر+نیست.")
-        payment = SubscriptionPayment.objects.create(
-            atelier=atelier,
-            plan=atelier.plan,
-            billing_cycle=SubscriptionPayment.BillingCycle.MONTHLY,
-            sms_pack_key=pack_key,
-            sms_pack_count=pack["count"],
-            amount=pack["price"],
-            gateway=gateway,
-        )
+        target_type = PromoCode.AppliesTo.SMS_PACK
+        base_payable = pack["price"]
+        plan_val = atelier.plan
+        cycle_val = SubscriptionPayment.BillingCycle.MONTHLY
+        pack_count = pack["count"]
+        is_upgrade = False
         desc = f"{pack['name']} - {atelier.name}"
     else:
         plan_key = request.POST.get("plan", "").strip()
@@ -807,15 +850,40 @@ def subscription_checkout(request):
         if not info["allowed"]:
             return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={info['error']}")
 
-        payment = SubscriptionPayment.objects.create(
-            atelier=atelier,
-            plan=plan_key,
-            billing_cycle=billing_cycle,
-            amount=info["payable_amount"],
-            is_upgrade=(info["action"] == "upgrade"),
-            gateway=gateway,
-        )
+        target_type = PromoCode.AppliesTo.PLAN
+        base_payable = info["payable_amount"]
+        plan_val = plan_key
+        cycle_val = billing_cycle
+        pack_count = 0
+        is_upgrade = info["action"] == "upgrade"
         desc = f"اشتراک {SUBSCRIPTION_PLANS[plan_key]['name']} - {atelier.name}"
+
+    promo_obj = None
+    discount_amount = 0
+    if raw_promo:
+        promo_candidate = PromoCode.objects.filter(code=raw_promo).first()
+        if not promo_candidate:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=کد+تخفیف+واردشده+معتبر+نیست.")
+        ok_promo, discount_amount, promo_err = promo_candidate.compute_discount(
+            base_payable, target_type, atelier=atelier
+        )
+        if not ok_promo:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={promo_err}")
+        promo_obj = promo_candidate
+
+    final_amount = max(base_payable - discount_amount, 1_000)
+    payment = SubscriptionPayment.objects.create(
+        atelier=atelier,
+        plan=plan_val,
+        billing_cycle=cycle_val,
+        sms_pack_key=pack_key,
+        sms_pack_count=pack_count,
+        amount=final_amount,
+        is_upgrade=is_upgrade,
+        promo_code=promo_obj,
+        discount_amount=discount_amount,
+        gateway=gateway,
+    )
 
     callback_url = request.build_absolute_uri(reverse("atelier:subscription_callback"))
     ok, authority, redirect_url, err_msg = request_gateway_payment(payment.amount, desc, callback_url)
@@ -888,6 +956,11 @@ def subscription_callback(request):
         payment.ref_id = ref_id
         payment.paid_at = now
         payment.save(update_fields=["status", "ref_id", "paid_at"])
+
+        if payment.promo_code_id:
+            locked_promo = PromoCode.objects.select_for_update().get(pk=payment.promo_code_id)
+            locked_promo.used_count += 1
+            locked_promo.save(update_fields=["used_count"])
 
     send_subscription_sms(
         phone=atelier.phone,

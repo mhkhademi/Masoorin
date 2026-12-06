@@ -410,6 +410,67 @@ class OTPCode(models.Model):
         return f"{self.phone} - {self.purpose}"
 
 
+class PromoCode(models.Model):
+    """Marketing discount codes applicable to subscription plans and/or SMS packs."""
+
+    class AppliesTo(models.TextChoices):
+        ALL = "all", "همه (اشتراک و بسته پیامک)"
+        PLAN = "plan", "فقط اشتراک"
+        SMS_PACK = "sms_pack", "فقط بسته پیامک"
+
+    code = models.CharField(max_length=32, unique=True, db_index=True, verbose_name="کد تخفیف")
+    discount_percent = models.PositiveSmallIntegerField(default=0, verbose_name="درصد تخفیف")
+    discount_amount = models.PositiveIntegerField(default=0, verbose_name="مبلغ ثابت تخفیف (تومان)")
+    max_discount_amount = models.PositiveIntegerField(default=0, verbose_name="سقف تخفیف درصدی (تومان)")
+    applies_to = models.CharField(
+        max_length=15, choices=AppliesTo.choices, default=AppliesTo.ALL, verbose_name="قابل استفاده برای"
+    )
+    max_uses = models.PositiveIntegerField(default=0, verbose_name="سقف کل استفاده (۰ = نامحدود)")
+    used_count = models.PositiveIntegerField(default=0, verbose_name="تعداد استفاده‌شده")
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name="تاریخ انقضا")
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+
+    class Meta:
+        verbose_name = "کد تخفیف"
+        verbose_name_plural = "کدهای تخفیف"
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        self.code = (self.code or "").strip().upper()
+        super().save(*args, **kwargs)
+
+    def compute_discount(self, payable_amount: int, target_type: str, atelier=None) -> tuple[bool, int, str]:
+        """Validate promo eligibility and return (ok, discount_toman, error_msg)."""
+        if not self.is_active:
+            return False, 0, "این کد تخفیف غیرفعال شده است."
+        if self.expires_at and self.expires_at < timezone.now():
+            return False, 0, "مهلت استفاده از این کد تخفیف به پایان رسیده است."
+        if self.max_uses > 0 and self.used_count >= self.max_uses:
+            return False, 0, "سقف مجاز استفاده از این کد تخفیف تکمیل شده است."
+        if self.applies_to != self.AppliesTo.ALL and self.applies_to != target_type:
+            return False, 0, "این کد تخفیف برای این نوع خرید قابل استفاده نیست."
+        if atelier and SubscriptionPayment.objects.filter(
+            atelier=atelier, promo_code=self, status=SubscriptionPayment.Status.PAID
+        ).exists():
+            return False, 0, "شما قبلاً از این کد تخفیف استفاده کرده‌اید."
+
+        if self.discount_percent > 0:
+            disc = int(payable_amount * min(self.discount_percent, 100) / 100)
+            if self.max_discount_amount > 0:
+                disc = min(disc, self.max_discount_amount)
+        else:
+            disc = self.discount_amount
+
+        disc = min(max(disc, 0), max(payable_amount - 1_000, 0))
+        if disc <= 0:
+            return False, 0, "مبلغ تخفیف برای این سفارش قابل اعمال نیست."
+        return True, disc, ""
+
+    def __str__(self) -> str:
+        return self.code
+
+
 class SubscriptionPayment(models.Model):
     """Tracks subscription plan checkout and gateway verification records."""
 
@@ -444,6 +505,15 @@ class SubscriptionPayment(models.Model):
         default=0, verbose_name="تعداد پیامک بسته"
     )
     is_upgrade = models.BooleanField(default=False, verbose_name="ارتقای پلن")
+    promo_code = models.ForeignKey(
+        PromoCode,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="payments",
+        verbose_name="کد تخفیف",
+    )
+    discount_amount = models.PositiveIntegerField(default=0, verbose_name="مبلغ تخفیف (تومان)")
     amount = models.PositiveIntegerField(verbose_name="مبلغ (تومان)")
     gateway = models.CharField(max_length=30, default="sandbox", verbose_name="درگاه")
     authority = models.CharField(

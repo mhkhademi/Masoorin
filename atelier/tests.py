@@ -10,7 +10,14 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Atelier, Customer, Measurement, Order, SubscriptionPayment
+from .models import (
+    Atelier,
+    Customer,
+    Measurement,
+    Order,
+    PromoCode,
+    SubscriptionPayment,
+)
 
 User = get_user_model()
 
@@ -765,3 +772,51 @@ class OrderPaymentAndOOBTests(TestCase):
         self.atelier.save(update_fields=["sms_sent_count"])
         empty_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
         self.assertIn("سهمیه پیامک شما به پایان رسیده است", empty_html)
+
+    def test_promo_code_validation_discount_and_single_use_per_atelier(self):
+        promo = PromoCode.objects.create(
+            code="NOWRUZ20",
+            discount_percent=20,
+            max_discount_amount=200_000,
+            applies_to=PromoCode.AppliesTo.PLAN,
+            max_uses=5,
+        )
+
+        # AJAX validation succeeds
+        val_resp = self.client.post(
+            reverse("atelier:validate_promo_code"),
+            {"code": "nowruz20"},
+        )
+        self.assertTrue(val_resp.json()["ok"])
+
+        # Cannot apply PLAN-only promo to SMS pack
+        bad_pack = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"sms_pack": "pack_100", "promo_code": "NOWRUZ20"},
+        )
+        self.assertEqual(bad_pack.status_code, 302)
+        self.assertEqual(SubscriptionPayment.objects.filter(atelier=self.atelier).count(), 0)
+
+        # Apply to PRO monthly (790,000 -> 20% = 158,000 -> 632,000)
+        ok_plan = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": "NOWRUZ20"},
+        )
+        self.assertEqual(ok_plan.status_code, 302)
+        pay = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertEqual(pay.discount_amount, 158_000)
+        self.assertEqual(pay.amount, 632_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(ok_plan["Location"])
+
+        promo.refresh_from_db()
+        self.assertEqual(promo.used_count, 1)
+
+        # Same atelier cannot reuse the same promo code again
+        reuse_resp = self.client.post(
+            reverse("atelier:validate_promo_code"),
+            {"code": "NOWRUZ20"},
+        )
+        self.assertFalse(reuse_resp.json()["ok"])
+        self.assertIn("قبلاً", reuse_resp.json()["error"])
