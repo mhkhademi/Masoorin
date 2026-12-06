@@ -27,9 +27,17 @@
         <div class="hq-kpi-sub">میانگین هر فاکتور: {{ pay_stats.avg_ticket|toman }} تومان</div>
     </div>
     <div class="hq-kpi-card">
-        <div class="hq-kpi-top"><span>تفکیک اشتراک / بسته</span></div>
-        <div class="hq-kpi-val" style="font-size:17px;">{{ pay_stats.plan_rev|toman }} <span style="font-size:12px;color:var(--text-muted);">اشتراک</span></div>
-        <div class="hq-kpi-sub">بسته پیامکی: {{ pay_stats.pack_rev|toman }} تومان</div>
+        <div class="hq-kpi-top"><span>تفکیک درآمد</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:13px;">
+                <span style="color:var(--text-muted);font-weight:700;">اشتراک‌ها:</span>
+                <strong style="color:var(--heading);font-weight:900;">{{ pay_stats.plan_rev|toman }} <span style="font-size:11px;font-weight:600;color:var(--text-muted);">تومان</span></strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:13px;">
+                <span style="color:var(--text-muted);font-weight:700;">بسته پیامکی:</span>
+                <strong style="color:var(--heading);font-weight:900;">{{ pay_stats.pack_rev|toman }} <span style="font-size:11px;font-weight:600;color:var(--text-muted);">تومان</span></strong>
+            </div>
+        </div>
     </div>
     <div class="hq-kpi-card">
         <div class="hq-kpi-top"><span>تخفیف‌ها و صف انتظار</span></div>
