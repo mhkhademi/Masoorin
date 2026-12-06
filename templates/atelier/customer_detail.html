@@ -16,6 +16,7 @@
         <h1 class="profile-name">{{ customer.full_name }}</h1>
         <div class="profile-meta">
             <span dir="ltr">{{ customer.phone }}</span>
+            {% if customer.public_id %}<span dir="ltr">کد: {{ customer.public_id }}</span>{% endif %}
             <span>عضویت: {{ customer.created_at|to_jalali }}</span>
         </div>
     </div>
@@ -125,6 +126,31 @@
         </div>
         {% else %}
         <p style="font-size:13.5px;color:var(--text-muted);">هنوز سفارشی برای این مشتری ثبت نشده است.</p>
+        {% endif %}
+
+        {% if measurements_history|length > 1 %}
+        <h2 class="profile-card-title" style="margin-top:22px;">تاریخچه تغییرات اندازه ({{ measurements_history|length }})</h2>
+        <div class="history-list">
+            {% for m in measurements_history %}
+            <div class="history-item">
+                <div class="history-top">
+                    <span class="history-garment">{{ m.recorded_at|to_jalali }}</span>
+                    {% if forloop.first %}<span class="history-badge">فعلی</span>{% endif %}
+                </div>
+                <div class="history-meta" style="flex-wrap:wrap;gap:8px;">
+                    {% if m.bust %}<span>سینه: {{ m.bust }}</span>{% endif %}
+                    {% if m.waist %}<span>کمر: {{ m.waist }}</span>{% endif %}
+                    {% if m.hip %}<span>باسن: {{ m.hip }}</span>{% endif %}
+                    {% if m.shoulder %}<span>سرشانه: {{ m.shoulder }}</span>{% endif %}
+                    {% if m.sleeve_length %}<span>آستین: {{ m.sleeve_length }}</span>{% endif %}
+                    {% if m.garment_length %}<span>قد: {{ m.garment_length }}</span>{% endif %}
+                </div>
+                {% if m.notes %}
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">{{ m.notes }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
         {% endif %}
     </section>
 </div>

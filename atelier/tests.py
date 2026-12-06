@@ -1484,3 +1484,49 @@ class OrderStageSafetyTests(TestCase):
         self.atelier.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.REGISTERED)
         self.assertEqual(self.atelier.current_sms_used, 0)
+
+
+class SearchAndHistoryTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(username="hqroot", password="pw", email="")
+        self.owner = User.objects.create_user(username="09129990001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون جستجو",
+            phone="09129990001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="نسترن", phone="09129991111")
+        self.order = Order.objects.create(
+            atelier=self.atelier, customer=self.cust, garment_type="مانتو کتی"
+        )
+
+    def test_search_by_codes_and_measurement_history(self):
+        self.client.force_login(self.owner)
+        # Search orders by tracking_code
+        orders_html = self.client.get(
+            reverse("atelier:orders_page"), {"q": self.order.tracking_code}
+        ).content.decode("utf-8")
+        self.assertIn(self.order.tracking_code, orders_html)
+        self.assertIn("مانتو کتی", orders_html)
+
+        # Save two measurements and verify history appears on customer_detail
+        detail_url = reverse("atelier:customer_detail", args=[self.cust.public_id])
+        self.client.post(detail_url, {"full_name": "نسترن", "phone": "09129991111", "bust": "90"})
+        self.client.post(detail_url, {"full_name": "نسترن", "phone": "09129991111", "bust": "94"})
+        detail_html = self.client.get(detail_url).content.decode("utf-8")
+        self.assertIn("تاریخچه تغییرات اندازه (2)", detail_html)
+        self.assertIn(self.cust.public_id, detail_html)
+
+        # Admin & HQ search by tracking_code and public_id
+        self.client.force_login(self.superadmin)
+        admin_order = self.client.get("/admin/atelier/order/", {"q": self.order.tracking_code})
+        self.assertContains(admin_order, self.order.tracking_code)
+        admin_cust = self.client.get("/admin/atelier/customer/", {"q": self.cust.public_id})
+        self.assertContains(admin_cust, self.cust.public_id)
+        admin_atelier = self.client.get("/admin/atelier/atelier/", {"q": self.atelier.public_id})
+        self.assertContains(admin_atelier, self.atelier.public_id)
+
+        hq_search = self.client.get(reverse("atelier:hq_atelier_search"), {"q": self.atelier.public_id})
+        self.assertContains(hq_search, "مزون جستجو")

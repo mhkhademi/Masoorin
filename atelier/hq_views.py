@@ -154,6 +154,7 @@ def _build_ateliers_context(request):
     if q:
         qs = qs.filter(
             Q(name__icontains=q)
+            | Q(public_id__icontains=q)
             | Q(phone__icontains=q)
             | Q(owner__username__icontains=q)
             | Q(owner__first_name__icontains=q)
@@ -427,6 +428,7 @@ def hq_atelier_search(request):
     if raw_q:
         qs = qs.filter(
             Q(name__icontains=raw_q)
+            | Q(public_id__icontains=raw_q)
             | Q(phone__icontains=q)
             | Q(owner__username__icontains=raw_q)
         )

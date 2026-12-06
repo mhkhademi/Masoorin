@@ -472,6 +472,7 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
             Q(customer__full_name__icontains=q)
             | Q(customer__phone__icontains=q)
             | Q(garment_type__icontains=q)
+            | Q(tracking_code__icontains=q)
         )
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)
@@ -656,6 +657,7 @@ def orders_export_csv(request):
             Q(customer__full_name__icontains=q)
             | Q(customer__phone__icontains=q)
             | Q(garment_type__icontains=q)
+            | Q(tracking_code__icontains=q)
         )
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)
@@ -1658,7 +1660,8 @@ def customer_detail(request, public_id):
         messages.success(request, "اطلاعات و اندازه‌های مشتری به‌روزرسانی شد.")
         return redirect("atelier:customer_detail", public_id=customer.public_id)
 
-    measurement = customer.measurements.first()
+    measurements_history = list(customer.measurements.all()[:10])
+    measurement = measurements_history[0] if measurements_history else None
     orders = customer.orders.all()
     return render(
         request,
@@ -1667,6 +1670,7 @@ def customer_detail(request, public_id):
             "atelier": atelier,
             "customer": customer,
             "measurement": measurement,
+            "measurements_history": measurements_history,
             "orders": orders,
         },
     )
