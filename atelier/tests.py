@@ -1013,16 +1013,22 @@ class FounderHQTests(TestCase):
         self.assertEqual(self.atelier.extra_sms_balance, 120)
         self.assertGreaterEqual(self.atelier.days_remaining, 29)
 
-        # Impersonate atelier & exit
-        imp_resp = self.client.post(
-            reverse("atelier:hq_atelier_impersonate", args=[self.atelier.id])
+        # View dedicated read-only HQ atelier detail page (no private customer PII exposed)
+        Customer.objects.create(atelier=self.atelier, full_name="مشتری محرمانه", phone="09120001122")
+        detail_resp = self.client.get(reverse("atelier:hq_atelier_detail", args=[self.atelier.id]))
+        self.assertEqual(detail_resp.status_code, 200)
+        detail_html = detail_resp.content.decode("utf-8")
+        self.assertIn("مزون الماس VIP", detail_html)
+        self.assertIn("1 مشتری", detail_html)
+        self.assertNotIn("مشتری محرمانه", detail_html)
+        self.assertNotIn("09120001122", detail_html)
+
+        # Regular atelier owner cannot access HQ atelier detail page
+        self.client.force_login(self.owner)
+        self.assertEqual(
+            self.client.get(reverse("atelier:hq_atelier_detail", args=[self.atelier.id])).status_code,
+            403,
         )
-        self.assertEqual(imp_resp.status_code, 302)
-        dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
-        self.assertIn("مزون الماس VIP", dash_html)
-        self.assertIn("بازگشت به مدیریت کل", dash_html)
-        exit_resp = self.client.get(reverse("atelier:hq_exit_impersonate"))
-        self.assertEqual(exit_resp.status_code, 302)
 
     def test_hq_manual_payment_promo_and_consultations_crud(self):
         self.client.force_login(self.superadmin)

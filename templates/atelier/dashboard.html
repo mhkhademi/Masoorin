@@ -8,13 +8,6 @@
 {% endblock %}
 
 {% block content %}
-{% if request.user.is_superuser and request.session.hq_atelier_id %}
-<div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-    <span>در حال مشاهده پنل مزون «{{ atelier.name }}» به عنوان مدیر کل هستید.</span>
-    <a href="{% url 'atelier:hq_exit_impersonate' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">بازگشت به مدیریت کل ←</a>
-</div>
-{% endif %}
-
 <section class="cockpit-banner">
     <div class="cockpit-stitch"></div>
     <div>

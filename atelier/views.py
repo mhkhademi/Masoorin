@@ -411,12 +411,6 @@ def track_order(request, tracking_code):
 
 
 def _get_user_atelier(user, request=None):
-    if request is not None and user.is_superuser:
-        hq_id = request.session.get("hq_atelier_id")
-        if hq_id:
-            imp = Atelier.objects.filter(id=hq_id).first()
-            if imp:
-                return imp
     atelier = user.ateliers.first()
     if not atelier and user.is_superuser:
         atelier = Atelier.objects.first()

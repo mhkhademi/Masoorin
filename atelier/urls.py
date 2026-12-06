@@ -5,9 +5,8 @@ app_name = "atelier"
 
 urlpatterns = [
     path("hq/", hq_views.hq_home, name="hq_home"),
+    path("hq/ateliers/<int:atelier_id>/", hq_views.hq_atelier_detail, name="hq_atelier_detail"),
     path("hq/ateliers/<int:atelier_id>/update/", hq_views.hq_atelier_update, name="hq_atelier_update"),
-    path("hq/ateliers/<int:atelier_id>/impersonate/", hq_views.hq_atelier_impersonate, name="hq_atelier_impersonate"),
-    path("hq/exit-impersonate/", hq_views.hq_exit_impersonate, name="hq_exit_impersonate"),
     path("hq/payments/manual/", hq_views.hq_payment_create_manual, name="hq_payment_create_manual"),
     path("hq/payments/<int:payment_id>/approve/", hq_views.hq_payment_approve, name="hq_payment_approve"),
     path("hq/promos/create/", hq_views.hq_promo_create, name="hq_promo_create"),

@@ -419,19 +419,42 @@ def hq_atelier_update(request, atelier_id):
 
 
 @_superuser_required
-@require_POST
-def hq_atelier_impersonate(request, atelier_id):
-    """Switch active dashboard context to inspect a specific atelier."""
-    atelier = get_object_or_404(Atelier, id=atelier_id)
-    request.session["hq_atelier_id"] = atelier.id
-    return redirect("atelier:dashboard")
+def hq_atelier_detail(request, atelier_id):
+    """Show comprehensive administrative profile, activity metrics, and payments for one atelier."""
+    atelier = get_object_or_404(Atelier.objects.select_related("owner"), id=atelier_id)
+    orders_qs = Order.objects.filter(atelier=atelier)
+    stage_breakdown = [
+        {"label": label, "count": orders_qs.filter(status=val).count()}
+        for val, label in Order.Status.choices
+    ]
+    payments = SubscriptionPayment.objects.filter(atelier=atelier).select_related("promo_code")[:20]
+    total_paid = (
+        SubscriptionPayment.objects.filter(
+            atelier=atelier, status=SubscriptionPayment.Status.PAID
+        ).aggregate(total=Sum("amount"))["total"]
+        or 0
+    )
+    last_order = orders_qs.order_by("-created_at").first()
+    last_sms_order = orders_qs.filter(last_fitting_sms_sent_at__isnull=False).order_by("-last_fitting_sms_sent_at").first()
 
-
-@_superuser_required
-def hq_exit_impersonate(request):
-    """Clear impersonated atelier session and return to Founder HQ."""
-    request.session.pop("hq_atelier_id", None)
-    return redirect("atelier:hq_home")
+    ctx = {
+        "active_tab": "ateliers",
+        **_hq_shell_badges(),
+        "item": atelier,
+        "customers_count": Customer.objects.filter(atelier=atelier).count(),
+        "orders_count": orders_qs.count(),
+        "active_orders_count": orders_qs.exclude(status=Order.Status.DELIVERED).count(),
+        "stage_breakdown": stage_breakdown,
+        "payments": payments,
+        "total_paid": total_paid,
+        "last_order_at": last_order.created_at if last_order else None,
+        "last_sms_at": last_sms_order.last_fitting_sms_sent_at if last_sms_order else None,
+    }
+    partial = "atelier/hq/partials/atelier_detail.html"
+    if request.headers.get("HX-Request"):
+        return render(request, partial, ctx)
+    ctx["tab_template"] = partial
+    return render(request, "atelier/hq/base_hq.html", ctx)
 
 
 def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):

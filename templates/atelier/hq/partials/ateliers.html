@@ -123,10 +123,14 @@
                 </div>
 
                 <div class="hq-actions-row">
-                    <form method="post" action="{% url 'atelier:hq_atelier_impersonate' a.id %}" style="margin:0;">
-                        {% csrf_token %}
-                        <button type="submit" class="hq-mini-btn is-primary">مشاهده پنل مزون ←</button>
-                    </form>
+                    <button type="button"
+                            class="hq-mini-btn is-primary"
+                            hx-get="{% url 'atelier:hq_atelier_detail' a.id %}"
+                            hx-target="#hq-stage"
+                            hx-swap="innerHTML"
+                            hx-push-url="true">
+                        جزئیات و فعالیت ←
+                    </button>
                     <button type="button"
                             class="hq-mini-btn"
                             data-id="{{ a.id }}"
