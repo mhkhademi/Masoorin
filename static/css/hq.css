@@ -592,3 +592,114 @@
         font-size: 18px;
     }
 }
+
+/* Interactive 31-Province Iran Geographic Cartogram */
+.iran-map-layout {
+    display: grid;
+    grid-template-columns: 1.7fr 0.8fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.iran-map-grid {
+    direction: ltr;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--surface-deep);
+    border: 1px solid var(--border);
+}
+
+.iran-prov-tile {
+    direction: rtl;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 4px;
+    min-height: 54px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.iran-prov-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--gold);
+    color: var(--heading);
+}
+
+.iran-prov-name {
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+}
+
+.iran-prov-count {
+    font-size: 11px;
+    font-weight: 900;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+}
+
+.iran-prov-tile.lvl-1 {
+    background: rgba(212, 175, 55, 0.12);
+    border-color: rgba(212, 175, 55, 0.4);
+    color: var(--heading);
+}
+
+.iran-prov-tile.lvl-1 .iran-prov-count {
+    background: rgba(212, 175, 55, 0.22);
+    color: var(--gold);
+}
+
+.iran-prov-tile.lvl-2 {
+    background: rgba(139, 38, 62, 0.22);
+    border-color: rgba(212, 175, 55, 0.55);
+    color: var(--heading);
+}
+
+.iran-prov-tile.lvl-2 .iran-prov-count {
+    background: var(--wine);
+    color: #fff;
+}
+
+.iran-prov-tile.lvl-3 {
+    background: linear-gradient(135deg, var(--wine), #6e1a2e);
+    border-color: var(--gold);
+    color: #fff;
+}
+
+.iran-prov-tile.lvl-3 .iran-prov-count {
+    background: var(--gold);
+    color: #1b1308;
+}
+
+[data-theme="light"] .iran-prov-tile.lvl-1 .iran-prov-count {
+    color: var(--gold-text);
+}
+
+.iran-top-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@media (max-width: 960px) {
+    .iran-map-layout {
+        grid-template-columns: 1fr;
+    }
+    .iran-map-grid {
+        overflow-x: auto;
+        grid-template-columns: repeat(7, minmax(76px, 1fr));
+    }
+}

@@ -68,7 +68,11 @@ def auth_page(request, default_tab="login"):
     tab = request.GET.get("tab", default_tab)
     if tab not in ("login", "register", "forgot"):
         tab = "login"
-    return render(request, "atelier/auth.html", {"initial_tab": tab})
+    return render(
+        request,
+        "atelier/auth.html",
+        {"initial_tab": tab, "provinces": Atelier.Province.choices},
+    )
 
 
 @require_POST
@@ -107,6 +111,9 @@ def register_send_otp(request):
     atelier_name = request.POST.get("atelier_name", "").strip()
     owner_name = request.POST.get("owner_name", "").strip()
     phone = normalize_phone(request.POST.get("phone", ""))
+    province = request.POST.get("province", "").strip()
+    if province not in Atelier.Province.values:
+        province = ""
     password = request.POST.get("password", "")
 
     if len(atelier_name) < 2 or len(owner_name) < 2:
@@ -138,6 +145,7 @@ def register_send_otp(request):
         "atelier_name": atelier_name,
         "owner_name": owner_name,
         "phone": phone,
+        "province": province,
         "password": password,
     }
     return render(
@@ -186,6 +194,7 @@ def register_verify_otp(request):
             name=pending["atelier_name"],
             owner=user,
             phone=phone,
+            province=pending.get("province", ""),
         )
 
     request.session.pop("pending_register", None)
@@ -665,6 +674,7 @@ def atelier_settings(request):
             return blocked
         name = request.POST.get("name", "").strip()
         phone = normalize_phone(request.POST.get("phone", ""))
+        province = request.POST.get("province", "").strip()
         address = request.POST.get("address", "").strip()
         closed_raw = [
             str(int(d))
@@ -686,6 +696,8 @@ def atelier_settings(request):
             atelier.name = name
             if phone:
                 atelier.phone = phone
+            if province in Atelier.Province.values or province == "":
+                atelier.province = province
             atelier.address = address
             atelier.closed_weekdays = ",".join(dict.fromkeys(closed_raw))
             atelier.active_fitting_slots = ",".join(dict.fromkeys(slots_raw))
@@ -693,6 +705,7 @@ def atelier_settings(request):
                 update_fields=[
                     "name",
                     "phone",
+                    "province",
                     "address",
                     "closed_weekdays",
                     "active_fitting_slots",
@@ -705,6 +718,7 @@ def atelier_settings(request):
         "atelier/settings.html",
         {
             "atelier": atelier,
+            "provinces": Atelier.Province.choices,
             "weekdays": _PERSIAN_WEEKDAYS_ORDER,
             "closed_set": atelier.get_closed_weekday_set(),
             "slot_choices": Order.FittingSlot.choices,

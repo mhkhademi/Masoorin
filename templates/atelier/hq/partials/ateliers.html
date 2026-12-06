@@ -27,7 +27,11 @@
         </div>
 
         <input type="hidden" id="hq-atelier-filter" name="filter" value="{{ active_filter }}">
+        <input type="hidden" id="hq-atelier-province" name="province" value="{{ active_province }}">
         <div class="filter-pills">
+            {% if active_province_label %}
+            <button type="button" class="filter-pill active" onclick="clearHqProvince()">استان: {{ active_province_label }} ×</button>
+            {% endif %}
             <button type="button" class="filter-pill {% if not active_filter %}active{% endif %}" onclick="filterHqAteliers('')">همه</button>
             {% for val, label in plan_choices %}
             <button type="button" class="filter-pill {% if active_filter == val %}active{% endif %}" onclick="filterHqAteliers('{{ val }}')">{{ label }}</button>
@@ -46,6 +50,7 @@
                     <div class="hq-entity-title">
                         <span>{{ a.name }}</span>
                         <span class="hq-pill is-gold">{{ a.get_plan_display }}</span>
+                        {% if a.province %}<span class="hq-pill">{{ a.get_province_display }}</span>{% endif %}
                         {% if not a.is_active %}
                         <span class="hq-pill is-danger">معلق</span>
                         {% elif a.has_active_subscription %}
@@ -69,6 +74,7 @@
                             data-id="{{ a.id }}"
                             data-name="{{ a.name }}"
                             data-phone="{{ a.phone }}"
+                            data-province="{{ a.province }}"
                             data-address="{{ a.address }}"
                             data-plan="{{ a.plan }}"
                             data-extra-sms="{{ a.extra_sms_balance }}"
@@ -205,6 +211,15 @@
                 </div>
             </div>
             <div class="m-group">
+                <label class="m-label">استان</label>
+                <select name="province" id="hq-at-province" class="m-input">
+                    <option value="">انتخاب نشده</option>
+                    {% for val, label in provinces %}
+                    <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m-group">
                 <label class="m-label">آدرس</label>
                 <textarea name="address" id="hq-at-address" rows="2" class="m-input"></textarea>
             </div>
@@ -225,8 +240,13 @@
 <script>
 function filterHqAteliers(flt) {
     document.getElementById('hq-atelier-filter').value = flt;
+    const prov = document.getElementById('hq-atelier-province').value || '';
     const q = document.querySelector('#hq-stage .search-input').value || '';
-    htmx.ajax('GET', `{% url 'atelier:hq_home' %}?tab=ateliers&filter=${encodeURIComponent(flt)}&q=${encodeURIComponent(q)}`, '#hq-stage');
+    htmx.ajax('GET', `{% url 'atelier:hq_home' %}?tab=ateliers&filter=${encodeURIComponent(flt)}&province=${encodeURIComponent(prov)}&q=${encodeURIComponent(q)}`, '#hq-stage');
+}
+function clearHqProvince() {
+    document.getElementById('hq-atelier-province').value = '';
+    filterHqAteliers(document.getElementById('hq-atelier-filter').value || '');
 }
 function openHqAtelierModal(btn) {
     const d = btn.dataset;
@@ -236,6 +256,7 @@ function openHqAtelierModal(btn) {
     document.getElementById('hq-at-subtitle').textContent = `اعتبار فعلی تا ${d.end || '—'}`;
     document.getElementById('hq-at-name').value = d.name || '';
     document.getElementById('hq-at-phone').value = window.toFaDigits ? toFaDigits(d.phone || '') : (d.phone || '');
+    document.getElementById('hq-at-province').value = d.province || '';
     document.getElementById('hq-at-address').value = d.address || '';
     document.getElementById('hq-at-plan').value = d.plan || 'trial';
     document.getElementById('hq-at-extra-sms').value = window.toFaDigits ? toFaDigits(d.extraSms || '0') : (d.extraSms || '0');

@@ -14,6 +14,39 @@ class Atelier(models.Model):
         PRO = "pro", "پلن حرفه‌ای"
         BUSINESS = "business", "پلن ویژه"
 
+    class Province(models.TextChoices):
+        TEHRAN = "tehran", "تهران"
+        HAMEDAN = "hamedan", "همدان"
+        ISFAHAN = "isfahan", "اصفهان"
+        FARS = "fars", "فارس"
+        KHORASAN_RAZAVI = "khorasan_razavi", "خراسان رضوی"
+        EAST_AZERBAIJAN = "east_azerbaijan", "آذربایجان شرقی"
+        WEST_AZERBAIJAN = "west_azerbaijan", "آذربایجان غربی"
+        ALBORZ = "alborz", "البرز"
+        MAZANDARAN = "mazandaran", "مازندران"
+        GILAN = "gilan", "گیلان"
+        KHUZESTAN = "khuzestan", "خوزستان"
+        KERMANSHAH = "kermanshah", "کرمانشاه"
+        KURDISTAN = "kurdistan", "کردستان"
+        LORESTAN = "lorestan", "لرستان"
+        MARKAZI = "markazi", "مرکزی"
+        QOM = "qom", "قم"
+        QAZVIN = "qazvin", "قزوین"
+        ZANJAN = "zanjan", "زنجان"
+        ARDABIL = "ardabil", "اردبیل"
+        GOLESTAN = "golestan", "گلستان"
+        SEMNAN = "semnan", "سمنان"
+        YAZD = "yazd", "یزد"
+        KERMAN = "kerman", "کرمان"
+        HORMOZGAN = "hormozgan", "هرمزگان"
+        BUSHEHR = "bushehr", "بوشهر"
+        SISTAN = "sistan_baluchestan", "سیستان و بلوچستان"
+        ILAM = "ilam", "ایلام"
+        CHAHARMAHAL = "chaharmahal", "چهارمحال و بختیاری"
+        KOHGILUYEH = "kohgiluyeh", "کهگیلویه و بویراحمد"
+        NORTH_KHORASAN = "north_khorasan", "خراسان شمالی"
+        SOUTH_KHORASAN = "south_khorasan", "خراسان جنوبی"
+
     name = models.CharField(max_length=120, verbose_name="نام مزون")
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -22,6 +55,14 @@ class Atelier(models.Model):
         verbose_name="مالک",
     )
     phone = models.CharField(max_length=15, verbose_name="شماره تماس")
+    province = models.CharField(
+        max_length=32,
+        choices=Province.choices,
+        blank=True,
+        default="",
+        db_index=True,
+        verbose_name="استان",
+    )
     address = models.TextField(blank=True, verbose_name="آدرس")
     closed_weekdays = models.CharField(
         max_length=20,

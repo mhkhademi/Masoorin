@@ -50,6 +50,19 @@ def _hq_shell_badges():
     }
 
 
+_IRAN_MAP_COORDS = [
+    ("west_azerbaijan", 1, 1), ("east_azerbaijan", 1, 2), ("ardabil", 1, 3), ("gilan", 1, 4),
+    ("mazandaran", 1, 5), ("golestan", 1, 6), ("north_khorasan", 1, 7),
+    ("kurdistan", 2, 1), ("zanjan", 2, 2), ("qazvin", 2, 3), ("alborz", 2, 4),
+    ("tehran", 2, 5), ("semnan", 2, 6), ("khorasan_razavi", 2, 7),
+    ("kermanshah", 3, 1), ("hamedan", 3, 2), ("markazi", 3, 3), ("qom", 3, 4),
+    ("isfahan", 3, 5), ("yazd", 3, 6), ("south_khorasan", 3, 7),
+    ("ilam", 4, 1), ("lorestan", 4, 2), ("chaharmahal", 4, 3), ("kohgiluyeh", 4, 4),
+    ("fars", 4, 5), ("kerman", 4, 6), ("sistan_baluchestan", 4, 7),
+    ("khuzestan", 5, 2), ("bushehr", 5, 4), ("hormozgan", 5, 6),
+]
+
+
 def _build_overview_context():
     now = timezone.now()
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -78,6 +91,35 @@ def _build_overview_context():
         pct = round((cnt / total_ateliers) * 100) if total_ateliers else 0
         plan_breakdown.append({"key": key, "label": label, "count": cnt, "percent": pct})
 
+    prov_labels = dict(Atelier.Province.choices)
+    prov_counts = {k: 0 for k in prov_labels}
+    for a in ateliers:
+        if a.province in prov_counts:
+            prov_counts[a.province] += 1
+    max_prov = max(prov_counts.values(), default=0) or 1
+
+    iran_map_tiles = [
+        {
+            "key": key,
+            "label": prov_labels[key],
+            "count": prov_counts[key],
+            "row": row,
+            "col": col,
+            "level": (
+                0 if prov_counts[key] == 0
+                else 3 if prov_counts[key] >= max(max_prov * 0.7, 2)
+                else 2 if prov_counts[key] >= 2
+                else 1
+            ),
+        }
+        for key, row, col in _IRAN_MAP_COORDS
+    ]
+    top_provinces = sorted(
+        [t for t in iran_map_tiles if t["count"] > 0],
+        key=lambda t: t["count"],
+        reverse=True,
+    )[:6]
+
     return {
         "total_revenue": total_revenue,
         "month_revenue": month_revenue,
@@ -90,6 +132,8 @@ def _build_overview_context():
         "sms_used_month": sms_used_month,
         "pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
         "plan_breakdown": plan_breakdown,
+        "iran_map_tiles": iran_map_tiles,
+        "top_provinces": top_provinces,
         "recent_payments": SubscriptionPayment.objects.select_related("atelier", "promo_code")[:6],
         "recent_ateliers": Atelier.objects.select_related("owner").order_by("-created_at")[:6],
         "recent_consults": ConsultationRequest.objects.filter(is_contacted=False)[:6],
@@ -99,6 +143,7 @@ def _build_overview_context():
 def _build_ateliers_context(request):
     q = (request.GET.get("q") or request.POST.get("q") or "").strip()
     flt = (request.GET.get("filter") or request.POST.get("filter") or "").strip()
+    prov = (request.GET.get("province") or request.POST.get("province") or "").strip()
 
     qs = Atelier.objects.select_related("owner").annotate(
         customers_count=Count("customers", distinct=True),
@@ -112,6 +157,8 @@ def _build_ateliers_context(request):
             | Q(owner__username__icontains=q)
             | Q(owner__first_name__icontains=q)
         )
+    if prov in Atelier.Province.values:
+        qs = qs.filter(province=prov)
     if flt in dict(Atelier.Plan.choices):
         qs = qs.filter(plan=flt)
     elif flt == "inactive":
@@ -125,7 +172,10 @@ def _build_ateliers_context(request):
         "ateliers": items,
         "q": q,
         "active_filter": flt,
+        "active_province": prov,
+        "active_province_label": dict(Atelier.Province.choices).get(prov, ""),
         "plan_choices": Atelier.Plan.choices,
+        "provinces": Atelier.Province.choices,
     }
 
 
@@ -252,6 +302,7 @@ def hq_atelier_update(request, atelier_id):
     else:
         name = request.POST.get("name", "").strip()
         phone = normalize_phone(request.POST.get("phone", ""))
+        province = request.POST.get("province", "").strip()
         address = request.POST.get("address", "").strip()
         plan = request.POST.get("plan", "").strip()
         is_active = request.POST.get("is_active") == "1"
@@ -260,6 +311,8 @@ def hq_atelier_update(request, atelier_id):
             atelier.name = name
         if phone:
             atelier.phone = phone
+        if province in Atelier.Province.values or province == "":
+            atelier.province = province
         atelier.address = address
         atelier.is_active = is_active
         if plan in Atelier.Plan.values:

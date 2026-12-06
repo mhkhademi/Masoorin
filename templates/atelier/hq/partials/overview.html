@@ -114,6 +114,45 @@
     </div>
 </section>
 
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">نقشه پراکندگی مزون‌ها در ایران</h2>
+        <span style="font-size:12px;color:var(--text-muted);">برای مشاهده مزون‌های هر استان، روی استان کلیک کنید</span>
+    </div>
+    <div class="iran-map-layout">
+        <div class="iran-map-grid">
+            {% for tile in iran_map_tiles %}
+            <button type="button"
+                    class="iran-prov-tile lvl-{{ tile.level }}"
+                    style="grid-row: {{ tile.row }}; grid-column: {{ tile.col }};"
+                    title="{{ tile.label }}: {{ tile.count }} مزون"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=ateliers&province={{ tile.key }}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML"
+                    hx-push-url="true"
+                    onclick="setHqNav(document.querySelectorAll('#hq-nav .hq-nav-btn')[1])">
+                <span class="iran-prov-name">{{ tile.label }}</span>
+                <span class="iran-prov-count">{{ tile.count }}</span>
+            </button>
+            {% endfor %}
+        </div>
+
+        <div class="iran-top-list">
+            <div style="font-size:13px;font-weight:800;color:var(--heading);margin-bottom:8px;">استان‌های پیشتاز</div>
+            {% if top_provinces %}
+            {% for tp in top_provinces %}
+            <div class="hq-feed-item">
+                <strong style="color:var(--heading);">{{ tp.label }}</strong>
+                <span class="hq-pill is-gold">{{ tp.count }} مزون</span>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="empty-state" style="padding:16px;">هنوز استانی برای مزون‌ها ثبت نشده است.</div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
 <section class="hq-feed-grid">
     <div class="hq-panel">
         <div class="hq-panel-head">

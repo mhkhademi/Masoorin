@@ -1057,3 +1057,33 @@ class FounderHQTests(TestCase):
         self.assertTrue(lead.is_contacted)
         self.client.post(reverse("atelier:hq_consultation_delete", args=[lead.id]))
         self.assertFalse(ConsultationRequest.objects.filter(id=lead.id).exists())
+
+    def test_province_saved_on_registration_and_rendered_on_hq_iran_map(self):
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون الوند",
+                    "owner_name": "مینا کریمی",
+                    "phone": "09181112233",
+                    "province": Atelier.Province.HAMEDAN,
+                    "password": "password123",
+                },
+            )
+            from .models import OTPCode
+
+            otp = OTPCode.objects.get(phone="09181112233")
+            self.client.post(reverse("atelier:register_verify_otp"), {"code": otp.code})
+        created_at = Atelier.objects.get(phone="09181112233")
+        self.assertEqual(created_at.province, Atelier.Province.HAMEDAN)
+
+        self.client.force_login(self.superadmin)
+        ov_html = self.client.get(reverse("atelier:hq_home"), {"tab": "overview"}).content.decode("utf-8")
+        self.assertIn("نقشه پراکندگی مزون‌ها در ایران", ov_html)
+        self.assertIn("همدان", ov_html)
+
+        filt_html = self.client.get(
+            reverse("atelier:hq_home"), {"tab": "ateliers", "province": Atelier.Province.HAMEDAN}
+        ).content.decode("utf-8")
+        self.assertIn("مزون الوند", filt_html)
+        self.assertNotIn("مزون الماس", filt_html)
