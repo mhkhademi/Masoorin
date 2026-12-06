@@ -114,6 +114,27 @@
         </div>
     </div>
 
+    {% if upsell_banner %}
+    <div class="upsell-smart-card">
+        <div class="upsell-smart-body">
+            <span class="upsell-smart-kicker">پیشنهاد هوشمند به‌جای خرید بسته تکی</span>
+            <p class="upsell-smart-text">
+                با پرداخت <strong>{{ upsell_banner.payable|toman }} تومان</strong>{% if upsell_banner.credit %} (با کسر {{ upsell_banner.credit|toman }} تومان اعتبار مانده){% endif %}،
+                به <strong>{{ upsell_banner.target_name }}</strong> ارتقا دهید و علاوه بر <strong>{{ upsell_banner.extra_sms }} پیامک بیشتر در ماه</strong>،
+                امکاناتی مثل <strong>{{ upsell_banner.perks }}</strong> را هم دریافت کنید.
+            </p>
+        </div>
+        <form method="post" action="{% url 'atelier:subscription_checkout' %}" class="upsell-smart-action">
+            {% csrf_token %}
+            <input type="hidden" name="plan" value="{{ upsell_banner.target_plan }}">
+            <input type="hidden" name="billing_cycle" value="monthly">
+            <button type="submit" class="btn btn-gold" style="white-space:nowrap;">
+                ارتقای سریع به {{ upsell_banner.target_name }} ←
+            </button>
+        </form>
+    </div>
+    {% endif %}
+
     <div class="sub-plans-grid">
         {% for pack in sms_packs %}
         <div class="sub-plan-card {% if pack.featured %}is-featured{% endif %}">

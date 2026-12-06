@@ -1705,6 +1705,43 @@ textarea.m-input {
     font-weight: 600;
 }
 
+.upsell-smart-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(212, 175, 55, 0.14), rgba(139, 38, 62, 0.08));
+    border: 1px solid rgba(212, 175, 55, 0.45);
+}
+
+.upsell-smart-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--gold);
+    margin-bottom: 6px;
+}
+
+[data-theme="light"] .upsell-smart-kicker {
+    color: var(--wine);
+}
+
+.upsell-smart-text {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--heading);
+}
+
+@media (max-width: 760px) {
+    .upsell-smart-card {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
 @media (max-width: 960px) {
     .stats-grid {
         grid-template-columns: repeat(2, 1fr);

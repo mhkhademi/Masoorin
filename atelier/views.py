@@ -731,6 +731,31 @@ def subscription_page(request):
                 "y_credit": y_info["credit"],
             }
         )
+
+    upsell_banner = None
+    if atelier.plan == Atelier.Plan.STARTER:
+        pro_info = calculate_plan_checkout(atelier, Atelier.Plan.PRO, "monthly")
+        if pro_info["allowed"]:
+            upsell_banner = {
+                "target_plan": Atelier.Plan.PRO,
+                "target_name": "پلن حرفه‌ای",
+                "payable": pro_info["payable_amount"],
+                "credit": pro_info["credit"],
+                "extra_sms": 100,
+                "perks": "ثبت بیعانه و تسویه + درج نام اختصاصی مزون در پیامک",
+            }
+    elif atelier.plan == Atelier.Plan.PRO:
+        bus_info = calculate_plan_checkout(atelier, Atelier.Plan.BUSINESS, "monthly")
+        if bus_info["allowed"]:
+            upsell_banner = {
+                "target_plan": Atelier.Plan.BUSINESS,
+                "target_name": "پلن ویژه",
+                "payable": bus_info["payable_amount"],
+                "credit": bus_info["credit"],
+                "extra_sms": 200,
+                "perks": "دسترسی هم‌زمان تا ۵ کاربر + پشتیبانی اختصاصی",
+            }
+
     return render(
         request,
         "atelier/subscription.html",
@@ -738,6 +763,7 @@ def subscription_page(request):
             "atelier": atelier,
             "plans": plans_ctx,
             "sms_packs": list(SMS_PACKS.values()),
+            "upsell_banner": upsell_banner,
             "payments": payments,
             "gateway_name": get_active_gateway_name(),
             "payment_status": request.GET.get("status", ""),

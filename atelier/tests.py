@@ -705,3 +705,26 @@ class OrderPaymentAndOOBTests(TestCase):
             ).count(),
             0,
         )
+
+    def test_subscription_page_shows_smart_upsell_for_starter_and_hides_for_business(self):
+        now = timezone.now()
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = now + timedelta(days=15)
+        self.atelier.save(update_fields=["plan", "subscription_ends_at"])
+        SubscriptionPayment.objects.create(
+            atelier=self.atelier,
+            plan=Atelier.Plan.STARTER,
+            billing_cycle="monthly",
+            amount=490_000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=now - timedelta(days=15),
+        )
+
+        starter_html = self.client.get(reverse("atelier:subscription_page")).content.decode("utf-8")
+        self.assertIn("پیشنهاد هوشمند به‌جای خرید بسته تکی", starter_html)
+        self.assertIn("545,000", starter_html)
+
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+        bus_html = self.client.get(reverse("atelier:subscription_page")).content.decode("utf-8")
+        self.assertNotIn("پیشنهاد هوشمند به‌جای خرید بسته تکی", bus_html)
