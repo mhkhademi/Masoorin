@@ -1536,10 +1536,12 @@ class SearchAndHistoryTests(TestCase):
         self.assertContains(sup_order, self.order.tracking_code)
         self.assertContains(sup_order, f"/admin/atelier/order/{self.order.id}/change/")
 
-        # Also works when digits are typed/converted to Persian digits
+        # Also works when digits are typed/converted to Persian digits, and only shows Orders section for M-
         fa_code = self.order.tracking_code.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
         sup_fa = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": fa_code})
         self.assertContains(sup_fa, self.order.tracking_code)
+        self.assertNotContains(sup_fa, "مشتری مطابق")
+        self.assertNotContains(sup_fa, "مزونی مطابق")
 
         sup_cust = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.cust.public_id})
         self.assertContains(sup_cust, self.cust.public_id)

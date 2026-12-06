@@ -32,6 +32,7 @@
     </div>
 </section>
 {% else %}
+{% if support_scope == 'all' or support_scope == 'order' %}
 <section class="hq-panel">
     <div class="hq-panel-head">
         <h2 class="hq-panel-title">سفارش‌ها ({{ support_orders|length }})</h2>
@@ -89,8 +90,10 @@
     <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">سفارشی مطابق «{{ support_q }}» یافت نشد.</div>
     {% endif %}
 </section>
+{% endif %}
 
-<div class="hq-split-2">
+{% if support_scope == 'all' %}<div class="hq-split-2">{% endif %}
+    {% if support_scope == 'all' or support_scope == 'customer' %}
     <section class="hq-panel">
         <div class="hq-panel-head">
             <h2 class="hq-panel-title">مشتری‌ها ({{ support_customers|length }})</h2>
@@ -111,7 +114,9 @@
         <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">مشتری مطابق «{{ support_q }}» یافت نشد.</div>
         {% endif %}
     </section>
+    {% endif %}
 
+    {% if support_scope == 'all' or support_scope == 'atelier' %}
     <section class="hq-panel">
         <div class="hq-panel-head">
             <h2 class="hq-panel-title">مزون‌ها ({{ support_ateliers|length }})</h2>
@@ -140,5 +145,6 @@
         <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">مزونی مطابق «{{ support_q }}» یافت نشد.</div>
         {% endif %}
     </section>
-</div>
+    {% endif %}
+{% if support_scope == 'all' %}</div>{% endif %}
 {% endif %}

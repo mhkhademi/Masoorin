@@ -325,47 +325,77 @@ def _to_ascii_digits(value: str) -> str:
 def _build_support_context(request):
     raw_q = request.GET.get("q", "").strip()
     code_q = _to_ascii_digits(raw_q)
+    upper_q = code_q.upper()
     norm_q = normalize_phone(raw_q).strip()
     orders = []
     customers = []
     ateliers = []
     searched = len(raw_q) >= 2
+    scope = "all"
 
     if searched:
-        orders = list(
-            Order.objects.select_related("atelier", "customer")
-            .filter(
-                Q(tracking_code__icontains=code_q)
-                | Q(customer__public_id__icontains=code_q)
-                | Q(customer__phone__icontains=norm_q)
-                | Q(customer__full_name__icontains=raw_q)
-                | Q(garment_type__icontains=raw_q)
+        if upper_q.startswith("M-"):
+            scope = "order"
+        elif upper_q.startswith("C-"):
+            scope = "customer"
+        elif upper_q.startswith("A-"):
+            scope = "atelier"
+
+        if scope == "order":
+            orders = list(
+                Order.objects.select_related("atelier", "customer")
+                .filter(tracking_code__icontains=code_q)
+                .order_by("-created_at")[:15]
             )
-            .order_by("-created_at")[:15]
-        )
-        customers = list(
-            Customer.objects.select_related("atelier")
-            .annotate(orders_count=Count("orders"))
-            .filter(
-                Q(public_id__icontains=code_q)
-                | Q(phone__icontains=norm_q)
-                | Q(full_name__icontains=raw_q)
+        elif scope == "customer":
+            customers = list(
+                Customer.objects.select_related("atelier")
+                .annotate(orders_count=Count("orders"))
+                .filter(public_id__icontains=code_q)
+                .order_by("-created_at")[:15]
             )
-            .order_by("-created_at")[:15]
-        )
-        ateliers = list(
-            Atelier.objects.select_related("owner")
-            .filter(
-                Q(public_id__icontains=code_q)
-                | Q(phone__icontains=norm_q)
-                | Q(name__icontains=raw_q)
+        elif scope == "atelier":
+            ateliers = list(
+                Atelier.objects.select_related("owner")
+                .filter(public_id__icontains=code_q)
+                .order_by("-created_at")[:10]
             )
-            .order_by("-created_at")[:10]
-        )
+        else:
+            orders = list(
+                Order.objects.select_related("atelier", "customer")
+                .filter(
+                    Q(tracking_code__icontains=code_q)
+                    | Q(customer__public_id__icontains=code_q)
+                    | Q(customer__phone__icontains=norm_q)
+                    | Q(customer__full_name__icontains=raw_q)
+                    | Q(garment_type__icontains=raw_q)
+                )
+                .order_by("-created_at")[:15]
+            )
+            customers = list(
+                Customer.objects.select_related("atelier")
+                .annotate(orders_count=Count("orders"))
+                .filter(
+                    Q(public_id__icontains=code_q)
+                    | Q(phone__icontains=norm_q)
+                    | Q(full_name__icontains=raw_q)
+                )
+                .order_by("-created_at")[:15]
+            )
+            ateliers = list(
+                Atelier.objects.select_related("owner")
+                .filter(
+                    Q(public_id__icontains=code_q)
+                    | Q(phone__icontains=norm_q)
+                    | Q(name__icontains=raw_q)
+                )
+                .order_by("-created_at")[:10]
+            )
 
     return {
         "support_q": raw_q,
         "searched": searched,
+        "support_scope": scope,
         "support_orders": orders,
         "support_customers": customers,
         "support_ateliers": ateliers,
