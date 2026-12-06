@@ -61,6 +61,14 @@
 </div>
 {% endif %}
 
+{% if messages %}
+    {% for message in messages %}
+    <div class="settings-alert {% if 'error' in message.tags %}is-error{% else %}is-success{% endif %}">
+        {{ message }}
+    </div>
+    {% endfor %}
+{% endif %}
+
 {% include "atelier/partials/dashboard_stats.html" %}
 
 <div class="cockpit-grid">

@@ -1103,3 +1103,66 @@ class FounderHQTests(TestCase):
         ).content.decode("utf-8")
         self.assertIn("مزون الوند", search_html)
         self.assertNotIn("مزون الماس", search_html)
+
+
+class CustomerPhoneRulesTests(TestCase):
+    def setUp(self):
+        self.owner1 = User.objects.create_user(username="09121111111", password="p1")
+        self.atelier1 = Atelier.objects.create(
+            owner=self.owner1, name="مزون یک", phone="09121111111", plan=Atelier.Plan.PRO
+        )
+        self.owner2 = User.objects.create_user(username="09122222222", password="p2")
+        self.atelier2 = Atelier.objects.create(
+            owner=self.owner2, name="مزون دو", phone="09122222222", plan=Atelier.Plan.PRO
+        )
+
+    def test_same_customer_allowed_across_ateliers_but_unique_per_atelier_and_no_self(self):
+        from django.core.exceptions import ValidationError
+        from django.db import IntegrityError
+
+        self.client.force_login(self.owner1)
+        # 1. Owner cannot register their own phone as a customer of their own atelier
+        resp_self = self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "خودم", "phone": "۰۹۱۲۱۱۱۱۱۱۱"},
+            follow=True,
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier1).count(), 0)
+        self.assertIn("شماره موبایل خود مزون", resp_self.content.decode("utf-8"))
+
+        # Model clean() also rejects owner's own phone
+        with self.assertRaises(ValidationError):
+            Customer(atelier=self.atelier1, full_name="خودم", phone="09121111111").full_clean()
+
+        # 2. Registering a valid customer works, and duplicate in same atelier is blocked
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "سارا", "phone": "09129998877"},
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier1, phone="09129998877").count(), 1)
+
+        resp_dup = self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "سارا تکراری", "phone": "۰۹۱۲۹۹۹۸۸۷۷"},
+            follow=True,
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier1, phone="09129998877").count(), 1)
+        self.assertIn("قبلاً در مزون شما ثبت شده است", resp_dup.content.decode("utf-8"))
+
+        # DB UniqueConstraint also enforces uniqueness per atelier
+        from django.db import transaction
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Customer.objects.create(atelier=self.atelier1, full_name="تکراری", phone="09129998877")
+
+        # 3. Same customer phone AND owner1's phone CAN be registered as customers of atelier2
+        self.client.force_login(self.owner2)
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "سارا در مزون دو", "phone": "09129998877"},
+        )
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "مدیر مزون یک", "phone": "09121111111"},
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier2).count(), 2)

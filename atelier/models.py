@@ -1,8 +1,10 @@
 import secrets
 from datetime import timedelta
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+from .sms import normalize_phone
 
 
 class Atelier(models.Model):
@@ -251,8 +253,34 @@ class Customer(models.Model):
         verbose_name = "مشتری"
         verbose_name_plural = "مشتری‌ها"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["atelier", "phone"],
+                name="uniq_customer_phone_per_atelier",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
+        if self.atelier_id and self.phone:
+            owner_phones = {
+                normalize_phone(p)
+                for p in (
+                    self.atelier.phone,
+                    getattr(self.atelier.owner, "username", ""),
+                )
+                if p
+            }
+            if self.phone in owner_phones:
+                raise ValidationError(
+                    {"phone": "شماره موبایل مدیر یا خود مزون را نمی‌توانید به‌عنوان مشتری همین مزون ثبت کنید."}
+                )
 
     def save(self, *args, **kwargs):
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
         if not self.public_id:
             while True:
                 code = f"C-{secrets.token_hex(4).upper()}"

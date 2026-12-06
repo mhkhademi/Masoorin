@@ -1,6 +1,7 @@
 import random
 from datetime import date, timedelta
 from urllib.parse import urlparse
+from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -1004,19 +1005,36 @@ def create_customer(request):
     phone = normalize_phone(request.POST.get("phone", ""))
     notes = request.POST.get("notes", "").strip()
 
-    if full_name and phone:
-        customer = Customer.objects.create(
-            atelier=atelier,
-            full_name=full_name,
-            phone=phone,
-            notes=notes,
-        )
-        measure_fields = {
-            f: request.POST.get(f) or None
-            for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
-        }
-        if any(measure_fields.values()) or notes:
-            Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+    if not full_name or not phone:
+        messages.error(request, "نام و شماره موبایل مشتری الزامی است.")
+        return redirect("atelier:dashboard")
+
+    owner_phones = {
+        normalize_phone(p)
+        for p in (atelier.phone, getattr(atelier.owner, "username", ""))
+        if p
+    }
+    if phone in owner_phones:
+        messages.error(request, "شماره موبایل خود مزون یا مدیر مزون را نمی‌توانید به‌عنوان مشتری همین مزون ثبت کنید.")
+        return redirect("atelier:dashboard")
+
+    if Customer.objects.filter(atelier=atelier, phone=phone).exists():
+        messages.error(request, "مشتری با این شماره موبایل قبلاً در مزون شما ثبت شده است.")
+        return redirect("atelier:dashboard")
+
+    customer = Customer.objects.create(
+        atelier=atelier,
+        full_name=full_name,
+        phone=phone,
+        notes=notes,
+    )
+    measure_fields = {
+        f: request.POST.get(f) or None
+        for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
+    }
+    if any(measure_fields.values()) or notes:
+        Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+    messages.success(request, f"پرونده مشتری «{customer.full_name}» ثبت شد.")
 
     return redirect("atelier:dashboard")
 
