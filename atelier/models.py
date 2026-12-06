@@ -88,7 +88,7 @@ class Atelier(models.Model):
 
     @property
     def has_active_subscription(self) -> bool:
-        return self.active_until >= timezone.now()
+        return bool(self.is_active and self.active_until >= timezone.now())
 
     @property
     def days_remaining(self) -> int:

@@ -401,7 +401,13 @@ def track_order(request, tracking_code):
     )
 
 
-def _get_user_atelier(user):
+def _get_user_atelier(user, request=None):
+    if request is not None and user.is_superuser:
+        hq_id = request.session.get("hq_atelier_id")
+        if hq_id:
+            imp = Atelier.objects.filter(id=hq_id).first()
+            if imp:
+                return imp
     atelier = user.ateliers.first()
     if not atelier and user.is_superuser:
         atelier = Atelier.objects.first()
@@ -546,7 +552,7 @@ def _render_orders_mutation(request, atelier, extra_ctx=None):
 @login_required
 def dashboard(request):
     """Render the focused daily atelier cockpit dashboard (urgent fittings, top 4 active orders, pipeline)."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     stats = _dashboard_cockpit_stats(atelier)
     context = {
         "atelier": atelier,
@@ -560,7 +566,7 @@ def dashboard(request):
 @login_required
 def orders_page(request):
     """Dedicated full orders list page with search and status filters."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     q = request.GET.get("q", "").strip()
     status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
 
@@ -610,7 +616,7 @@ def _dashboard_customers_context(atelier, q="", filter_type=""):
 @login_required
 def customers_page(request):
     """Dedicated full customers directory page with search and filters."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     q = request.GET.get("q", "").strip()
     filter_type = (request.GET.get("filter") or "").strip()
 
@@ -646,7 +652,7 @@ _PERSIAN_WEEKDAYS_ORDER = [
 @login_required
 def atelier_settings(request):
     """Manage atelier profile (name, phone, address) and fitting calendar hours/closed days."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
 
@@ -712,7 +718,7 @@ def atelier_settings(request):
 @login_required
 def subscription_page(request):
     """Display current 14-day trial / subscription status, plans, and payment history."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
 
@@ -777,7 +783,7 @@ def subscription_page(request):
 @require_POST
 def validate_promo_code(request):
     """Validate a promo code via fetch/AJAX and return discount details."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return JsonResponse({"ok": False, "error": "مزون یافت نشد."}, status=400)
 
@@ -821,7 +827,7 @@ def validate_promo_code(request):
 @require_POST
 def subscription_checkout(request):
     """Create a pending SubscriptionPayment (plan or SMS pack) and redirect to gateway."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
 
@@ -900,7 +906,7 @@ def subscription_checkout(request):
 @login_required
 def subscription_callback(request):
     """Verify gateway callback, mark payment paid, and extend atelier subscription."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
 
@@ -979,7 +985,7 @@ def subscription_callback(request):
 @require_POST
 def create_customer(request):
     """Create a customer and optional initial measurements from dashboard modal."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
     blocked = _require_active_subscription(request, atelier)
@@ -1033,7 +1039,7 @@ def _extract_valid_image(uploaded_file):
 @require_POST
 def create_order(request):
     """Create a new tailoring order from dashboard modal."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
     blocked = _require_active_subscription(request, atelier)
@@ -1083,7 +1089,7 @@ def create_order(request):
 @require_POST
 def edit_order(request, tracking_code):
     """Update an existing order's details, fitting slot, pricing, or notes via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1139,7 +1145,7 @@ def edit_order(request, tracking_code):
 @require_POST
 def delete_order(request, tracking_code):
     """Delete/cancel an order belonging to the user's atelier via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1151,7 +1157,7 @@ def delete_order(request, tracking_code):
 @login_required
 def order_print(request, tracking_code):
     """Render a clean, print-ready workshop job ticket for an order."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(
         Order.objects.select_related("customer"),
         tracking_code=tracking_code.upper(),
@@ -1169,7 +1175,7 @@ def order_print(request, tracking_code):
 @require_POST
 def update_order_status(request, tracking_code):
     """Advance an order strictly to its next sequential status via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1192,7 +1198,7 @@ def update_order_status(request, tracking_code):
 @require_POST
 def record_order_payment(request, tracking_code):
     """Record a partial payment or full settlement for an order via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1236,7 +1242,7 @@ def record_order_payment(request, tracking_code):
 @require_POST
 def send_fitting_sms_view(request, tracking_code):
     """Send or resend a 1-click fitting invitation SMS when an order is ready for fitting."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1264,7 +1270,7 @@ def send_fitting_sms_view(request, tracking_code):
 @login_required
 def customer_detail(request, public_id):
     """Display and update a single customer's mannequin measurements and order history."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     customer = get_object_or_404(Customer, public_id=public_id.upper(), atelier=atelier)
 
     if request.method == "POST":

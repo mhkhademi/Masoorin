@@ -1,0 +1,119 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">کمپین‌ها و بازاریابی</div>
+        <h1 class="hq-hero-title">کدهای تخفیف ({{ promos|length }})</h1>
+        <div class="hq-hero-sub">ساخت کد تخفیف درصدی یا مبلغی، محدودسازی و پایش تعداد استفاده</div>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">ساخت کد تخفیف جدید</h2>
+    </div>
+    <form hx-post="{% url 'atelier:hq_promo_create' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-target="#hq-stage"
+          hx-swap="innerHTML">
+        <div class="hq-form-grid">
+            <div class="m-group" data-no-fa="1">
+                <label class="m-label">کد تخفیف (انگلیسی)</label>
+                <input type="text" name="code" class="m-input" dir="ltr" placeholder="NOWRUZ20" style="text-transform:uppercase;" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">درصد تخفیف (۰ تا ۱۰۰)</label>
+                <input type="text" inputmode="numeric" name="discount_percent" class="m-input" dir="ltr" placeholder="20">
+            </div>
+            <div class="m-group">
+                <label class="m-label">یا مبلغ ثابت تخفیف (تومان)</label>
+                <input type="text" inputmode="numeric" name="discount_amount" class="m-input" dir="ltr" placeholder="0" oninput="formatOrderPayInput(this)">
+            </div>
+            <div class="m-group">
+                <label class="m-label">سقف تخفیف درصدی (۰ = بدون سقف)</label>
+                <input type="text" inputmode="numeric" name="max_discount_amount" class="m-input" dir="ltr" placeholder="0" oninput="formatOrderPayInput(this)">
+            </div>
+            <div class="m-group">
+                <label class="m-label">محدوده کاربرد</label>
+                <select name="applies_to" class="m-input">
+                    {% for val, label in applies_choices %}
+                    <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m-group">
+                <label class="m-label">سقف کل استفاده (۰ = نامحدود)</label>
+                <input type="text" inputmode="numeric" name="max_uses" class="m-input" dir="ltr" placeholder="0">
+            </div>
+        </div>
+        <div class="modal-grid-2" style="align-items:end;">
+            <div class="m-group" style="margin-bottom:0;">
+                <label class="m-label">تاریخ انقضا (اختیاری)</label>
+                <div class="date-input-wrap">
+                    <input type="text" data-jdp name="expires_at" class="m-input" placeholder="انتخاب تاریخ انقضا" readonly>
+                    <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-gold" style="width:100%;">+ ایجاد کد تخفیف</button>
+        </div>
+    </form>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">لیست کدهای تخفیف</h2>
+    </div>
+    {% if promos %}
+    <div class="hq-cards-stack">
+        {% for pr in promos %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span dir="ltr" data-no-fa="1">{{ pr.code }}</span>
+                        <span class="hq-pill is-gold">
+                            {% if pr.discount_percent %}{{ pr.discount_percent }}٪ تخفیف{% else %}{{ pr.discount_amount|toman }} تومان{% endif %}
+                        </span>
+                        <span class="hq-pill {% if pr.is_active %}is-green{% else %}is-danger{% endif %}">
+                            {% if pr.is_active %}فعال{% else %}غیرفعال{% endif %}
+                        </span>
+                    </div>
+                    <div class="hq-entity-sub">
+                        محدوده: {{ pr.get_applies_to_display }} · مصرف: {{ pr.used_count }}{% if pr.max_uses %} از {{ pr.max_uses }}{% else %} (نامحدود){% endif %}
+                        {% if pr.expires_at %} · انقضا: {{ pr.expires_at|to_jalali }}{% endif %}
+                    </div>
+                </div>
+                <div class="hq-actions-row">
+                    <button type="button"
+                            class="hq-mini-btn"
+                            hx-post="{% url 'atelier:hq_promo_toggle' pr.id %}"
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#hq-stage"
+                            hx-swap="innerHTML">
+                        {% if pr.is_active %}غیرفعال کردن{% else %}فعال کردن{% endif %}
+                    </button>
+                    <button type="button"
+                            class="hq-mini-btn is-danger"
+                            hx-post="{% url 'atelier:hq_promo_delete' pr.id %}"
+                            hx-confirm="کد تخفیف «{{ pr.code }}» حذف شود؟"
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#hq-stage"
+                            hx-swap="innerHTML">
+                        حذف
+                    </button>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">هنوز کد تخفیفی ساخته نشده است.</div>
+    {% endif %}
+</section>
+<script>if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));</script>

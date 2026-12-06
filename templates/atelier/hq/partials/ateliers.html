@@ -1,0 +1,248 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">مدیریت مستاجرها و اشتراک‌ها</div>
+        <h1 class="hq-hero-title">مدیریت مزون‌ها ({{ ateliers|length }})</h1>
+        <div class="hq-hero-sub">تغییر پلن، افزودن روز هدیه، شارژ پیامک، تعلیق یا ورود مستقیم به پنل هر مزون</div>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+
+<section class="hq-panel">
+    <div class="panel-toolbar">
+        <div class="search-box">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="q"
+                   value="{{ q }}"
+                   class="search-input"
+                   placeholder="جستجوی نام مزون، شماره موبایل یا نام کاربری مالک..."
+                   hx-get="{% url 'atelier:hq_home' %}?tab=ateliers"
+                   hx-trigger="keyup changed delay:250ms, search"
+                   hx-target="#hq-stage"
+                   hx-include="#hq-atelier-filter">
+        </div>
+
+        <input type="hidden" id="hq-atelier-filter" name="filter" value="{{ active_filter }}">
+        <div class="filter-pills">
+            <button type="button" class="filter-pill {% if not active_filter %}active{% endif %}" onclick="filterHqAteliers('')">همه</button>
+            {% for val, label in plan_choices %}
+            <button type="button" class="filter-pill {% if active_filter == val %}active{% endif %}" onclick="filterHqAteliers('{{ val }}')">{{ label }}</button>
+            {% endfor %}
+            <button type="button" class="filter-pill {% if active_filter == 'expired' %}active{% endif %}" onclick="filterHqAteliers('expired')">منقضی</button>
+            <button type="button" class="filter-pill {% if active_filter == 'inactive' %}active{% endif %}" onclick="filterHqAteliers('inactive')">معلق</button>
+        </div>
+    </div>
+
+    {% if ateliers %}
+    <div class="hq-cards-stack">
+        {% for a in ateliers %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span>{{ a.name }}</span>
+                        <span class="hq-pill is-gold">{{ a.get_plan_display }}</span>
+                        {% if not a.is_active %}
+                        <span class="hq-pill is-danger">معلق</span>
+                        {% elif a.has_active_subscription %}
+                        <span class="hq-pill is-green">{{ a.days_remaining }} روز مانده</span>
+                        {% else %}
+                        <span class="hq-pill is-danger">منقضی شده</span>
+                        {% endif %}
+                    </div>
+                    <div class="hq-entity-sub">
+                        مالک: {{ a.owner.first_name|default:a.owner.username }} · <span dir="ltr">{{ a.phone }}</span> · ثبت: {{ a.created_at|to_jalali }}
+                    </div>
+                </div>
+
+                <div class="hq-actions-row">
+                    <form method="post" action="{% url 'atelier:hq_atelier_impersonate' a.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="hq-mini-btn is-primary">مشاهده پنل مزون ←</button>
+                    </form>
+                    <button type="button"
+                            class="hq-mini-btn"
+                            data-id="{{ a.id }}"
+                            data-name="{{ a.name }}"
+                            data-phone="{{ a.phone }}"
+                            data-address="{{ a.address }}"
+                            data-plan="{{ a.plan }}"
+                            data-extra-sms="{{ a.extra_sms_balance }}"
+                            data-active="{% if a.is_active %}1{% else %}0{% endif %}"
+                            data-end="{{ a.active_until|to_jalali }}"
+                            onclick="openHqAtelierModal(this)">
+                        ویرایش کامل
+                    </button>
+                </div>
+            </div>
+
+            <div class="hq-meta-grid">
+                <div class="hq-meta-cell">
+                    <span>مشتری / سفارش</span>
+                    <strong>{{ a.customers_count }} مشتری · {{ a.orders_count }} سفارش</strong>
+                </div>
+                <div class="hq-meta-cell">
+                    <span>پیامک ماهانه</span>
+                    <strong>{{ a.current_sms_used }} از {{ a.sms_quota }} مصرف‌شده</strong>
+                </div>
+                <div class="hq-meta-cell">
+                    <span>بسته پیامک دائمی</span>
+                    <strong>{{ a.extra_sms_balance }} پیامک</strong>
+                </div>
+                <div class="hq-meta-cell">
+                    <span>اعتبار تا تاریخ</span>
+                    <strong>{{ a.active_until|to_jalali }}</strong>
+                </div>
+            </div>
+
+            <div class="hq-actions-row">
+                <button type="button"
+                        class="hq-mini-btn"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-vals='{"quick_action": "add_7_days"}'
+                        hx-include="#hq-atelier-filter, .search-input"
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#hq-stage"
+                        hx-swap="innerHTML">
+                    + ۷ روز هدیه
+                </button>
+                <button type="button"
+                        class="hq-mini-btn"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-vals='{"quick_action": "add_50_sms"}'
+                        hx-include="#hq-atelier-filter, .search-input"
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#hq-stage"
+                        hx-swap="innerHTML">
+                    + ۵۰ پیامک دائمی
+                </button>
+                <button type="button"
+                        class="hq-mini-btn"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-vals='{"quick_action": "reset_monthly_sms"}'
+                        hx-include="#hq-atelier-filter, .search-input"
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#hq-stage"
+                        hx-swap="innerHTML">
+                    صفر کردن مصرف ماهانه
+                </button>
+                <button type="button"
+                        class="hq-mini-btn {% if a.is_active %}is-danger{% else %}is-primary{% endif %}"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-vals='{"quick_action": "toggle_active"}'
+                        hx-include="#hq-atelier-filter, .search-input"
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#hq-stage"
+                        hx-swap="innerHTML">
+                    {% if a.is_active %}تعلیق مزون{% else %}فعال‌سازی مجدد{% endif %}
+                </button>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">مزونی مطابق فیلتر انتخاب‌شده یافت نشد.</div>
+    {% endif %}
+</section>
+
+<!-- Modal: Full Atelier Edit -->
+<div id="hq-modal-atelier" class="modal-backdrop" onclick="if(event.target===this) closeHqModal('hq-modal-atelier')">
+    <div class="modal-box">
+        <div class="modal-head">
+            <div>
+                <h2>ویرایش کامل مزون</h2>
+                <div id="hq-at-subtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;"></div>
+            </div>
+            <button type="button" class="modal-close" onclick="closeHqModal('hq-modal-atelier')">×</button>
+        </div>
+        <form id="hq-at-form"
+              method="post"
+              hx-post=""
+              hx-include="#hq-atelier-filter, .search-input"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#hq-stage"
+              hx-swap="innerHTML"
+              hx-on::after-request="if(event.detail.successful) closeHqModal('hq-modal-atelier')">
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">نام مزون</label>
+                    <input type="text" name="name" id="hq-at-name" class="m-input" required>
+                </div>
+                <div class="m-group">
+                    <label class="m-label">شماره تماس</label>
+                    <input type="tel" name="phone" id="hq-at-phone" class="m-input" dir="ltr">
+                </div>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">پلن اشتراک</label>
+                    <select name="plan" id="hq-at-plan" class="m-input">
+                        {% for val, label in plan_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="m-group">
+                    <label class="m-label">موجودی بسته پیامک دائمی</label>
+                    <input type="text" inputmode="numeric" name="extra_sms_balance" id="hq-at-extra-sms" class="m-input" dir="ltr">
+                </div>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">افزودن/کسر روز (مثلاً ۳۰ یا -۵)</label>
+                    <input type="text" name="add_days" id="hq-at-add-days" class="m-input" dir="ltr" placeholder="0">
+                </div>
+                <div class="m-group">
+                    <label class="m-label">یا تنظیم تاریخ دقیق انقضا</label>
+                    <div class="date-input-wrap">
+                        <input type="text" data-jdp name="exact_end_date" id="hq-at-exact-end" class="m-input" placeholder="انتخاب تاریخ" readonly>
+                        <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    </div>
+                </div>
+            </div>
+            <div class="m-group">
+                <label class="m-label">آدرس</label>
+                <textarea name="address" id="hq-at-address" rows="2" class="m-input"></textarea>
+            </div>
+            <div class="m-group">
+                <label class="settings-check-pill">
+                    <input type="checkbox" name="is_active" id="hq-at-active" value="1">
+                    <span class="settings-check-box" aria-hidden="true">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </span>
+                    <span>مزون فعال است (تیک را بردارید تا معلق شود)</span>
+                </label>
+            </div>
+            <button type="submit" class="btn btn-gold" style="width:100%;">ذخیره تغییرات مزون</button>
+        </form>
+    </div>
+</div>
+
+<script>
+function filterHqAteliers(flt) {
+    document.getElementById('hq-atelier-filter').value = flt;
+    const q = document.querySelector('#hq-stage .search-input').value || '';
+    htmx.ajax('GET', `{% url 'atelier:hq_home' %}?tab=ateliers&filter=${encodeURIComponent(flt)}&q=${encodeURIComponent(q)}`, '#hq-stage');
+}
+function openHqAtelierModal(btn) {
+    const d = btn.dataset;
+    const form = document.getElementById('hq-at-form');
+    form.setAttribute('hx-post', `/hq/ateliers/${d.id}/update/`);
+    if (window.htmx) htmx.process(form);
+    document.getElementById('hq-at-subtitle').textContent = `اعتبار فعلی تا ${d.end || '—'}`;
+    document.getElementById('hq-at-name').value = d.name || '';
+    document.getElementById('hq-at-phone').value = window.toFaDigits ? toFaDigits(d.phone || '') : (d.phone || '');
+    document.getElementById('hq-at-address').value = d.address || '';
+    document.getElementById('hq-at-plan').value = d.plan || 'trial';
+    document.getElementById('hq-at-extra-sms').value = window.toFaDigits ? toFaDigits(d.extraSms || '0') : (d.extraSms || '0');
+    document.getElementById('hq-at-add-days').value = '';
+    document.getElementById('hq-at-exact-end').value = '';
+    document.getElementById('hq-at-active').checked = d.active === '1';
+    openHqModal('hq-modal-atelier');
+}
+if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));
+</script>

@@ -1,0 +1,79 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">سرنخ‌های فروش از لندینگ</div>
+        <h1 class="hq-hero-title">درخواست‌های مشاوره ({{ pending_count }} در انتظار)</h1>
+        <div class="hq-hero-sub">شماره مزون‌هایی که از صفحه اول درخواست تماس یا مشاوره ثبت کرده‌اند</div>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+
+<section class="hq-panel">
+    <div class="panel-toolbar">
+        <div class="filter-pills">
+            <button type="button"
+                    class="filter-pill {% if active_filter == 'pending' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=consultations&filter=pending"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">در انتظار تماس</button>
+            <button type="button"
+                    class="filter-pill {% if active_filter == 'done' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=consultations&filter=done"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">تماس گرفته شده</button>
+            <button type="button"
+                    class="filter-pill {% if active_filter == 'all' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=consultations&filter=all"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">همه</button>
+        </div>
+    </div>
+
+    {% if consultations %}
+    <div class="hq-cards-stack">
+        {% for item in consultations %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span dir="ltr">{{ item.phone }}</span>
+                        <span class="hq-pill {% if item.is_contacted %}is-green{% else %}is-gold{% endif %}">
+                            {% if item.is_contacted %}تماس گرفته شد{% else %}در انتظار تماس{% endif %}
+                        </span>
+                    </div>
+                    <div class="hq-entity-sub">تاریخ ثبت: {{ item.created_at|to_jalali }}</div>
+                </div>
+                <div class="hq-actions-row">
+                    <a href="tel:{{ item.phone }}" class="hq-mini-btn is-primary">تماس مستقیم</a>
+                    <button type="button"
+                            class="hq-mini-btn"
+                            hx-post="{% url 'atelier:hq_consultation_toggle' item.id %}"
+                            hx-vals='{"filter": "{{ active_filter }}"}'
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#hq-stage"
+                            hx-swap="innerHTML">
+                        {% if item.is_contacted %}بازگردانی به در انتظار{% else %}علامت‌گذاری تماس گرفته شد{% endif %}
+                    </button>
+                    <button type="button"
+                            class="hq-mini-btn is-danger"
+                            hx-post="{% url 'atelier:hq_consultation_delete' item.id %}"
+                            hx-vals='{"filter": "{{ active_filter }}"}'
+                            hx-confirm="این درخواست حذف شود؟"
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#hq-stage"
+                            hx-swap="innerHTML">
+                        حذف
+                    </button>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">درخواستی در این وضعیت ثبت نشده است.</div>
+    {% endif %}
+</section>
+<script>if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));</script>

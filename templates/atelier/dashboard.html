@@ -8,6 +8,13 @@
 {% endblock %}
 
 {% block content %}
+{% if request.user.is_superuser and request.session.hq_atelier_id %}
+<div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <span>در حال مشاهده پنل مزون «{{ atelier.name }}» به عنوان مدیر کل هستید.</span>
+    <a href="{% url 'atelier:hq_exit_impersonate' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">بازگشت به مدیریت کل ←</a>
+</div>
+{% endif %}
+
 <section class="cockpit-banner">
     <div class="cockpit-stitch"></div>
     <div>
@@ -29,7 +36,11 @@
     </div>
 </section>
 
-{% if atelier and not atelier.has_active_subscription %}
+{% if atelier and not atelier.is_active %}
+<div class="settings-alert is-error" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <span>حساب مزون شما موقتاً توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.</span>
+</div>
+{% elif atelier and not atelier.has_active_subscription %}
 <div class="settings-alert is-error" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
     <span>دوره اشتراک مزون شما به پایان رسیده است. برای ثبت یا ویرایش سفارش و مشتری جدید، اشتراک خود را تمدید کنید.</span>
     <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید و انتخاب پلن ←</a>

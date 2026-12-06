@@ -1,0 +1,153 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">گزارش و مدیریت مالی</div>
+        <h1 class="hq-hero-title">تراکنش‌ها و پرداخت‌ها</h1>
+        <div class="hq-hero-sub">جمع تاییدشده: {{ total_paid|toman }} تومان · جمع تخفیف‌های اعمال‌شده: {{ total_discounts|toman }} تومان</div>
+    </div>
+    <button type="button" class="btn btn-gold" onclick="openHqModal('hq-modal-manual-pay')">+ ثبت پرداخت دستی / کارت‌به‌کارت</button>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+<section class="hq-panel">
+    <div class="panel-toolbar">
+        <div class="search-box">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="q"
+                   value="{{ q }}"
+                   class="search-input"
+                   placeholder="جستجوی نام مزون، کد پیگیری یا شناسه..."
+                   hx-get="{% url 'atelier:hq_home' %}?tab=payments"
+                   hx-trigger="keyup changed delay:250ms, search"
+                   hx-target="#hq-stage"
+                   hx-include="#hq-pay-status">
+        </div>
+
+        <input type="hidden" id="hq-pay-status" name="status" value="{{ active_status }}">
+        <div class="filter-pills">
+            <button type="button" class="filter-pill {% if not active_status %}active{% endif %}" onclick="filterHqPayments('')">همه</button>
+            {% for val, label in status_choices %}
+            <button type="button" class="filter-pill {% if active_status == val %}active{% endif %}" onclick="filterHqPayments('{{ val }}')">{{ label }}</button>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if payments %}
+    <div class="hq-cards-stack">
+        {% for pay in payments %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span>{{ pay.atelier.name }}</span>
+                        {% if pay.sms_pack_count > 0 %}
+                        <span class="hq-pill is-gold">بسته {{ pay.sms_pack_count }} پیامک</span>
+                        {% else %}
+                        <span class="hq-pill is-gold">{{ pay.get_plan_display }} ({{ pay.get_billing_cycle_display }})</span>
+                        {% endif %}
+                        <span class="hq-pill {% if pay.status == 'paid' %}is-green{% elif pay.status == 'failed' %}is-danger{% endif %}">
+                            {{ pay.get_status_display }}
+                        </span>
+                    </div>
+                    <div class="hq-entity-sub">
+                        تاریخ: {{ pay.created_at|to_jalali }} · درگاه: {{ pay.gateway }}
+                        {% if pay.promo_code %} · کد تخفیف: {{ pay.promo_code.code }} ({{ pay.discount_amount|toman }} تومان){% endif %}
+                    </div>
+                </div>
+
+                <div style="text-align:left;">
+                    <div style="font-size:16px;font-weight:900;color:var(--heading);">{{ pay.amount|toman }} تومان</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);" dir="ltr">{{ pay.ref_id|default:pay.authority|default:"—" }}</div>
+                </div>
+            </div>
+
+            {% if pay.status != 'paid' %}
+            <div class="hq-actions-row">
+                <form hx-post="{% url 'atelier:hq_payment_approve' pay.id %}"
+                      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                      hx-target="#hq-stage"
+                      hx-swap="innerHTML"
+                      style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input type="text" name="ref_id" class="m-input" dir="ltr" placeholder="کد پیگیری کارت‌به‌کارت (اختیاری)" style="width:220px;padding:7px 10px;font-size:12px;">
+                    <button type="submit" class="hq-mini-btn is-primary">تایید دستی و فعال‌سازی ←</button>
+                </form>
+            </div>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">تراکنشی یافت نشد.</div>
+    {% endif %}
+</section>
+
+<!-- Modal: Manual Payment -->
+<div id="hq-modal-manual-pay" class="modal-backdrop" onclick="if(event.target===this) closeHqModal('hq-modal-manual-pay')">
+    <div class="modal-box">
+        <div class="modal-head">
+            <h2>ثبت پرداخت دستی / کارت‌به‌کارت</h2>
+            <button type="button" class="modal-close" onclick="closeHqModal('hq-modal-manual-pay')">×</button>
+        </div>
+        <form hx-post="{% url 'atelier:hq_payment_create_manual' %}"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#hq-stage"
+              hx-swap="innerHTML"
+              hx-on::after-request="if(event.detail.successful) closeHqModal('hq-modal-manual-pay')">
+            <div class="m-group">
+                <label class="m-label">انتخاب مزون</label>
+                <select name="atelier_id" class="m-input" required>
+                    {% for a in all_ateliers %}
+                    <option value="{{ a.id }}">{{ a.name }} ({{ a.phone }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">پلن یا بسته پیامکی</label>
+                    <select name="target" class="m-input" required>
+                        {% for p in plans_list %}
+                        <option value="{{ p.key }}">{{ p.name }}</option>
+                        {% endfor %}
+                        {% for pk in packs_list %}
+                        <option value="{{ pk.key }}">{{ pk.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="m-group">
+                    <label class="m-label">دوره (برای اشتراک)</label>
+                    <select name="billing_cycle" class="m-input">
+                        <option value="monthly">ماهانه (۳۰ روز)</option>
+                        <option value="yearly">سالانه (۳۶۵ روز)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-grid-2">
+                <div class="m-group">
+                    <label class="m-label">مبلغ دریافتی (تومان - خالی = نرخ پایه)</label>
+                    <input type="text" inputmode="numeric" name="amount" class="m-input" dir="ltr" placeholder="خودکار" oninput="formatOrderPayInput(this)">
+                </div>
+                <div class="m-group">
+                    <label class="m-label">شماره پیگیری / ارجاع</label>
+                    <input type="text" name="ref_id" class="m-input" dir="ltr" placeholder="مثلاً 482910">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-gold" style="width:100%;">ثبت پرداخت و فعال‌سازی فوری</button>
+        </form>
+    </div>
+</div>
+
+<script>
+function filterHqPayments(st) {
+    document.getElementById('hq-pay-status').value = st;
+    const q = document.querySelector('#hq-stage .search-input').value || '';
+    htmx.ajax('GET', `{% url 'atelier:hq_home' %}?tab=payments&status=${encodeURIComponent(st)}&q=${encodeURIComponent(q)}`, '#hq-stage');
+}
+if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));
+</script>

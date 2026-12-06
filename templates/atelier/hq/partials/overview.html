@@ -1,0 +1,184 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">نمای اجرایی کل پلتفرم</div>
+        <h1 class="hq-hero-title">نبض لحظه‌ای ماسورین</h1>
+        <div class="hq-hero-sub">آمار درآمد، وضعیت اشتراک مزون‌ها، پیامک‌ها و سرنخ‌های فروش در یک نگاه</div>
+    </div>
+    <div class="hq-actions-row">
+        <button type="button"
+                class="btn btn-outline"
+                hx-get="{% url 'atelier:hq_home' %}?tab=ateliers"
+                hx-target="#hq-stage"
+                hx-swap="innerHTML"
+                hx-push-url="true"
+                onclick="setHqNav(document.querySelectorAll('#hq-nav .hq-nav-btn')[1])">
+            مدیریت مزون‌ها
+        </button>
+        <button type="button"
+                class="btn btn-gold"
+                hx-get="{% url 'atelier:hq_home' %}?tab=payments"
+                hx-target="#hq-stage"
+                hx-swap="innerHTML"
+                hx-push-url="true"
+                onclick="setHqNav(document.querySelectorAll('#hq-nav .hq-nav-btn')[2])">
+            ثبت پرداخت دستی / مالی
+        </button>
+    </div>
+</section>
+
+<section class="hq-kpi-grid">
+    <div class="hq-kpi-card is-accent">
+        <div class="hq-kpi-top">
+            <span>درآمد کل تاییدشده</span>
+            <span class="hq-kpi-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+            </span>
+        </div>
+        <div class="hq-kpi-val">{{ total_revenue|toman }} <span style="font-size:12px;font-weight:600;color:var(--text-muted);">تومان</span></div>
+        <div class="hq-kpi-sub">این ماه: {{ month_revenue|toman }} تومان · تخفیف کل: {{ total_discounts|toman }}</div>
+    </div>
+
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top">
+            <span>مزون‌های فعال / کل</span>
+            <span class="hq-kpi-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"></path><path d="M5 21V7l7-4 7 4v14"></path></svg>
+            </span>
+        </div>
+        <div class="hq-kpi-val">{{ active_ateliers }} <span style="font-size:14px;color:var(--text-muted);">از {{ total_ateliers }}</span></div>
+        <div class="hq-kpi-sub">مزون دارای اشتراک یا دوره تست فعال</div>
+    </div>
+
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top">
+            <span>سفارش‌های کل پلتفرم</span>
+            <span class="hq-kpi-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            </span>
+        </div>
+        <div class="hq-kpi-val">{{ total_orders }}</div>
+        <div class="hq-kpi-sub">سفارش جاری: {{ active_orders }} · کل مشتریان: {{ total_customers }}</div>
+    </div>
+
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top">
+            <span>پیامک ارسالی این ماه</span>
+            <span class="hq-kpi-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </span>
+        </div>
+        <div class="hq-kpi-val">{{ sms_used_month }}</div>
+        <div class="hq-kpi-sub">پیامک‌های پرو مصرف‌شده توسط مزون‌ها</div>
+    </div>
+
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top">
+            <span>درخواست مشاوره باز</span>
+            <span class="hq-kpi-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+            </span>
+        </div>
+        <div class="hq-kpi-val">{{ pending_consults }}</div>
+        <div class="hq-kpi-sub">در انتظار تماس از لندینگ</div>
+    </div>
+
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top">
+            <span>کل مشتریان ثبت‌شده</span>
+            <span class="hq-kpi-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+            </span>
+        </div>
+        <div class="hq-kpi-val">{{ total_customers }}</div>
+        <div class="hq-kpi-sub">پرونده‌های اندازه ثبت‌شده در سیستم</div>
+    </div>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">توزیع پلن‌های مزون‌ها</h2>
+    </div>
+    <div class="hq-breakdown-grid">
+        {% for item in plan_breakdown %}
+        <div class="hq-break-item">
+            <div class="hq-break-row">
+                <span>{{ item.label }}</span>
+                <span>{{ item.count }} مزون ({{ item.percent }}٪)</span>
+            </div>
+            <div class="hq-bar-track">
+                <div class="hq-bar-fill" style="width: {{ item.percent }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="hq-feed-grid">
+    <div class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">آخرین پرداخت‌ها</h2>
+        </div>
+        {% if recent_payments %}
+        <div class="hq-feed-list">
+            {% for p in recent_payments %}
+            <div class="hq-feed-item">
+                <div>
+                    <strong style="color:var(--heading);">{{ p.atelier.name }}</strong>
+                    <div style="font-size:11px;color:var(--text-muted);">
+                        {% if p.sms_pack_count %}بسته {{ p.sms_pack_count }} پیامک{% else %}{{ p.get_plan_display }}{% endif %}
+                    </div>
+                </div>
+                <div style="text-align:left;">
+                    <strong style="color:var(--gold);">{{ p.amount|toman }}</strong>
+                    <div style="font-size:10.5px;color:var(--text-muted);">{{ p.get_status_display }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:16px;">هنوز پرداختی ثبت نشده است.</div>
+        {% endif %}
+    </div>
+
+    <div class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">تازه‌ترین مزون‌ها</h2>
+        </div>
+        {% if recent_ateliers %}
+        <div class="hq-feed-list">
+            {% for a in recent_ateliers %}
+            <div class="hq-feed-item">
+                <div>
+                    <strong style="color:var(--heading);">{{ a.name }}</strong>
+                    <div style="font-size:11px;color:var(--text-muted);" dir="ltr">{{ a.phone }}</div>
+                </div>
+                <span class="hq-pill {% if a.has_active_subscription %}is-gold{% else %}is-danger{% endif %}">
+                    {{ a.get_plan_display }}
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:16px;">مزونی ثبت نشده است.</div>
+        {% endif %}
+    </div>
+
+    <div class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">درخواست‌های مشاوره باز</h2>
+        </div>
+        {% if recent_consults %}
+        <div class="hq-feed-list">
+            {% for c in recent_consults %}
+            <div class="hq-feed-item">
+                <strong dir="ltr" style="color:var(--heading);">{{ c.phone }}</strong>
+                <a href="tel:{{ c.phone }}" class="hq-mini-btn is-primary" style="min-height:28px;padding:3px 9px;">تماس</a>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:16px;">درخواست باز وجود ندارد.</div>
+        {% endif %}
+    </div>
+</section>

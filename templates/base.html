@@ -75,7 +75,10 @@
                     </svg>
                 </button>
                 {% if request.user.is_authenticated %}
-                {% if request.path|slice:":10" != "/dashboard" %}
+                {% if request.user.is_superuser and request.path|slice:":4" != "/hq/" %}
+                <a href="{% url 'atelier:hq_home' %}" class="btn btn-gold">مدیریت کل</a>
+                {% endif %}
+                {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
                 <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">پنل مزون</a>
                 {% endif %}
                 <a href="{% url 'atelier:logout' %}" class="btn btn-outline">خروج</a>

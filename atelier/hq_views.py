@@ -1,0 +1,462 @@
+import secrets
+from datetime import datetime, time, timedelta
+from functools import wraps
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .gateways import SMS_PACKS, SUBSCRIPTION_PLANS, get_active_gateway_name, get_plan_amount, get_sms_pack
+from .models import Atelier, ConsultationRequest, Customer, OTPCode, Order, PromoCode, SubscriptionPayment
+from .sms import normalize_phone
+from .templatetags.jalali_tags import parse_jalali_or_iso
+
+
+def _parse_int(raw_val, default=0):
+    """Parse ASCII/Persian/Arabic comma-formatted integer safely."""
+    cleaned = normalize_phone(str(raw_val or "")).replace(",", "").strip()
+    if not cleaned:
+        return default
+    sign = -1 if cleaned.startswith("-") else 1
+    digits = "".join(ch for ch in cleaned if ch.isdigit())
+    return sign * int(digits) if digits else default
+
+
+def _superuser_required(view_func):
+    """Restrict founder command center views strictly to authenticated superusers."""
+
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect(f"{reverse('atelier:login')}?next={request.path}")
+        if not request.user.is_superuser:
+            return HttpResponse("دسترسی غیرمجاز", status=403)
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
+def _hq_shell_badges():
+    """Return live badge counts for the HQ navigation rail."""
+    return {
+        "hq_total_ateliers": Atelier.objects.count(),
+        "hq_pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
+        "hq_active_promos": PromoCode.objects.filter(is_active=True).count(),
+    }
+
+
+def _build_overview_context():
+    now = timezone.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    ym = timezone.localdate().strftime("%Y-%m")
+
+    ateliers = list(Atelier.objects.select_related("owner").all())
+    total_ateliers = len(ateliers)
+    active_ateliers = sum(1 for a in ateliers if a.has_active_subscription)
+
+    paid_qs = SubscriptionPayment.objects.filter(status=SubscriptionPayment.Status.PAID)
+    total_revenue = paid_qs.aggregate(total=Sum("amount"))["total"] or 0
+    month_revenue = paid_qs.filter(paid_at__gte=month_start).aggregate(total=Sum("amount"))["total"] or 0
+    total_discounts = paid_qs.aggregate(total=Sum("discount_amount"))["total"] or 0
+
+    sms_used_month = (
+        Atelier.objects.filter(sms_quota_month=ym).aggregate(total=Sum("sms_sent_count"))["total"] or 0
+    )
+
+    plan_counts = {k: 0 for k, _ in Atelier.Plan.choices}
+    for a in ateliers:
+        plan_counts[a.plan] = plan_counts.get(a.plan, 0) + 1
+
+    plan_breakdown = []
+    for key, label in Atelier.Plan.choices:
+        cnt = plan_counts.get(key, 0)
+        pct = round((cnt / total_ateliers) * 100) if total_ateliers else 0
+        plan_breakdown.append({"key": key, "label": label, "count": cnt, "percent": pct})
+
+    return {
+        "total_revenue": total_revenue,
+        "month_revenue": month_revenue,
+        "total_discounts": total_discounts,
+        "total_ateliers": total_ateliers,
+        "active_ateliers": active_ateliers,
+        "total_customers": Customer.objects.count(),
+        "total_orders": Order.objects.count(),
+        "active_orders": Order.objects.exclude(status=Order.Status.DELIVERED).count(),
+        "sms_used_month": sms_used_month,
+        "pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
+        "plan_breakdown": plan_breakdown,
+        "recent_payments": SubscriptionPayment.objects.select_related("atelier", "promo_code")[:6],
+        "recent_ateliers": Atelier.objects.select_related("owner").order_by("-created_at")[:6],
+        "recent_consults": ConsultationRequest.objects.filter(is_contacted=False)[:6],
+    }
+
+
+def _build_ateliers_context(request):
+    q = (request.GET.get("q") or request.POST.get("q") or "").strip()
+    flt = (request.GET.get("filter") or request.POST.get("filter") or "").strip()
+
+    qs = Atelier.objects.select_related("owner").annotate(
+        customers_count=Count("customers", distinct=True),
+        orders_count=Count("orders", distinct=True),
+    ).order_by("-created_at")
+
+    if q:
+        qs = qs.filter(
+            Q(name__icontains=q)
+            | Q(phone__icontains=q)
+            | Q(owner__username__icontains=q)
+            | Q(owner__first_name__icontains=q)
+        )
+    if flt in dict(Atelier.Plan.choices):
+        qs = qs.filter(plan=flt)
+    elif flt == "inactive":
+        qs = qs.filter(is_active=False)
+
+    items = list(qs[:60])
+    if flt == "expired":
+        items = [a for a in items if not a.has_active_subscription]
+
+    return {
+        "ateliers": items,
+        "q": q,
+        "active_filter": flt,
+        "plan_choices": Atelier.Plan.choices,
+    }
+
+
+def _build_payments_context(request):
+    q = (request.GET.get("q") or request.POST.get("q") or "").strip()
+    status_flt = (request.GET.get("status") or request.POST.get("status") or "").strip()
+
+    qs = SubscriptionPayment.objects.select_related("atelier", "promo_code").all()
+    if q:
+        qs = qs.filter(
+            Q(atelier__name__icontains=q)
+            | Q(ref_id__icontains=q)
+            | Q(authority__icontains=q)
+        )
+    if status_flt in dict(SubscriptionPayment.Status.choices):
+        qs = qs.filter(status=status_flt)
+
+    paid_agg = SubscriptionPayment.objects.filter(status=SubscriptionPayment.Status.PAID).aggregate(
+        total=Sum("amount"), discounts=Sum("discount_amount")
+    )
+    return {
+        "payments": qs[:60],
+        "q": q,
+        "active_status": status_flt,
+        "status_choices": SubscriptionPayment.Status.choices,
+        "total_paid": paid_agg["total"] or 0,
+        "total_discounts": paid_agg["discounts"] or 0,
+        "all_ateliers": Atelier.objects.order_by("name"),
+        "plans_list": list(SUBSCRIPTION_PLANS.values()),
+        "packs_list": list(SMS_PACKS.values()),
+    }
+
+
+def _build_promos_context():
+    return {
+        "promos": PromoCode.objects.all()[:50],
+        "applies_choices": PromoCode.AppliesTo.choices,
+    }
+
+
+def _build_consultations_context(request):
+    flt = (request.GET.get("filter") or request.POST.get("filter") or "pending").strip()
+    qs = ConsultationRequest.objects.all()
+    if flt == "pending":
+        qs = qs.filter(is_contacted=False)
+    elif flt == "done":
+        qs = qs.filter(is_contacted=True)
+    return {
+        "consultations": qs[:60],
+        "active_filter": flt,
+        "pending_count": ConsultationRequest.objects.filter(is_contacted=False).count(),
+    }
+
+
+def _build_system_context():
+    return {
+        "otp_logs": OTPCode.objects.all()[:30],
+        "gateway_name": get_active_gateway_name(),
+        "sms_provider": getattr(settings, "SMS_PROVIDER", "") or "dev-console",
+        "debug_mode": settings.DEBUG,
+    }
+
+
+def _render_hq_tab(request, tab: str, extra_ctx=None):
+    builders = {
+        "overview": lambda: _build_overview_context(),
+        "ateliers": lambda: _build_ateliers_context(request),
+        "payments": lambda: _build_payments_context(request),
+        "promos": lambda: _build_promos_context(),
+        "consultations": lambda: _build_consultations_context(request),
+        "system": lambda: _build_system_context(),
+    }
+    if tab not in builders:
+        tab = "overview"
+
+    ctx = {
+        "active_tab": tab,
+        **_hq_shell_badges(),
+        **builders[tab](),
+    }
+    if extra_ctx:
+        ctx.update(extra_ctx)
+
+    partial = f"atelier/hq/partials/{tab}.html"
+    if request.headers.get("HX-Request"):
+        return render(request, partial, ctx)
+    ctx["tab_template"] = partial
+    return render(request, "atelier/hq/base_hq.html", ctx)
+
+
+@_superuser_required
+def hq_home(request):
+    """Founder Command Center entrypoint supporting full page load and HTMX tab swaps."""
+    tab = (request.GET.get("tab") or "overview").strip()
+    return _render_hq_tab(request, tab)
+
+
+@_superuser_required
+@require_POST
+def hq_atelier_update(request, atelier_id):
+    """Update an atelier's plan, subscription days, SMS balance, or active status."""
+    atelier = get_object_or_404(Atelier, id=atelier_id)
+    quick = request.POST.get("quick_action", "").strip()
+
+    if quick == "toggle_active":
+        atelier.is_active = not atelier.is_active
+        atelier.save(update_fields=["is_active"])
+    elif quick == "add_7_days":
+        now = timezone.now()
+        if atelier.plan == Atelier.Plan.TRIAL:
+            base = atelier.trial_ends_at if (atelier.trial_ends_at and atelier.trial_ends_at > now) else now
+            atelier.trial_ends_at = base + timedelta(days=7)
+            atelier.save(update_fields=["trial_ends_at"])
+        else:
+            base = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+            atelier.subscription_ends_at = base + timedelta(days=7)
+            atelier.save(update_fields=["subscription_ends_at"])
+    elif quick == "add_50_sms":
+        atelier.extra_sms_balance += 50
+        atelier.save(update_fields=["extra_sms_balance"])
+    elif quick == "reset_monthly_sms":
+        atelier.sms_sent_count = 0
+        atelier.save(update_fields=["sms_sent_count"])
+    else:
+        name = request.POST.get("name", "").strip()
+        phone = normalize_phone(request.POST.get("phone", ""))
+        address = request.POST.get("address", "").strip()
+        plan = request.POST.get("plan", "").strip()
+        is_active = request.POST.get("is_active") == "1"
+
+        if name:
+            atelier.name = name
+        if phone:
+            atelier.phone = phone
+        atelier.address = address
+        atelier.is_active = is_active
+        if plan in Atelier.Plan.values:
+            atelier.plan = plan
+
+        extra_sms = max(_parse_int(request.POST.get("extra_sms_balance"), 0), 0)
+        atelier.extra_sms_balance = extra_sms
+        add_days = _parse_int(request.POST.get("add_days"), 0)
+
+        exact_end = parse_jalali_or_iso(request.POST.get("exact_end_date", ""))
+        now = timezone.now()
+        if exact_end:
+            end_dt = timezone.make_aware(datetime.combine(exact_end, time(23, 59, 59)))
+            if atelier.plan == Atelier.Plan.TRIAL:
+                atelier.trial_ends_at = end_dt
+            else:
+                atelier.subscription_ends_at = end_dt
+        elif add_days != 0:
+            if atelier.plan == Atelier.Plan.TRIAL:
+                base = atelier.trial_ends_at if (atelier.trial_ends_at and atelier.trial_ends_at > now) else now
+                atelier.trial_ends_at = base + timedelta(days=add_days)
+            else:
+                base = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+                atelier.subscription_ends_at = base + timedelta(days=add_days)
+
+        atelier.save()
+
+    return _render_hq_tab(request, "ateliers", {"hq_flash": f"تغییرات مزون «{atelier.name}» ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_atelier_impersonate(request, atelier_id):
+    """Switch active dashboard context to inspect a specific atelier."""
+    atelier = get_object_or_404(Atelier, id=atelier_id)
+    request.session["hq_atelier_id"] = atelier.id
+    return redirect("atelier:dashboard")
+
+
+@_superuser_required
+def hq_exit_impersonate(request):
+    """Clear impersonated atelier session and return to Founder HQ."""
+    request.session.pop("hq_atelier_id", None)
+    return redirect("atelier:hq_home")
+
+
+def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
+    """Apply a verified/manual SubscriptionPayment to its atelier atomically."""
+    now = timezone.now()
+    atelier = Atelier.objects.select_for_update().get(pk=payment.atelier_id)
+    if payment.sms_pack_count > 0:
+        atelier.extra_sms_balance += payment.sms_pack_count
+        atelier.save(update_fields=["extra_sms_balance"])
+    else:
+        days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
+        if payment.is_upgrade:
+            atelier.subscription_ends_at = now + timedelta(days=days)
+        else:
+            base = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+            atelier.subscription_ends_at = base + timedelta(days=days)
+        atelier.plan = payment.plan
+        atelier.save(update_fields=["plan", "subscription_ends_at"])
+
+    payment.status = SubscriptionPayment.Status.PAID
+    payment.ref_id = ref_id or payment.ref_id or f"MANUAL-{secrets.token_hex(3).upper()}"
+    payment.paid_at = now
+    payment.save(update_fields=["status", "ref_id", "paid_at"])
+
+    if payment.promo_code_id:
+        promo = PromoCode.objects.select_for_update().get(pk=payment.promo_code_id)
+        promo.used_count += 1
+        promo.save(update_fields=["used_count"])
+
+
+@_superuser_required
+@require_POST
+def hq_payment_approve(request, payment_id):
+    """Manually approve a pending/failed payment (e.g. card-to-card receipt)."""
+    with transaction.atomic():
+        payment = get_object_or_404(
+            SubscriptionPayment.objects.select_for_update(), id=payment_id
+        )
+        if payment.status != SubscriptionPayment.Status.PAID:
+            ref_id = request.POST.get("ref_id", "").strip()
+            _apply_paid_payment(payment, ref_id)
+    return _render_hq_tab(request, "payments", {"hq_flash": "پرداخت تایید و اشتراک/بسته مزون فعال شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_payment_create_manual(request):
+    """Record a direct card-to-card / cash payment from HQ and activate immediately."""
+    atelier = get_object_or_404(Atelier, id=request.POST.get("atelier_id"))
+    target = request.POST.get("target", "").strip()
+    cycle = request.POST.get("billing_cycle", "monthly").strip()
+    if cycle not in ("monthly", "yearly"):
+        cycle = "monthly"
+    ref_id = request.POST.get("ref_id", "").strip()
+
+    custom_amount = max(_parse_int(request.POST.get("amount"), 0), 0)
+
+    with transaction.atomic():
+        if target in SMS_PACKS:
+            pack = get_sms_pack(target)
+            amount = custom_amount if custom_amount > 0 else pack["price"]
+            payment = SubscriptionPayment.objects.create(
+                atelier=atelier,
+                plan=atelier.plan,
+                billing_cycle=SubscriptionPayment.BillingCycle.MONTHLY,
+                sms_pack_key=target,
+                sms_pack_count=pack["count"],
+                amount=amount,
+                gateway="manual",
+                authority=f"MAN-{secrets.token_hex(6).upper()}",
+            )
+        else:
+            if target not in SUBSCRIPTION_PLANS:
+                return _render_hq_tab(request, "payments", {"hq_error": "پلن یا بسته معتبر نیست."})
+            amount = custom_amount if custom_amount > 0 else get_plan_amount(target, cycle)
+            payment = SubscriptionPayment.objects.create(
+                atelier=atelier,
+                plan=target,
+                billing_cycle=cycle,
+                amount=amount,
+                gateway="manual",
+                authority=f"MAN-{secrets.token_hex(6).upper()}",
+            )
+        _apply_paid_payment(payment, ref_id)
+
+    return _render_hq_tab(request, "payments", {"hq_flash": f"پرداخت دستی برای «{atelier.name}» ثبت و فعال شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_promo_create(request):
+    """Create a new marketing PromoCode from HQ."""
+    code = (request.POST.get("code") or "").strip().upper()
+    if not code:
+        return _render_hq_tab(request, "promos", {"hq_error": "کد تخفیف نمی‌تواند خالی باشد."})
+    if PromoCode.objects.filter(code=code).exists():
+        return _render_hq_tab(request, "promos", {"hq_error": f"کد «{code}» قبلاً ثبت شده است."})
+
+    discount_percent = min(max(_parse_int(request.POST.get("discount_percent"), 0), 0), 100)
+    discount_amount = max(_parse_int(request.POST.get("discount_amount"), 0), 0)
+    max_discount = max(_parse_int(request.POST.get("max_discount_amount"), 0), 0)
+    max_uses = max(_parse_int(request.POST.get("max_uses"), 0), 0)
+
+    applies_to = request.POST.get("applies_to", PromoCode.AppliesTo.ALL)
+    if applies_to not in PromoCode.AppliesTo.values:
+        applies_to = PromoCode.AppliesTo.ALL
+
+    exp_date = parse_jalali_or_iso(request.POST.get("expires_at", ""))
+    expires_at = (
+        timezone.make_aware(datetime.combine(exp_date, time(23, 59, 59))) if exp_date else None
+    )
+
+    PromoCode.objects.create(
+        code=code,
+        discount_percent=discount_percent,
+        discount_amount=discount_amount,
+        max_discount_amount=max_discount,
+        applies_to=applies_to,
+        max_uses=max_uses,
+        expires_at=expires_at,
+    )
+    return _render_hq_tab(request, "promos", {"hq_flash": f"کد تخفیف «{code}» ساخته شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_promo_toggle(request, promo_id):
+    promo = get_object_or_404(PromoCode, id=promo_id)
+    promo.is_active = not promo.is_active
+    promo.save(update_fields=["is_active"])
+    return _render_hq_tab(request, "promos")
+
+
+@_superuser_required
+@require_POST
+def hq_promo_delete(request, promo_id):
+    promo = get_object_or_404(PromoCode, id=promo_id)
+    promo.delete()
+    return _render_hq_tab(request, "promos", {"hq_flash": "کد تخفیف حذف شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_consultation_toggle(request, req_id):
+    item = get_object_or_404(ConsultationRequest, id=req_id)
+    item.is_contacted = not item.is_contacted
+    item.save(update_fields=["is_contacted"])
+    return _render_hq_tab(request, "consultations")
+
+
+@_superuser_required
+@require_POST
+def hq_consultation_delete(request, req_id):
+    item = get_object_or_404(ConsultationRequest, id=req_id)
+    item.delete()
+    return _render_hq_tab(request, "consultations", {"hq_flash": "درخواست مشاوره حذف شد."})

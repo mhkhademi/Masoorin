@@ -1,9 +1,20 @@
 from django.urls import path
-from . import views
+from . import hq_views, views
 
 app_name = "atelier"
 
 urlpatterns = [
+    path("hq/", hq_views.hq_home, name="hq_home"),
+    path("hq/ateliers/<int:atelier_id>/update/", hq_views.hq_atelier_update, name="hq_atelier_update"),
+    path("hq/ateliers/<int:atelier_id>/impersonate/", hq_views.hq_atelier_impersonate, name="hq_atelier_impersonate"),
+    path("hq/exit-impersonate/", hq_views.hq_exit_impersonate, name="hq_exit_impersonate"),
+    path("hq/payments/manual/", hq_views.hq_payment_create_manual, name="hq_payment_create_manual"),
+    path("hq/payments/<int:payment_id>/approve/", hq_views.hq_payment_approve, name="hq_payment_approve"),
+    path("hq/promos/create/", hq_views.hq_promo_create, name="hq_promo_create"),
+    path("hq/promos/<int:promo_id>/toggle/", hq_views.hq_promo_toggle, name="hq_promo_toggle"),
+    path("hq/promos/<int:promo_id>/delete/", hq_views.hq_promo_delete, name="hq_promo_delete"),
+    path("hq/consultations/<int:req_id>/toggle/", hq_views.hq_consultation_toggle, name="hq_consultation_toggle"),
+    path("hq/consultations/<int:req_id>/delete/", hq_views.hq_consultation_delete, name="hq_consultation_delete"),
     path("", views.landing, name="landing"),
     path("consultation/", views.request_consultation, name="consultation"),
     path("auth/", views.auth_page, name="auth"),

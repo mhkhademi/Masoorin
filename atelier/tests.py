@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from .models import (
     Atelier,
+    ConsultationRequest,
     Customer,
     Measurement,
     Order,
@@ -944,3 +945,115 @@ class OrderPaymentAndOOBTests(TestCase):
         pack_pay = SubscriptionPayment.objects.get(atelier=self.atelier)
         self.assertEqual(pack_pay.amount, 50_000)
         self.assertEqual(pack_pay.discount_amount, 19_000)
+
+
+class FounderHQTests(TestCase):
+    """Tests for the Founder Superadmin Command Center (/hq/)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(username="atelier_owner", password="secret")
+        self.superadmin = User.objects.create_superuser(
+            username="founder", email="founder@masoorin.ir", password="secret"
+        )
+        self.atelier = Atelier.objects.create(
+            name="مزون الماس",
+            owner=self.owner,
+            phone="09123334455",
+        )
+
+    def test_hq_blocks_anonymous_and_regular_atelier_owners(self):
+        hq_url = reverse("atelier:hq_home")
+        anon = self.client.get(hq_url)
+        self.assertEqual(anon.status_code, 302)
+
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(hq_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse("atelier:hq_atelier_update", args=[self.atelier.id]),
+                {"quick_action": "toggle_active"},
+            ).status_code,
+            403,
+        )
+
+    def test_hq_all_tabs_render_for_superadmin(self):
+        self.client.force_login(self.superadmin)
+        for tab in ("overview", "ateliers", "payments", "promos", "consultations", "system"):
+            resp = self.client.get(reverse("atelier:hq_home"), {"tab": tab})
+            self.assertEqual(resp.status_code, 200)
+
+    def test_hq_atelier_management_and_impersonation(self):
+        self.client.force_login(self.superadmin)
+
+        # Toggle suspend -> blocks atelier subscription
+        self.client.post(
+            reverse("atelier:hq_atelier_update", args=[self.atelier.id]),
+            {"quick_action": "toggle_active"},
+        )
+        self.atelier.refresh_from_db()
+        self.assertFalse(self.atelier.is_active)
+        self.assertFalse(self.atelier.has_active_subscription)
+
+        # Full update with Persian digits
+        self.client.post(
+            reverse("atelier:hq_atelier_update", args=[self.atelier.id]),
+            {
+                "name": "مزون الماس VIP",
+                "phone": "09123334455",
+                "plan": Atelier.Plan.PRO,
+                "extra_sms_balance": "۱۲۰",
+                "add_days": "۳۰",
+                "is_active": "1",
+            },
+        )
+        self.atelier.refresh_from_db()
+        self.assertTrue(self.atelier.is_active)
+        self.assertEqual(self.atelier.name, "مزون الماس VIP")
+        self.assertEqual(self.atelier.plan, Atelier.Plan.PRO)
+        self.assertEqual(self.atelier.extra_sms_balance, 120)
+        self.assertGreaterEqual(self.atelier.days_remaining, 29)
+
+        # Impersonate atelier & exit
+        imp_resp = self.client.post(
+            reverse("atelier:hq_atelier_impersonate", args=[self.atelier.id])
+        )
+        self.assertEqual(imp_resp.status_code, 302)
+        dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("مزون الماس VIP", dash_html)
+        self.assertIn("بازگشت به مدیریت کل", dash_html)
+        exit_resp = self.client.get(reverse("atelier:hq_exit_impersonate"))
+        self.assertEqual(exit_resp.status_code, 302)
+
+    def test_hq_manual_payment_promo_and_consultations_crud(self):
+        self.client.force_login(self.superadmin)
+
+        # Manual card-to-card payment for pack_50
+        self.client.post(
+            reverse("atelier:hq_payment_create_manual"),
+            {"atelier_id": self.atelier.id, "target": "pack_50", "ref_id": "CARD-99"},
+        )
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.extra_sms_balance, 50)
+        self.assertTrue(SubscriptionPayment.objects.filter(ref_id="CARD-99", status="paid").exists())
+
+        # Create, toggle, delete promo with Persian digits
+        self.client.post(
+            reverse("atelier:hq_promo_create"),
+            {"code": "VIP30", "discount_percent": "۳۰", "max_uses": "۱۰"},
+        )
+        promo = PromoCode.objects.get(code="VIP30")
+        self.assertEqual(promo.discount_percent, 30)
+        self.assertEqual(promo.max_uses, 10)
+        self.client.post(reverse("atelier:hq_promo_toggle", args=[promo.id]))
+        promo.refresh_from_db()
+        self.assertFalse(promo.is_active)
+        self.client.post(reverse("atelier:hq_promo_delete", args=[promo.id]))
+        self.assertFalse(PromoCode.objects.filter(code="VIP30").exists())
+
+        # Consultation toggle & delete
+        lead = ConsultationRequest.objects.create(phone="09127778899")
+        self.client.post(reverse("atelier:hq_consultation_toggle", args=[lead.id]))
+        lead.refresh_from_db()
+        self.assertTrue(lead.is_contacted)
+        self.client.post(reverse("atelier:hq_consultation_delete", args=[lead.id]))
+        self.assertFalse(ConsultationRequest.objects.filter(id=lead.id).exists())
