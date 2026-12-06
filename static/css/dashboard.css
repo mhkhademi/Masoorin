@@ -1531,6 +1531,12 @@ textarea.m-input {
     color: var(--danger-text);
 }
 
+.settings-alert.is-warning {
+    background: rgba(212, 175, 55, 0.14);
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    color: var(--heading);
+}
+
 .sub-banner-pill {
     display: inline-flex;
     align-items: center;

@@ -34,6 +34,16 @@
     <span>دوره اشتراک مزون شما به پایان رسیده است. برای ثبت یا ویرایش سفارش و مشتری جدید، اشتراک خود را تمدید کنید.</span>
     <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید و انتخاب پلن ←</a>
 </div>
+{% elif atelier and atelier.days_remaining <= 3 %}
+<div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    {% if atelier.plan == 'trial' %}
+    <span>فقط {{ atelier.days_remaining }} روز از دوره آزمایشی رایگان باقی مانده — برای حفظ ثبت پرداخت‌ها و نام مزون در پیامک‌ها، پلن خود را فعال کنید.</span>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">انتخاب پلن و فعال‌سازی ←</a>
+    {% else %}
+    <span>فقط {{ atelier.days_remaining }} روز تا پایان {{ atelier.get_plan_display }} باقی مانده — برای جلوگیری از وقفه در کارگاه، اشتراک خود را تمدید کنید.</span>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید یا ارتقای اشتراک ←</a>
+    {% endif %}
+</div>
 {% endif %}
 
 {% include "atelier/partials/dashboard_stats.html" %}

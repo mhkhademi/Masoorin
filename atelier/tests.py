@@ -728,3 +728,23 @@ class OrderPaymentAndOOBTests(TestCase):
         self.atelier.save(update_fields=["plan"])
         bus_html = self.client.get(reverse("atelier:subscription_page")).content.decode("utf-8")
         self.assertNotIn("پیشنهاد هوشمند به‌جای خرید بسته تکی", bus_html)
+
+    def test_dashboard_shows_3_day_expiry_warning_for_trial_and_paid_plans(self):
+        # 10 days left on trial -> no warning
+        self.atelier.trial_ends_at = timezone.now() + timedelta(days=10)
+        self.atelier.save(update_fields=["trial_ends_at"])
+        html_ok = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertNotIn("دوره آزمایشی رایگان باقی مانده", html_ok)
+
+        # 2 days left on trial -> trial warning
+        self.atelier.trial_ends_at = timezone.now() + timedelta(days=2)
+        self.atelier.save(update_fields=["trial_ends_at"])
+        html_trial = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("دوره آزمایشی رایگان باقی مانده", html_trial)
+
+        # 3 days left on paid Starter plan -> paid renewal warning
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = timezone.now() + timedelta(days=2, hours=12)
+        self.atelier.save(update_fields=["plan", "subscription_ends_at"])
+        html_paid = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("تا پایان پلن شروع باقی مانده", html_paid)
