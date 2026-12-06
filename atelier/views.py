@@ -39,7 +39,7 @@ from .sms import (
     send_otp_sms,
     send_subscription_sms,
 )
-from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
+from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
 
 User = get_user_model()
 
@@ -698,6 +698,103 @@ def orders_export_csv(request):
             ]
         )
     return response
+
+
+_JALALI_MONTH_NAMES = [
+    "",
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+]
+
+
+@login_required
+def atelier_finance(request):
+    """Dedicated financial report and receivables view for the atelier owner."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "گزارش مالی فقط برای مالک مزون قابل مشاهده است.")
+        return redirect("atelier:dashboard")
+
+    today = timezone.localdate()
+    cur_jy, cur_jm, _ = gregorian_to_jalali(today.year, today.month, today.day)
+
+    all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
+    totals = all_orders.aggregate(
+        total_value=Sum("total_price"),
+        total_collected=Sum("deposit"),
+        total_count=Count("id"),
+    )
+    total_orders_value = totals["total_value"] or 0
+    total_collected = totals["total_collected"] or 0
+    total_remaining = max(total_orders_value - total_collected, 0)
+    total_orders_count = totals["total_count"] or 0
+
+    # Build last 6 Jalali months buckets
+    month_keys = []
+    jy_cursor, jm_cursor = cur_jy, cur_jm
+    for _ in range(6):
+        month_keys.append((jy_cursor, jm_cursor))
+        jm_cursor -= 1
+        if jm_cursor == 0:
+            jm_cursor = 12
+            jy_cursor -= 1
+    buckets = {
+        k: {
+            "label": f"{_JALALI_MONTH_NAMES[k[1]]} {k[0]}",
+            "count": 0,
+            "value": 0,
+            "collected": 0,
+        }
+        for k in month_keys
+    }
+
+    recent_cutoff = today - timedelta(days=200)
+    for created_dt, price, dep in all_orders.filter(created_at__date__gte=recent_cutoff).values_list(
+        "created_at", "total_price", "deposit"
+    ):
+        local_d = timezone.localtime(created_dt).date()
+        o_jy, o_jm, _ = gregorian_to_jalali(local_d.year, local_d.month, local_d.day)
+        key = (o_jy, o_jm)
+        if key in buckets:
+            buckets[key]["count"] += 1
+            buckets[key]["value"] += price or 0
+            buckets[key]["collected"] += dep or 0
+
+    this_month = buckets[(cur_jy, cur_jm)]
+    monthly_breakdown = [buckets[k] for k in month_keys]
+
+    unpaid_orders = (
+        all_orders.filter(total_price__gt=F("deposit"))
+        .annotate(balance=F("total_price") - F("deposit"))
+        .order_by("-balance", "fitting_date")[:30]
+    )
+
+    return render(
+        request,
+        "atelier/finance.html",
+        {
+            "atelier": atelier,
+            "total_orders_value": total_orders_value,
+            "total_collected": total_collected,
+            "total_remaining": total_remaining,
+            "total_orders_count": total_orders_count,
+            "this_month": this_month,
+            "monthly_breakdown": monthly_breakdown,
+            "unpaid_orders": unpaid_orders,
+        },
+    )
 
 
 def _dashboard_customers_context(atelier, q="", filter_type=""):

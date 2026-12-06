@@ -1398,3 +1398,53 @@ class CustomerEditAndExportTests(TestCase):
         self.assertIn(self.o1.tracking_code, csv_text)
         self.assertIn("مریم بهار", csv_text)
         self.assertIn("1500000", csv_text)
+
+
+class AtelierFinanceTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09127770001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون مالی",
+            phone="09127770001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="سارا مالی", phone="09127771111")
+        Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو",
+            total_price=3_200_000,
+            deposit=1_200_000,
+        )
+
+    def test_atelier_finance_view_and_permissions(self):
+        from .models import AtelierMember
+
+        self.client.force_login(self.owner)
+        fin_url = reverse("atelier:atelier_finance")
+
+        # PRO owner sees totals and unpaid orders
+        html = self.client.get(fin_url).content.decode("utf-8")
+        self.assertIn("3,200,000", html)
+        self.assertIn("1,200,000", html)
+        self.assertIn("2,000,000", html)
+        self.assertIn("سارا مالی", html)
+
+        # STARTER owner sees upgrade prompt instead
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.save(update_fields=["plan"])
+        starter_html = self.client.get(fin_url).content.decode("utf-8")
+        self.assertIn("ارتقا و مشاهده پلن‌ها", starter_html)
+        self.assertNotIn("سفارش‌های تسویه‌نشده", starter_html)
+
+        # BUSINESS staff member cannot access finance report
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+        staff_user = User.objects.create_user(username="09127772222", password="p2")
+        AtelierMember.objects.create(
+            atelier=self.atelier, user=staff_user, full_name="خیاط", phone="09127772222"
+        )
+        self.client.force_login(staff_user)
+        self.assertRedirects(self.client.get(fin_url), reverse("atelier:dashboard"))
