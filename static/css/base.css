@@ -393,3 +393,125 @@ input[type="number"] {
         display: none;
     }
 }
+
+/* Global Luxury Custom Select Dropdown */
+.m-select-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.m-select-native {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 0;
+    height: 0;
+}
+
+.m-select-trigger {
+    width: 100%;
+    background: var(--surface-deep);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: var(--heading);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    text-align: right;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.m-select-trigger:hover,
+.m-select-wrap.open .m-select-trigger {
+    border-color: var(--gold);
+}
+
+.m-select-wrap.open .m-select-trigger {
+    box-shadow: 0 0 0 3px var(--gold-soft);
+}
+
+.m-select-chevron {
+    color: var(--text-muted);
+    flex-shrink: 0;
+    transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.m-select-wrap.open .m-select-chevron {
+    transform: rotate(180deg);
+    color: var(--gold);
+}
+
+.m-select-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 450;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+    max-height: 230px;
+    overflow-y: auto;
+    display: none;
+    scrollbar-width: thin;
+}
+
+.m-select-wrap.open .m-select-menu {
+    display: block;
+}
+
+.m-select-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.m-select-option:hover {
+    background: var(--surface-2);
+    color: var(--heading);
+}
+
+.m-select-check {
+    opacity: 0;
+    color: var(--gold);
+    flex-shrink: 0;
+}
+
+.m-select-option.is-selected {
+    background: var(--wine-soft);
+    color: var(--gold-text);
+    font-weight: 800;
+}
+
+.m-select-option.is-selected .m-select-check {
+    opacity: 1;
+}
+
+[data-theme="light"] .m-select-option.is-selected {
+    color: var(--wine);
+}
+
+[data-theme="light"] .m-select-check {
+    color: var(--wine);
+}
