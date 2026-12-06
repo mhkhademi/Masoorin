@@ -153,11 +153,26 @@
               hx-on::after-request="if(event.detail.successful) closeHqModal('hq-modal-manual-pay')">
             <div class="m-group">
                 <label class="m-label">انتخاب مزون</label>
-                <select name="atelier_id" class="m-input" required>
-                    {% for a in all_ateliers %}
-                    <option value="{{ a.id }}">{{ a.name }} ({{ a.phone }})</option>
-                    {% endfor %}
-                </select>
+                <input type="hidden" name="atelier_id" id="hq-pay-atelier-id" value="" required>
+                <div class="c-picker" id="hq-atelier-picker">
+                    <button type="button" class="c-picker-trigger" onclick="toggleHqAtelierPicker(event)">
+                        <span id="hq-picker-label">یک مزون انتخاب کنید...</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div class="c-picker-dropdown" onclick="event.stopPropagation()">
+                        <input type="text"
+                               name="q"
+                               class="c-picker-search"
+                               placeholder="جستجوی نام مزون یا شماره موبایل..."
+                               hx-get="{% url 'atelier:hq_atelier_search' %}"
+                               hx-trigger="keyup changed delay:250ms"
+                               hx-target="#hq-atelier-picker-list"
+                               hx-swap="innerHTML">
+                        <div class="c-picker-list" id="hq-atelier-picker-list">
+                            {% include "atelier/hq/partials/atelier_picker_options.html" with picker_ateliers=recent_ateliers %}
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="modal-grid-2">
                 <div class="m-group">
@@ -200,5 +215,21 @@ function filterHqPayments(st) {
     const q = document.querySelector('#hq-stage .search-input').value || '';
     htmx.ajax('GET', `{% url 'atelier:hq_home' %}?tab=payments&status=${encodeURIComponent(st)}&q=${encodeURIComponent(q)}`, '#hq-stage');
 }
+function toggleHqAtelierPicker(e) {
+    e.stopPropagation();
+    document.getElementById('hq-atelier-picker').classList.toggle('open');
+}
+function selectHqAtelier(btn, id, label) {
+    document.getElementById('hq-pay-atelier-id').value = id;
+    const lbl = document.getElementById('hq-picker-label');
+    lbl.textContent = window.toFaDigits ? toFaDigits(label) : label;
+    document.querySelectorAll('#hq-atelier-picker-list .c-picker-item').forEach(el => el.classList.remove('selected'));
+    btn.classList.add('selected');
+    document.getElementById('hq-atelier-picker').classList.remove('open');
+}
+document.addEventListener('click', () => {
+    const p = document.getElementById('hq-atelier-picker');
+    if (p) p.classList.remove('open');
+});
 if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));
 </script>

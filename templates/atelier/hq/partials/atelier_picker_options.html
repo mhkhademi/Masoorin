@@ -1,0 +1,10 @@
+{% for a in picker_ateliers %}
+<button type="button"
+        class="c-picker-item"
+        onclick="selectHqAtelier(this, '{{ a.id }}', '{{ a.name|escapejs }} ({{ a.phone }})')">
+    <span>{{ a.name }}</span>
+    <span class="c-picker-phone">{{ a.phone }}</span>
+</button>
+{% empty %}
+<div style="padding:12px;text-align:center;font-size:12px;color:var(--text-muted);">مزونی با این مشخصات یافت نشد.</div>
+{% endfor %}

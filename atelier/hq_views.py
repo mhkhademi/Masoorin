@@ -252,7 +252,7 @@ def _build_payments_context(request):
             "failed_count": failed_count,
         },
         "rev_sources": rev_sources,
-        "all_ateliers": Atelier.objects.order_by("name"),
+        "recent_ateliers": Atelier.objects.order_by("-created_at")[:15],
         "plans_list": list(SUBSCRIPTION_PLANS.values()),
         "packs_list": list(SMS_PACKS.values()),
     }
@@ -416,6 +416,25 @@ def hq_atelier_update(request, atelier_id):
         atelier.save()
 
     return _render_hq_tab(request, "ateliers", {"hq_flash": f"تغییرات مزون «{atelier.name}» ذخیره شد."})
+
+
+@_superuser_required
+def hq_atelier_search(request):
+    """Return top 15 matching ateliers for the searchable picker in HQ modals."""
+    q = normalize_phone(request.GET.get("q", "")).strip()
+    raw_q = request.GET.get("q", "").strip()
+    qs = Atelier.objects.order_by("-created_at")
+    if raw_q:
+        qs = qs.filter(
+            Q(name__icontains=raw_q)
+            | Q(phone__icontains=q)
+            | Q(owner__username__icontains=raw_q)
+        )
+    return render(
+        request,
+        "atelier/hq/partials/atelier_picker_options.html",
+        {"picker_ateliers": qs[:15]},
+    )
 
 
 @_superuser_required

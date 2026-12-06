@@ -1093,3 +1093,9 @@ class FounderHQTests(TestCase):
         ).content.decode("utf-8")
         self.assertIn("مزون الوند", filt_html)
         self.assertNotIn("مزون الماس", filt_html)
+
+        search_html = self.client.get(
+            reverse("atelier:hq_atelier_search"), {"q": "الوند"}
+        ).content.decode("utf-8")
+        self.assertIn("مزون الوند", search_html)
+        self.assertNotIn("مزون الماس", search_html)
