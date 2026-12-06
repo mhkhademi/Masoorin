@@ -15,6 +15,49 @@
 <div class="settings-alert is-error">{{ hq_error }}</div>
 {% endif %}
 
+<section class="hq-kpi-grid hq-kpi-grid-4">
+    <div class="hq-kpi-card is-accent">
+        <div class="hq-kpi-top"><span>درآمد کل تاییدشده</span></div>
+        <div class="hq-kpi-val">{{ total_paid|toman }} <span style="font-size:12px;color:var(--text-muted);">تومان</span></div>
+        <div class="hq-kpi-sub">{{ pay_stats.paid_count }} تراکنش موفق</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>درآمد این ماه</span></div>
+        <div class="hq-kpi-val">{{ pay_stats.month_paid|toman }} <span style="font-size:12px;color:var(--text-muted);">تومان</span></div>
+        <div class="hq-kpi-sub">میانگین هر فاکتور: {{ pay_stats.avg_ticket|toman }} تومان</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>تفکیک اشتراک / بسته</span></div>
+        <div class="hq-kpi-val" style="font-size:17px;">{{ pay_stats.plan_rev|toman }} <span style="font-size:12px;color:var(--text-muted);">اشتراک</span></div>
+        <div class="hq-kpi-sub">بسته پیامکی: {{ pay_stats.pack_rev|toman }} تومان</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>تخفیف‌ها و صف انتظار</span></div>
+        <div class="hq-kpi-val" style="font-size:17px;">{{ total_discounts|toman }} <span style="font-size:12px;color:var(--text-muted);">تومان تخفیف</span></div>
+        <div class="hq-kpi-sub">در انتظار: {{ pay_stats.pending_count }} · ناموفق: {{ pay_stats.failed_count }}</div>
+    </div>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">سهم درآمد به تفکیک پلن و بسته پیامکی</h2>
+    </div>
+    <div class="hq-breakdown-grid">
+        {% for src in rev_sources %}
+        <div class="hq-break-item">
+            <div class="hq-break-row">
+                <span>{{ src.label }}</span>
+                <span>{{ src.percent }}٪</span>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:6px;">{{ src.amount|toman }} تومان</div>
+            <div class="hq-bar-track">
+                <div class="hq-bar-fill" style="width: {{ src.percent }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
 <section class="hq-panel">
     <div class="panel-toolbar">
         <div class="search-box">

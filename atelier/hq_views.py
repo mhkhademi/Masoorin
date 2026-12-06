@@ -91,40 +91,6 @@ def _build_overview_context():
         pct = round((cnt / total_ateliers) * 100) if total_ateliers else 0
         plan_breakdown.append({"key": key, "label": label, "count": cnt, "percent": pct})
 
-    prov_labels = dict(Atelier.Province.choices)
-    prov_counts = {k: 0 for k in prov_labels}
-    for a in ateliers:
-        if a.province in prov_counts:
-            prov_counts[a.province] += 1
-    max_prov = max(prov_counts.values(), default=0) or 1
-
-    iran_map_tiles = [
-        {
-            "key": key,
-            "label": prov_labels[key],
-            "count": prov_counts[key],
-            "row": row,
-            "col": col,
-            "level": (
-                0 if prov_counts[key] == 0
-                else 3 if prov_counts[key] >= max(max_prov * 0.7, 2)
-                else 2 if prov_counts[key] >= 2
-                else 1
-            ),
-        }
-        for key, row, col in _IRAN_MAP_COORDS
-    ]
-    top_provinces = sorted(
-        [t for t in iran_map_tiles if t["count"] > 0],
-        key=lambda t: t["count"],
-        reverse=True,
-    )[:6]
-
-    iran_map_data = {
-        t["key"]: {"label": t["label"], "count": t["count"], "level": t["level"]}
-        for t in iran_map_tiles
-    }
-
     return {
         "total_revenue": total_revenue,
         "month_revenue": month_revenue,
@@ -137,12 +103,42 @@ def _build_overview_context():
         "sms_used_month": sms_used_month,
         "pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
         "plan_breakdown": plan_breakdown,
-        "iran_map_data": iran_map_data,
-        "top_provinces": top_provinces,
         "recent_payments": SubscriptionPayment.objects.select_related("atelier", "promo_code")[:6],
         "recent_ateliers": Atelier.objects.select_related("owner").order_by("-created_at")[:6],
         "recent_consults": ConsultationRequest.objects.filter(is_contacted=False)[:6],
     }
+
+
+def _build_iran_map_context():
+    """Build 31-province counts and top provinces for the interactive Iran SVG map."""
+    prov_labels = dict(Atelier.Province.choices)
+    prov_counts = {k: 0 for k in prov_labels}
+    for prov in Atelier.objects.values_list("province", flat=True):
+        if prov in prov_counts:
+            prov_counts[prov] += 1
+    max_prov = max(prov_counts.values(), default=0) or 1
+
+    tiles = [
+        {
+            "key": key,
+            "label": prov_labels[key],
+            "count": prov_counts[key],
+            "level": (
+                0 if prov_counts[key] == 0
+                else 3 if prov_counts[key] >= max(max_prov * 0.7, 2)
+                else 2 if prov_counts[key] >= 2
+                else 1
+            ),
+        }
+        for key, _, _ in _IRAN_MAP_COORDS
+    ]
+    iran_map_data = {t["key"]: t for t in tiles}
+    top_provinces = sorted(
+        [t for t in tiles if t["count"] > 0],
+        key=lambda t: t["count"],
+        reverse=True,
+    )[:5]
+    return {"iran_map_data": iran_map_data, "top_provinces": top_provinces}
 
 
 def _build_ateliers_context(request):
@@ -173,6 +169,16 @@ def _build_ateliers_context(request):
     if flt == "expired":
         items = [a for a in items if not a.has_active_subscription]
 
+    all_at = list(Atelier.objects.all())
+    total_at = len(all_at)
+    active_at = sum(1 for a in all_at if a.has_active_subscription)
+    paid_at = sum(1 for a in all_at if a.plan != Atelier.Plan.TRIAL)
+    trial_at = sum(1 for a in all_at if a.plan == Atelier.Plan.TRIAL)
+    expired_at = sum(1 for a in all_at if not a.has_active_subscription)
+    conversion_pct = round((paid_at / total_at) * 100) if total_at else 0
+    total_orders_all = Order.objects.count()
+    avg_orders = round(total_orders_all / total_at, 1) if total_at else 0
+
     return {
         "ateliers": items,
         "q": q,
@@ -181,6 +187,16 @@ def _build_ateliers_context(request):
         "active_province_label": dict(Atelier.Province.choices).get(prov, ""),
         "plan_choices": Atelier.Plan.choices,
         "provinces": Atelier.Province.choices,
+        "at_stats": {
+            "total": total_at,
+            "active": active_at,
+            "paid": paid_at,
+            "trial": trial_at,
+            "expired": expired_at,
+            "conversion_pct": conversion_pct,
+            "avg_orders": avg_orders,
+        },
+        **_build_iran_map_context(),
     }
 
 
@@ -198,16 +214,44 @@ def _build_payments_context(request):
     if status_flt in dict(SubscriptionPayment.Status.choices):
         qs = qs.filter(status=status_flt)
 
-    paid_agg = SubscriptionPayment.objects.filter(status=SubscriptionPayment.Status.PAID).aggregate(
-        total=Sum("amount"), discounts=Sum("discount_amount")
-    )
+    now = timezone.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    paid_qs = SubscriptionPayment.objects.filter(status=SubscriptionPayment.Status.PAID)
+    paid_agg = paid_qs.aggregate(total=Sum("amount"), discounts=Sum("discount_amount"))
+    total_paid = paid_agg["total"] or 0
+    paid_count = paid_qs.count()
+    month_paid = paid_qs.filter(paid_at__gte=month_start).aggregate(total=Sum("amount"))["total"] or 0
+    plan_rev = paid_qs.filter(sms_pack_count=0).aggregate(total=Sum("amount"))["total"] or 0
+    pack_rev = paid_qs.filter(sms_pack_count__gt=0).aggregate(total=Sum("amount"))["total"] or 0
+    avg_ticket = round(total_paid / paid_count) if paid_count else 0
+    pending_count = SubscriptionPayment.objects.filter(status=SubscriptionPayment.Status.PENDING).count()
+    failed_count = SubscriptionPayment.objects.filter(status=SubscriptionPayment.Status.FAILED).count()
+
+    rev_sources = []
+    for pkey in ("starter", "pro", "business"):
+        amt = paid_qs.filter(sms_pack_count=0, plan=pkey).aggregate(total=Sum("amount"))["total"] or 0
+        pct = round((amt / total_paid) * 100) if total_paid else 0
+        rev_sources.append({"label": SUBSCRIPTION_PLANS[pkey]["name"], "amount": amt, "percent": pct})
+    pack_pct = round((pack_rev / total_paid) * 100) if total_paid else 0
+    rev_sources.append({"label": "بسته‌های پیامکی", "amount": pack_rev, "percent": pack_pct})
+
     return {
         "payments": qs[:60],
         "q": q,
         "active_status": status_flt,
         "status_choices": SubscriptionPayment.Status.choices,
-        "total_paid": paid_agg["total"] or 0,
+        "total_paid": total_paid,
         "total_discounts": paid_agg["discounts"] or 0,
+        "pay_stats": {
+            "paid_count": paid_count,
+            "month_paid": month_paid,
+            "plan_rev": plan_rev,
+            "pack_rev": pack_rev,
+            "avg_ticket": avg_ticket,
+            "pending_count": pending_count,
+            "failed_count": failed_count,
+        },
+        "rev_sources": rev_sources,
         "all_ateliers": Atelier.objects.order_by("name"),
         "plans_list": list(SUBSCRIPTION_PLANS.values()),
         "packs_list": list(SMS_PACKS.values()),
@@ -215,9 +259,25 @@ def _build_payments_context(request):
 
 
 def _build_promos_context():
+    promos = PromoCode.objects.all()[:50]
+    total_promos = PromoCode.objects.count()
+    active_promos = PromoCode.objects.filter(is_active=True).count()
+    total_uses = PromoCode.objects.aggregate(total=Sum("used_count"))["total"] or 0
+    total_promo_disc = (
+        SubscriptionPayment.objects.filter(
+            status=SubscriptionPayment.Status.PAID, promo_code__isnull=False
+        ).aggregate(total=Sum("discount_amount"))["total"]
+        or 0
+    )
     return {
-        "promos": PromoCode.objects.all()[:50],
+        "promos": promos,
         "applies_choices": PromoCode.AppliesTo.choices,
+        "promo_stats": {
+            "total": total_promos,
+            "active": active_promos,
+            "uses": total_uses,
+            "discount": total_promo_disc,
+        },
     }
 
 
@@ -228,10 +288,20 @@ def _build_consultations_context(request):
         qs = qs.filter(is_contacted=False)
     elif flt == "done":
         qs = qs.filter(is_contacted=True)
+    total_c = ConsultationRequest.objects.count()
+    pending_c = ConsultationRequest.objects.filter(is_contacted=False).count()
+    done_c = total_c - pending_c
+    rate_c = round((done_c / total_c) * 100) if total_c else 0
     return {
         "consultations": qs[:60],
         "active_filter": flt,
-        "pending_count": ConsultationRequest.objects.filter(is_contacted=False).count(),
+        "pending_count": pending_c,
+        "consult_stats": {
+            "total": total_c,
+            "pending": pending_c,
+            "done": done_c,
+            "rate": rate_c,
+        },
     }
 
 

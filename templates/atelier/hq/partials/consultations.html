@@ -11,6 +11,24 @@
 <div class="settings-alert is-success">{{ hq_flash }}</div>
 {% endif %}
 
+<section class="hq-kpi-grid">
+    <div class="hq-kpi-card is-accent">
+        <div class="hq-kpi-top"><span>در انتظار تماس</span></div>
+        <div class="hq-kpi-val">{{ consult_stats.pending }}</div>
+        <div class="hq-kpi-sub">نیازمند پیگیری تلفنی</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>تماس گرفته شده</span></div>
+        <div class="hq-kpi-val">{{ consult_stats.done }}</div>
+        <div class="hq-kpi-sub">از مجموع {{ consult_stats.total }} درخواست</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>نرخ پیگیری سرنخ‌ها</span></div>
+        <div class="hq-kpi-val">{{ consult_stats.rate }}٪</div>
+        <div class="hq-kpi-sub">درصد درخواست‌های پاسخ‌داده‌شده</div>
+    </div>
+</section>
+
 <section class="hq-panel">
     <div class="panel-toolbar">
         <div class="filter-pills">

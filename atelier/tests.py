@@ -1078,9 +1078,9 @@ class FounderHQTests(TestCase):
         self.assertEqual(created_at.province, Atelier.Province.HAMEDAN)
 
         self.client.force_login(self.superadmin)
-        ov_html = self.client.get(reverse("atelier:hq_home"), {"tab": "overview"}).content.decode("utf-8")
-        self.assertIn("نقشه پراکندگی مزون‌ها در ایران", ov_html)
-        self.assertIn("همدان", ov_html)
+        at_html = self.client.get(reverse("atelier:hq_home"), {"tab": "ateliers"}).content.decode("utf-8")
+        self.assertIn("نقشه پراکندگی مزون‌ها در ایران", at_html)
+        self.assertIn("همدان", at_html)
 
         filt_html = self.client.get(
             reverse("atelier:hq_home"), {"tab": "ateliers", "province": Atelier.Province.HAMEDAN}

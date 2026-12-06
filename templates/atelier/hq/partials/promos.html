@@ -14,6 +14,24 @@
 <div class="settings-alert is-error">{{ hq_error }}</div>
 {% endif %}
 
+<section class="hq-kpi-grid">
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>کدهای تخفیف فعال</span></div>
+        <div class="hq-kpi-val">{{ promo_stats.active }} <span style="font-size:13px;color:var(--text-muted);">از {{ promo_stats.total }}</span></div>
+        <div class="hq-kpi-sub">کمپین‌های آماده استفاده</div>
+    </div>
+    <div class="hq-kpi-card is-accent">
+        <div class="hq-kpi-top"><span>کل دفعات استفاده موفق</span></div>
+        <div class="hq-kpi-val">{{ promo_stats.uses }}</div>
+        <div class="hq-kpi-sub">تعداد فاکتورهای بهره‌مند از کد</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>جمع تخفیف اعمال‌شده</span></div>
+        <div class="hq-kpi-val">{{ promo_stats.discount|toman }} <span style="font-size:12px;color:var(--text-muted);">تومان</span></div>
+        <div class="hq-kpi-sub">مجموع تخفیف پرداخت‌های موفق</div>
+    </div>
+</section>
+
 <section class="hq-panel">
     <div class="hq-panel-head">
         <h2 class="hq-panel-title">ساخت کد تخفیف جدید</h2>

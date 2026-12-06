@@ -603,7 +603,7 @@
 
 .iran-svg-stage {
     position: relative;
-    padding: 16px;
+    padding: 12px;
     border-radius: 16px;
     background: var(--surface-deep);
     border: 1px solid var(--border);
@@ -614,9 +614,19 @@
 
 .iran-svg-map {
     width: 100%;
-    max-width: 540px;
+    max-width: 340px;
     height: auto;
     display: block;
+}
+
+.hq-kpi-grid-4 {
+    grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 1080px) {
+    .hq-kpi-grid-4 {
+        grid-template-columns: repeat(2, 1fr);
+    }
 }
 
 .iran-svg-sea {

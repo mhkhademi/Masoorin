@@ -11,6 +11,64 @@
 <div class="settings-alert is-success">{{ hq_flash }}</div>
 {% endif %}
 
+<section class="hq-kpi-grid hq-kpi-grid-4">
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>کل مزون‌های فعال</span></div>
+        <div class="hq-kpi-val">{{ at_stats.active }} <span style="font-size:13px;color:var(--text-muted);">از {{ at_stats.total }}</span></div>
+        <div class="hq-kpi-sub">منقضی یا معلق: {{ at_stats.expired }} مزون</div>
+    </div>
+    <div class="hq-kpi-card is-accent">
+        <div class="hq-kpi-top"><span>مزون‌های پولی / تبدیل</span></div>
+        <div class="hq-kpi-val">{{ at_stats.paid }} <span style="font-size:13px;color:var(--gold);">({{ at_stats.conversion_pct }}٪)</span></div>
+        <div class="hq-kpi-sub">در دوره آزمایشی ۱۴ روزه: {{ at_stats.trial }} مزون</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>میانگین سفارش هر مزون</span></div>
+        <div class="hq-kpi-val">{{ at_stats.avg_orders }}</div>
+        <div class="hq-kpi-sub">شاخص درگیری مزون‌ها با سامانه</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>استان‌های دارای مزون</span></div>
+        <div class="hq-kpi-val">{{ top_provinces|length }} <span style="font-size:13px;color:var(--text-muted);">استان</span></div>
+        <div class="hq-kpi-sub">پوشش جغرافیایی در کشور</div>
+    </div>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head" style="margin-bottom:10px;">
+        <h2 class="hq-panel-title">نقشه پراکندگی مزون‌ها در ایران</h2>
+        <div class="iran-map-legend">
+            <span><i class="lg-dot lvl-0"></i>۰</span>
+            <span><i class="lg-dot lvl-1"></i>۱</span>
+            <span><i class="lg-dot lvl-2"></i>۲+</span>
+            <span><i class="lg-dot lvl-3"></i>پرتراکم</span>
+        </div>
+    </div>
+    <div class="iran-map-layout">
+        <div class="iran-svg-stage" id="iran-svg-stage">
+            {% include "atelier/hq/partials/_iran_svg.html" %}
+            <div id="iran-map-tooltip" class="iran-map-tooltip"></div>
+        </div>
+        <div class="iran-top-list">
+            <div style="font-size:12.5px;font-weight:800;color:var(--heading);margin-bottom:2px;">استان‌های پیشتاز (کلیک برای فیلتر)</div>
+            {% if top_provinces %}
+            {% for tp in top_provinces %}
+            <button type="button"
+                    class="hq-feed-item"
+                    style="width:100%;cursor:pointer;font-family:inherit;text-align:right;"
+                    onclick="filterHqProvince('{{ tp.key }}')">
+                <strong style="color:var(--heading);">{{ tp.label }}</strong>
+                <span class="hq-pill is-gold">{{ tp.count }} مزون</span>
+            </button>
+            {% endfor %}
+            {% else %}
+            <div class="empty-state" style="padding:14px;">هنوز استانی برای مزون‌ها ثبت نشده است.</div>
+            {% endif %}
+        </div>
+    </div>
+    {{ iran_map_data|json_script:"iran-map-data" }}
+</section>
+
 <section class="hq-panel">
     <div class="panel-toolbar">
         <div class="search-box">
@@ -248,6 +306,43 @@ function clearHqProvince() {
     document.getElementById('hq-atelier-province').value = '';
     filterHqAteliers(document.getElementById('hq-atelier-filter').value || '');
 }
+function filterHqProvince(provKey) {
+    document.getElementById('hq-atelier-province').value = provKey;
+    filterHqAteliers(document.getElementById('hq-atelier-filter').value || '');
+}
+(function () {
+    const dataEl = document.getElementById('iran-map-data');
+    const stage = document.getElementById('iran-svg-stage');
+    const tooltip = document.getElementById('iran-map-tooltip');
+    if (!dataEl || !stage || !tooltip) return;
+    const mapData = JSON.parse(dataEl.textContent || '{}');
+    const outline = document.getElementById('iran-svg-hover-outline');
+    stage.querySelectorAll('.iran-svg-prov').forEach((path) => {
+        const key = path.dataset.prov;
+        const info = mapData[key] || {label: key, count: 0, level: 0};
+        path.classList.remove('lvl-0', 'lvl-1', 'lvl-2', 'lvl-3');
+        path.classList.add('lvl-' + info.level);
+        path.addEventListener('mouseenter', () => {
+            if (outline) {
+                outline.setAttribute('d', path.getAttribute('d') || '');
+                outline.style.display = 'block';
+            }
+            const cnt = window.toFaDigits ? toFaDigits(info.count) : info.count;
+            tooltip.textContent = `${info.label}: ${cnt} مزون`;
+            tooltip.style.display = 'block';
+        });
+        path.addEventListener('mousemove', (e) => {
+            const rect = stage.getBoundingClientRect();
+            tooltip.style.left = (e.clientX - rect.left + 12) + 'px';
+            tooltip.style.top = (e.clientY - rect.top - 32) + 'px';
+        });
+        path.addEventListener('mouseleave', () => {
+            if (outline) outline.style.display = 'none';
+            tooltip.style.display = 'none';
+        });
+        path.addEventListener('click', () => filterHqProvince(key));
+    });
+})();
 function openHqAtelierModal(btn) {
     const d = btn.dataset;
     const form = document.getElementById('hq-at-form');
