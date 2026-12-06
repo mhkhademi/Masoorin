@@ -656,9 +656,20 @@
 }
 
 .iran-svg-prov:hover {
+    opacity: 0.9;
+}
+
+.iran-svg-hover-outline {
+    display: none;
+    fill: rgba(212, 175, 55, 0.16);
     stroke: var(--gold);
-    stroke-width: 2.4;
-    filter: brightness(1.12);
+    stroke-width: 2.6;
+    stroke-linejoin: round;
+}
+
+[data-theme="light"] .iran-svg-hover-outline {
+    fill: rgba(139, 38, 62, 0.10);
+    stroke: var(--wine);
 }
 
 [data-theme="light"] .iran-svg-prov.lvl-0 {

@@ -162,6 +162,7 @@
     if (!dataEl || !stage || !tooltip) return;
 
     const mapData = JSON.parse(dataEl.textContent || '{}');
+    const outline = document.getElementById('iran-svg-hover-outline');
     stage.querySelectorAll('.iran-svg-prov').forEach((path) => {
         const key = path.dataset.prov;
         const info = mapData[key] || {label: key, count: 0, level: 0};
@@ -169,7 +170,10 @@
         path.classList.add('lvl-' + info.level);
 
         path.addEventListener('mouseenter', () => {
-            path.parentNode.appendChild(path);
+            if (outline) {
+                outline.setAttribute('d', path.getAttribute('d') || '');
+                outline.style.display = 'block';
+            }
             const cnt = window.toFaDigits ? toFaDigits(info.count) : info.count;
             tooltip.textContent = `${info.label}: ${cnt} مزون`;
             tooltip.style.display = 'block';
@@ -177,9 +181,10 @@
         path.addEventListener('mousemove', (e) => {
             const rect = stage.getBoundingClientRect();
             tooltip.style.left = (e.clientX - rect.left + 12) + 'px';
-            tooltip.style.top = (e.clientY - rect.top - 28) + 'px';
+            tooltip.style.top = (e.clientY - rect.top - 32) + 'px';
         });
         path.addEventListener('mouseleave', () => {
+            if (outline) outline.style.display = 'none';
             tooltip.style.display = 'none';
         });
         path.addEventListener('click', () => {
