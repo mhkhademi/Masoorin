@@ -169,6 +169,7 @@
         path.classList.add('lvl-' + info.level);
 
         path.addEventListener('mouseenter', () => {
+            path.parentNode.appendChild(path);
             const cnt = window.toFaDigits ? toFaDigits(info.count) : info.count;
             tooltip.textContent = `${info.label}: ${cnt} مزون`;
             tooltip.style.display = 'block';
