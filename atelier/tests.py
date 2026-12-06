@@ -1260,3 +1260,85 @@ class MultiUserTeamTests(TestCase):
         self.client.force_login(self.owner)
         self.client.post(reverse("atelier:team_member_delete", args=[m1.id]))
         self.assertFalse(AtelierMember.objects.filter(id=m1.id).exists())
+
+
+class FittingReminderTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09125550001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون یادآور",
+            phone="09125550001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.customer = Customer.objects.create(
+            atelier=self.atelier, full_name="نرگس", phone="09125559999"
+        )
+
+    def test_24h_reminder_sends_once_and_skips_same_day_booking_or_invite(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        today = timezone.localdate()
+        tomorrow = today + timedelta(days=1)
+
+        # 1. Eligible order (booked 3 days ago for tomorrow)
+        eligible = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.customer,
+            garment_type="مانتو مجلسی",
+            status=Order.Status.READY_FOR_FITTING,
+            fitting_date=tomorrow,
+            fitting_time_slot=Order.FittingSlot.S16_18,
+            fitting_booked_at=timezone.now() - timedelta(days=3),
+        )
+
+        # 2. Customer booked tomorrow TODAY via public tracking link -> must be skipped
+        booked_today_order = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.customer,
+            garment_type="کت و دامن",
+            status=Order.Status.READY_FOR_FITTING,
+        )
+        self.client.post(
+            reverse("atelier:track_order", args=[booked_today_order.tracking_code]),
+            {"fitting_date": tomorrow.isoformat(), "fitting_time_slot": Order.FittingSlot.S10_12},
+        )
+        booked_today_order.refresh_from_db()
+        self.assertIsNotNone(booked_today_order.fitting_booked_at)
+
+        # 3. Fitting invite SMS sent TODAY -> must be skipped
+        invited_today_order = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.customer,
+            garment_type="پیراهن شب",
+            status=Order.Status.READY_FOR_FITTING,
+            fitting_date=tomorrow,
+            last_fitting_sms_sent_at=timezone.now(),
+        )
+
+        out = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_fitting_reminders", stdout=out)
+        output = out.getvalue()
+        self.assertIn("sent=1", output)
+        self.assertIn("skipped_recent=2", output)
+
+        eligible.refresh_from_db()
+        booked_today_order.refresh_from_db()
+        invited_today_order.refresh_from_db()
+        self.atelier.refresh_from_db()
+
+        self.assertIsNotNone(eligible.fitting_reminder_sent_at)
+        self.assertIsNone(booked_today_order.fitting_reminder_sent_at)
+        self.assertIsNone(invited_today_order.fitting_reminder_sent_at)
+        self.assertEqual(self.atelier.current_sms_used, 1)
+
+        # Running again does not resend
+        out2 = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_fitting_reminders", stdout=out2)
+        self.assertIn("sent=0", out2.getvalue())
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.current_sms_used, 1)

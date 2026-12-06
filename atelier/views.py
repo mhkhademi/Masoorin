@@ -384,7 +384,16 @@ def track_order(request, tracking_code):
             else:
                 order.fitting_date = chosen_date
                 order.fitting_time_slot = slot
-                order.save(update_fields=["fitting_date", "fitting_time_slot"])
+                order.fitting_booked_at = timezone.now()
+                order.fitting_reminder_sent_at = None
+                order.save(
+                    update_fields=[
+                        "fitting_date",
+                        "fitting_time_slot",
+                        "fitting_booked_at",
+                        "fitting_reminder_sent_at",
+                    ]
+                )
                 return redirect(f"{reverse('atelier:track_order', args=[order.tracking_code])}?booked=1")
 
     steps = [
@@ -736,6 +745,7 @@ def atelier_settings(request):
             atelier.address = address
             atelier.closed_weekdays = ",".join(dict.fromkeys(closed_raw))
             atelier.active_fitting_slots = ",".join(dict.fromkeys(slots_raw))
+            atelier.auto_fitting_reminder = "auto_fitting_reminder" in request.POST
             atelier.save(
                 update_fields=[
                     "name",
@@ -744,6 +754,7 @@ def atelier_settings(request):
                     "address",
                     "closed_weekdays",
                     "active_fitting_slots",
+                    "auto_fitting_reminder",
                 ]
             )
             saved = True
@@ -1274,6 +1285,8 @@ def edit_order(request, tracking_code):
     delivery_date = parse_jalali_or_iso(request.POST.get("delivery_date", ""))
     if fitting_date and delivery_date and delivery_date < fitting_date:
         delivery_date = fitting_date
+    if order.fitting_date != fitting_date:
+        order.fitting_reminder_sent_at = None
     order.fitting_date = fitting_date
     order.delivery_date = delivery_date
 

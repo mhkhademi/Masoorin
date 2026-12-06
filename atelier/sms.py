@@ -130,15 +130,21 @@ def send_fitting_sms(
     fitting_date_jalali: str = "",
     fitting_slot_display: str = "",
     tracking_url: str = "",
+    is_reminder: bool = False,
 ) -> tuple[bool, str]:
-    """Send a 1-click fitting invitation SMS to a customer."""
+    """Send a 1-click fitting invitation or 24h reminder SMS to a customer."""
     normalized = normalize_phone(phone)
     if not is_valid_iran_mobile(normalized):
         return False, "شماره موبایل مشتری معتبر نیست."
 
+    lead_line = (
+        f"یادآوری: فردا نوبت پرو سفارش «{garment_type}» شماست."
+        if is_reminder
+        else f"سفارش «{garment_type}» شما آماده پرو است."
+    )
     lines = [
         f"{customer_name} عزیز،",
-        f"سفارش «{garment_type}» شما آماده پرو است.",
+        lead_line,
     ]
     has_booked_slot = bool(fitting_date_jalali and fitting_slot_display)
     if has_booked_slot:

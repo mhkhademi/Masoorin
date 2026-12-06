@@ -86,6 +86,10 @@ class Atelier(models.Model):
         blank=True,
         verbose_name="بازه‌های ساعت کاری پرو",
     )
+    auto_fitting_reminder = models.BooleanField(
+        default=True,
+        verbose_name="یادآوری خودکار ۲۴ ساعته پرو",
+    )
     plan = models.CharField(
         max_length=20,
         choices=Plan.choices,
@@ -401,6 +405,12 @@ class Order(models.Model):
     )
     last_fitting_sms_sent_at = models.DateTimeField(
         null=True, blank=True, verbose_name="آخرین پیامک پرو"
+    )
+    fitting_booked_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="زمان رزرو پرو توسط مشتری"
+    )
+    fitting_reminder_sent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="زمان ارسال یادآوری ۲۴ ساعته پرو"
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 

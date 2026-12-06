@@ -91,6 +91,16 @@
             </div>
         </div>
 
+        <div class="m-group">
+            <label class="settings-check-pill" style="width:100%;justify-content:flex-start;">
+                <input type="checkbox" name="auto_fitting_reminder" value="1" {% if atelier.auto_fitting_reminder %}checked{% endif %}>
+                <span class="settings-check-box" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </span>
+                <span>ارسال خودکار پیامک یادآوری ۲۴ ساعت قبل از نوبت پرو (اگر مشتری همان روز نوبت فردا را رزرو یا پیامک دریافت کرده باشد، پیام تکراری ارسال نمی‌شود)</span>
+            </label>
+        </div>
+
         <button type="submit" class="btn btn-gold" style="width:100%;margin-top:6px;">ذخیره تنظیمات مزون</button>
     </form>
 </section>
