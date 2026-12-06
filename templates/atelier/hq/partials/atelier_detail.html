@@ -51,6 +51,14 @@
     </div>
     <div class="hq-meta-grid">
         <div class="hq-meta-cell">
+            <span>ارزش کل سفارش‌های مزون</span>
+            <strong style="color:var(--gold);">{{ orders_total_value|toman }} تومان</strong>
+        </div>
+        <div class="hq-meta-cell">
+            <span>دریافتی ثبت‌شده مزون</span>
+            <strong>{{ orders_collected_value|toman }} تومان</strong>
+        </div>
+        <div class="hq-meta-cell">
             <span>آخرین ثبت سفارش</span>
             <strong>{{ last_order_at|to_jalali|default:"هنوز سفارشی ثبت نشده" }}</strong>
         </div>

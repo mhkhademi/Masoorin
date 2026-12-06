@@ -970,7 +970,7 @@ class FounderHQTests(TestCase):
         self.assertEqual(self.client.get(hq_url).status_code, 403)
         self.assertEqual(
             self.client.post(
-                reverse("atelier:hq_atelier_update", args=[self.atelier.id]),
+                reverse("atelier:hq_atelier_update", args=[self.atelier.public_id]),
                 {"quick_action": "toggle_active"},
             ).status_code,
             403,
@@ -987,7 +987,7 @@ class FounderHQTests(TestCase):
 
         # Toggle suspend -> blocks atelier subscription
         self.client.post(
-            reverse("atelier:hq_atelier_update", args=[self.atelier.id]),
+            reverse("atelier:hq_atelier_update", args=[self.atelier.public_id]),
             {"quick_action": "toggle_active"},
         )
         self.atelier.refresh_from_db()
@@ -996,7 +996,7 @@ class FounderHQTests(TestCase):
 
         # Full update with Persian digits
         self.client.post(
-            reverse("atelier:hq_atelier_update", args=[self.atelier.id]),
+            reverse("atelier:hq_atelier_update", args=[self.atelier.public_id]),
             {
                 "name": "مزون الماس VIP",
                 "phone": "09123334455",
@@ -1014,19 +1014,23 @@ class FounderHQTests(TestCase):
         self.assertGreaterEqual(self.atelier.days_remaining, 29)
 
         # View dedicated read-only HQ atelier detail page (no private customer PII exposed)
-        Customer.objects.create(atelier=self.atelier, full_name="مشتری محرمانه", phone="09120001122")
-        detail_resp = self.client.get(reverse("atelier:hq_atelier_detail", args=[self.atelier.id]))
+        cust = Customer.objects.create(atelier=self.atelier, full_name="مشتری محرمانه", phone="09120001122")
+        Order.objects.create(atelier=self.atelier, customer=cust, garment_type="کت", total_price=3_400_000, deposit=1_000_000)
+        detail_url = reverse("atelier:hq_atelier_detail", args=[self.atelier.public_id])
+        self.assertTrue(self.atelier.public_id.startswith("A-"))
+        detail_resp = self.client.get(detail_url)
         self.assertEqual(detail_resp.status_code, 200)
         detail_html = detail_resp.content.decode("utf-8")
         self.assertIn("مزون الماس VIP", detail_html)
         self.assertIn("1 مشتری", detail_html)
+        self.assertIn("3,400,000", detail_html)
         self.assertNotIn("مشتری محرمانه", detail_html)
         self.assertNotIn("09120001122", detail_html)
 
         # Regular atelier owner cannot access HQ atelier detail page
         self.client.force_login(self.owner)
         self.assertEqual(
-            self.client.get(reverse("atelier:hq_atelier_detail", args=[self.atelier.id])).status_code,
+            self.client.get(detail_url).status_code,
             403,
         )
 

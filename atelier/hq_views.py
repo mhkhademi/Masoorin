@@ -350,9 +350,9 @@ def hq_home(request):
 
 @_superuser_required
 @require_POST
-def hq_atelier_update(request, atelier_id):
+def hq_atelier_update(request, public_id):
     """Update an atelier's plan, subscription days, SMS balance, or active status."""
-    atelier = get_object_or_404(Atelier, id=atelier_id)
+    atelier = get_object_or_404(Atelier, public_id=public_id.upper())
     quick = request.POST.get("quick_action", "").strip()
 
     if quick == "toggle_active":
@@ -438,10 +438,11 @@ def hq_atelier_search(request):
 
 
 @_superuser_required
-def hq_atelier_detail(request, atelier_id):
+def hq_atelier_detail(request, public_id):
     """Show comprehensive administrative profile, activity metrics, and payments for one atelier."""
-    atelier = get_object_or_404(Atelier.objects.select_related("owner"), id=atelier_id)
+    atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
     orders_qs = Order.objects.filter(atelier=atelier)
+    orders_agg = orders_qs.aggregate(total_val=Sum("total_price"), total_dep=Sum("deposit"))
     stage_breakdown = [
         {"label": label, "count": orders_qs.filter(status=val).count()}
         for val, label in Order.Status.choices
@@ -463,6 +464,8 @@ def hq_atelier_detail(request, atelier_id):
         "customers_count": Customer.objects.filter(atelier=atelier).count(),
         "orders_count": orders_qs.count(),
         "active_orders_count": orders_qs.exclude(status=Order.Status.DELIVERED).count(),
+        "orders_total_value": orders_agg["total_val"] or 0,
+        "orders_collected_value": orders_agg["total_dep"] or 0,
         "stage_breakdown": stage_breakdown,
         "payments": payments,
         "total_paid": total_paid,

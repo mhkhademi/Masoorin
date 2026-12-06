@@ -55,6 +55,14 @@ class Atelier(models.Model):
         verbose_name="مالک",
     )
     phone = models.CharField(max_length=15, verbose_name="شماره تماس")
+    public_id = models.CharField(
+        max_length=12,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="شناسه عمومی مزون",
+    )
     province = models.CharField(
         max_length=32,
         choices=Province.choices,
@@ -112,6 +120,12 @@ class Atelier(models.Model):
         verbose_name_plural = "مزون‌ها"
 
     def save(self, *args, **kwargs):
+        if not self.public_id:
+            while True:
+                code = f"A-{secrets.token_hex(4).upper()}"
+                if not Atelier.objects.filter(public_id=code).exists():
+                    self.public_id = code
+                    break
         if not self.pk and not self.trial_ends_at:
             self.trial_ends_at = timezone.now() + timedelta(days=14)
         super().save(*args, **kwargs)

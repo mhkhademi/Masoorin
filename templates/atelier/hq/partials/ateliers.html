@@ -125,7 +125,7 @@
                 <div class="hq-actions-row">
                     <button type="button"
                             class="hq-mini-btn is-primary"
-                            hx-get="{% url 'atelier:hq_atelier_detail' a.id %}"
+                            hx-get="{% url 'atelier:hq_atelier_detail' a.public_id %}"
                             hx-target="#hq-stage"
                             hx-swap="innerHTML"
                             hx-push-url="true">
@@ -133,7 +133,7 @@
                     </button>
                     <button type="button"
                             class="hq-mini-btn"
-                            data-id="{{ a.id }}"
+                            data-id="{{ a.public_id }}"
                             data-name="{{ a.name }}"
                             data-phone="{{ a.phone }}"
                             data-province="{{ a.province }}"
@@ -170,7 +170,7 @@
             <div class="hq-actions-row">
                 <button type="button"
                         class="hq-mini-btn"
-                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.public_id %}"
                         hx-vals='{"quick_action": "add_7_days"}'
                         hx-include="#hq-atelier-filter, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
@@ -180,7 +180,7 @@
                 </button>
                 <button type="button"
                         class="hq-mini-btn"
-                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.public_id %}"
                         hx-vals='{"quick_action": "add_50_sms"}'
                         hx-include="#hq-atelier-filter, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
@@ -190,7 +190,7 @@
                 </button>
                 <button type="button"
                         class="hq-mini-btn"
-                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.public_id %}"
                         hx-vals='{"quick_action": "reset_monthly_sms"}'
                         hx-include="#hq-atelier-filter, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
@@ -200,7 +200,7 @@
                 </button>
                 <button type="button"
                         class="hq-mini-btn {% if a.is_active %}is-danger{% else %}is-primary{% endif %}"
-                        hx-post="{% url 'atelier:hq_atelier_update' a.id %}"
+                        hx-post="{% url 'atelier:hq_atelier_update' a.public_id %}"
                         hx-vals='{"quick_action": "toggle_active"}'
                         hx-include="#hq-atelier-filter, .search-input"
                         hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
