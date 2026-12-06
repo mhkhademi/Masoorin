@@ -5,15 +5,18 @@
     <div class="fitting-sms-info">
         <span>ارسال پیامک دعوت به پرو ناموفق بود: {{ sms_error }}</span>
     </div>
-    <button type="button"
-            class="fitting-sms-action-btn"
-            hx-post="{% url 'atelier:send_fitting_sms' order.tracking_code %}"
-            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-            hx-target="#fitting-sms-wrap-{{ order.id }}"
-            hx-swap="outerHTML"
-            hx-disabled-elt="this">
-        <span>تلاش مجدد</span>
-    </button>
+    <div style="display:flex;align-items:center;gap:6px;">
+        <a href="{% url 'atelier:subscription_page' %}" class="fitting-sms-action-btn" style="text-decoration:none;">ارتقا / خرید بسته</a>
+        <button type="button"
+                class="fitting-sms-action-btn"
+                hx-post="{% url 'atelier:send_fitting_sms' order.tracking_code %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#fitting-sms-wrap-{{ order.id }}"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this">
+            <span>تلاش مجدد</span>
+        </button>
+    </div>
     {% elif sms_just_sent or order.last_fitting_sms_sent_at %}
     <div class="fitting-sms-info" title="آخرین ارسال: {{ order.last_fitting_sms_sent_at|to_jalali }}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>

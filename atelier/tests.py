@@ -748,3 +748,20 @@ class OrderPaymentAndOOBTests(TestCase):
         self.atelier.save(update_fields=["plan", "subscription_ends_at"])
         html_paid = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
         self.assertIn("تا پایان پلن شروع باقی مانده", html_paid)
+
+    def test_dashboard_shows_low_and_empty_sms_quota_nudge(self):
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = timezone.now() + timedelta(days=20)
+        self.atelier.sms_quota_month = timezone.localdate().strftime("%Y-%m")
+        self.atelier.sms_sent_count = 45  # 5 remaining
+        self.atelier.save(
+            update_fields=["plan", "subscription_ends_at", "sms_quota_month", "sms_sent_count"]
+        )
+
+        low_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("فقط 5 پیامک از سهمیه شما باقی مانده است", low_html)
+
+        self.atelier.sms_sent_count = 50  # 0 remaining
+        self.atelier.save(update_fields=["sms_sent_count"])
+        empty_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("سهمیه پیامک شما به پایان رسیده است", empty_html)

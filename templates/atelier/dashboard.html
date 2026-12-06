@@ -46,6 +46,17 @@
 </div>
 {% endif %}
 
+{% if atelier and atelier.has_active_subscription and atelier.sms_remaining <= 10 %}
+<div class="settings-alert {% if atelier.sms_remaining == 0 %}is-error{% else %}is-warning{% endif %}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    {% if atelier.sms_remaining == 0 %}
+    <span>سهمیه پیامک شما به پایان رسیده است؛ پیامک دعوت به پرو تا زمان ارتقا یا خرید بسته ارسال نمی‌شود.</span>
+    {% else %}
+    <span>فقط {{ atelier.sms_remaining }} پیامک از سهمیه شما باقی مانده است — برای جلوگیری از توقف اطلاع‌رسانی، بسته پیامکی یا پلن بالاتر تهیه کنید.</span>
+    {% endif %}
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">ارتقا / خرید بسته پیامک ←</a>
+</div>
+{% endif %}
+
 {% include "atelier/partials/dashboard_stats.html" %}
 
 <div class="cockpit-grid">
