@@ -65,9 +65,18 @@
                 <div class="sub-plan-sub">{{ p.subtitle }}</div>
                 <div class="sub-plan-price">
                     <strong class="sub-price-val"
-                            data-monthly="{{ p.monthly_price|toman }}"
-                            data-yearly="{{ p.yearly_price|toman }}">{{ p.monthly_price|toman }}</strong>
+                            data-monthly="{{ p.m_payable|toman }}"
+                            data-yearly="{{ p.y_payable|toman }}">{{ p.m_payable|toman }}</strong>
                     <span class="sub-price-unit">تومان / ماه</span>
+                    <div class="sub-credit-note"
+                         data-monthly-credit="{{ p.m_credit|toman }}"
+                         data-yearly-credit="{{ p.y_credit|toman }}"
+                         data-monthly-orig="{{ p.monthly_price|toman }}"
+                         data-yearly-orig="{{ p.yearly_price|toman }}"
+                         style="{% if not p.m_credit %}display:none;{% endif %}font-size:11.5px;color:var(--gold);font-weight:700;margin-top:4px;">
+                        <span class="sub-orig-strike" style="text-decoration:line-through;color:var(--text-muted);margin-left:6px;">{{ p.monthly_price|toman }}</span>
+                        <span class="sub-credit-text">کسر {{ p.m_credit|toman }} تومان اعتبار مانده</span>
+                    </div>
                 </div>
                 <ul class="sub-features">
                     {% for f in p.features %}
@@ -80,9 +89,15 @@
                 {% csrf_token %}
                 <input type="hidden" name="plan" value="{{ p.key }}">
                 <input type="hidden" name="billing_cycle" class="sub-cycle-input" value="monthly">
-                <button type="submit" class="btn {% if p.featured %}btn-gold{% else %}btn-outline{% endif %}" style="width:100%;">
-                    {% if atelier.plan == p.key %}تمدید {{ p.name }}{% else %}انتخاب و پرداخت{% endif %}
+                {% if not p.allowed %}
+                <button type="button" class="btn btn-outline" style="width:100%;opacity:0.5;cursor:not-allowed;" disabled>
+                    پس از پایان دوره فعلی
                 </button>
+                {% else %}
+                <button type="submit" class="btn {% if p.featured %}btn-gold{% else %}btn-outline{% endif %}" style="width:100%;">
+                    {% if p.action == "upgrade" %}ارتقا به {{ p.name }}{% elif p.action == "renew" %}تمدید {{ p.name }}{% else %}انتخاب و پرداخت{% endif %}
+                </button>
+                {% endif %}
             </form>
         </div>
         {% endfor %}
@@ -164,10 +179,24 @@ function setSubCycle(cycle) {
     document.getElementById('cycle-yearly-btn').classList.toggle('active', cycle === 'yearly');
     document.querySelectorAll('.sub-cycle-input').forEach(inp => inp.value = cycle);
     document.querySelectorAll('.sub-price-val').forEach(el => {
-        el.textContent = cycle === 'yearly' ? el.dataset.yearly : el.dataset.monthly;
+        const raw = cycle === 'yearly' ? el.dataset.yearly : el.dataset.monthly;
+        el.textContent = window.toFaDigits ? toFaDigits(raw) : raw;
     });
     document.querySelectorAll('.sub-price-unit').forEach(el => {
         el.textContent = cycle === 'yearly' ? 'تومان / سال' : 'تومان / ماه';
+    });
+    document.querySelectorAll('.sub-credit-note').forEach(box => {
+        const cred = cycle === 'yearly' ? box.dataset.yearlyCredit : box.dataset.monthlyCredit;
+        const orig = cycle === 'yearly' ? box.dataset.yearlyOrig : box.dataset.monthlyOrig;
+        if (cred && cred !== '0' && cred !== '۰') {
+            box.style.display = 'block';
+            const strikeEl = box.querySelector('.sub-orig-strike');
+            const textEl = box.querySelector('.sub-credit-text');
+            if (strikeEl) strikeEl.textContent = window.toFaDigits ? toFaDigits(orig) : orig;
+            if (textEl) textEl.textContent = `کسر ${window.toFaDigits ? toFaDigits(cred) : cred} تومان اعتبار مانده`;
+        } else {
+            box.style.display = 'none';
+        }
     });
 }
 </script>

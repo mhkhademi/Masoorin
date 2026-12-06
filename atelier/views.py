@@ -13,8 +13,8 @@ from django.views.decorators.http import require_POST
 from .gateways import (
     SMS_PACKS,
     SUBSCRIPTION_PLANS,
+    calculate_plan_checkout,
     get_active_gateway_name,
-    get_plan_amount,
     get_sms_pack,
     request_gateway_payment,
     verify_gateway_payment,
@@ -716,12 +716,27 @@ def subscription_page(request):
         return redirect("atelier:dashboard")
 
     payments = atelier.subscription_payments.all()[:15]
+    plans_ctx = []
+    for p in SUBSCRIPTION_PLANS.values():
+        m_info = calculate_plan_checkout(atelier, p["key"], "monthly")
+        y_info = calculate_plan_checkout(atelier, p["key"], "yearly")
+        plans_ctx.append(
+            {
+                **p,
+                "action": m_info["action"],
+                "allowed": m_info["allowed"],
+                "m_payable": m_info["payable_amount"],
+                "m_credit": m_info["credit"],
+                "y_payable": y_info["payable_amount"],
+                "y_credit": y_info["credit"],
+            }
+        )
     return render(
         request,
         "atelier/subscription.html",
         {
             "atelier": atelier,
-            "plans": list(SUBSCRIPTION_PLANS.values()),
+            "plans": plans_ctx,
             "sms_packs": list(SMS_PACKS.values()),
             "payments": payments,
             "gateway_name": get_active_gateway_name(),
@@ -762,15 +777,16 @@ def subscription_checkout(request):
         if billing_cycle not in ("monthly", "yearly"):
             billing_cycle = "monthly"
 
-        amount = get_plan_amount(plan_key, billing_cycle)
-        if amount <= 0:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پلن+انتخاب‌شده+معتبر+نیست.")
+        info = calculate_plan_checkout(atelier, plan_key, billing_cycle)
+        if not info["allowed"]:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={info['error']}")
 
         payment = SubscriptionPayment.objects.create(
             atelier=atelier,
             plan=plan_key,
             billing_cycle=billing_cycle,
-            amount=amount,
+            amount=info["payable_amount"],
+            is_upgrade=(info["action"] == "upgrade"),
             gateway=gateway,
         )
         desc = f"اشتراک {SUBSCRIPTION_PLANS[plan_key]['name']} - {atelier.name}"
@@ -829,10 +845,14 @@ def subscription_callback(request):
             sms_cycle_label = "بدون انقضا"
             sms_expires_label = "دائمی (بدون انقضا)"
         else:
-            base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
             days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
+            if payment.is_upgrade:
+                # Prorated credit already discounted remaining days, so new period starts now
+                atelier.subscription_ends_at = now + timedelta(days=days)
+            else:
+                base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+                atelier.subscription_ends_at = base_end + timedelta(days=days)
             atelier.plan = payment.plan
-            atelier.subscription_ends_at = base_end + timedelta(days=days)
             atelier.save(update_fields=["plan", "subscription_ends_at"])
             sms_plan_label = atelier.get_plan_display()
             sms_cycle_label = payment.get_billing_cycle_display()

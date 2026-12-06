@@ -443,6 +443,7 @@ class SubscriptionPayment(models.Model):
     sms_pack_count = models.PositiveIntegerField(
         default=0, verbose_name="تعداد پیامک بسته"
     )
+    is_upgrade = models.BooleanField(default=False, verbose_name="ارتقای پلن")
     amount = models.PositiveIntegerField(verbose_name="مبلغ (تومان)")
     gateway = models.CharField(max_length=30, default="sandbox", verbose_name="درگاه")
     authority = models.CharField(

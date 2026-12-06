@@ -656,3 +656,52 @@ class OrderPaymentAndOOBTests(TestCase):
         self.atelier.refresh_from_db()
         self.assertEqual(self.atelier.extra_sms_balance, 99)
         self.assertEqual(self.atelier.sms_remaining, 99)
+
+    def test_prorated_upgrade_discounts_remaining_days_and_blocks_downgrade(self):
+        # Active Starter plan with ~15 days remaining (paid 490,000)
+        now = timezone.now()
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = now + timedelta(days=15)
+        self.atelier.save(update_fields=["plan", "subscription_ends_at"])
+        SubscriptionPayment.objects.create(
+            atelier=self.atelier,
+            plan=Atelier.Plan.STARTER,
+            billing_cycle="monthly",
+            amount=490_000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=now - timedelta(days=15),
+        )
+
+        # Upgrade Starter -> Pro: 790,000 - (15 * 490,000 / 30 = 245,000) = 545,000
+        checkout_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly"},
+        )
+        self.assertEqual(checkout_resp.status_code, 302)
+        upgrade_pay = SubscriptionPayment.objects.filter(
+            atelier=self.atelier, plan=Atelier.Plan.PRO
+        ).first()
+        self.assertIsNotNone(upgrade_pay)
+        self.assertTrue(upgrade_pay.is_upgrade)
+        self.assertEqual(upgrade_pay.amount, 545_000)
+
+        # Callback activates Pro for 30 days from NOW (not 15 + 30 = 45 days)
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(checkout_resp["Location"])
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.plan, Atelier.Plan.PRO)
+        self.assertLessEqual(self.atelier.days_remaining, 31)
+        self.assertGreaterEqual(self.atelier.days_remaining, 29)
+
+        # Downgrade Pro -> Starter is blocked server-side while active
+        bad_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.STARTER, "billing_cycle": "monthly"},
+        )
+        self.assertEqual(bad_resp.status_code, 302)
+        self.assertEqual(
+            SubscriptionPayment.objects.filter(
+                atelier=self.atelier, status=SubscriptionPayment.Status.PENDING
+            ).count(),
+            0,
+        )

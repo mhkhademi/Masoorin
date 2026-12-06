@@ -80,6 +80,86 @@ def get_sms_pack(pack_key: str) -> dict | None:
     return SMS_PACKS.get(pack_key)
 
 
+PLAN_RANK = {"trial": 0, "starter": 1, "pro": 2, "business": 3}
+
+
+def calculate_plan_checkout(atelier, target_plan_key: str, billing_cycle: str) -> dict:
+    """Calculate upgrade/renewal eligibility, prorated credit, and final payable amount."""
+    base_price = get_plan_amount(target_plan_key, billing_cycle)
+    if base_price <= 0 or target_plan_key not in PLAN_RANK:
+        return {
+            "allowed": False,
+            "action": "blocked",
+            "base_price": 0,
+            "credit": 0,
+            "payable_amount": 0,
+            "error": "پلن انتخاب‌شده معتبر نیست.",
+        }
+
+    cur_plan = getattr(atelier, "plan", "trial")
+    has_active = bool(getattr(atelier, "has_active_subscription", False))
+    cur_rank = PLAN_RANK.get(cur_plan, 0)
+    target_rank = PLAN_RANK[target_plan_key]
+
+    if has_active and cur_plan != "trial":
+        if target_rank < cur_rank:
+            return {
+                "allowed": False,
+                "action": "blocked",
+                "base_price": base_price,
+                "credit": 0,
+                "payable_amount": base_price,
+                "error": "تغییر به پلن پایین‌تر تا پایان دوره فعلی امکان‌پذیر نیست.",
+            }
+        if target_rank == cur_rank:
+            return {
+                "allowed": True,
+                "action": "renew",
+                "base_price": base_price,
+                "credit": 0,
+                "payable_amount": base_price,
+                "error": "",
+            }
+        # Upgrade from active paid plan: prorate remaining days as cash credit
+        last_paid = (
+            atelier.subscription_payments.filter(status="paid", sms_pack_count=0)
+            .order_by("-paid_at")
+            .first()
+        )
+        cur_plan_info = SUBSCRIPTION_PLANS.get(cur_plan, {})
+        if last_paid and last_paid.billing_cycle == "yearly":
+            daily_rate = last_paid.amount / 365
+            max_credit = last_paid.amount
+        else:
+            default_monthly = cur_plan_info.get("monthly_price", 0)
+            paid_base = last_paid.amount if last_paid else default_monthly
+            daily_rate = default_monthly / 30 if default_monthly else (paid_base / 30)
+            max_credit = paid_base
+
+        credit = min(
+            int(daily_rate * atelier.days_remaining),
+            max_credit,
+            max(base_price - 1_000, 0),
+        )
+        return {
+            "allowed": True,
+            "action": "upgrade",
+            "base_price": base_price,
+            "credit": credit,
+            "payable_amount": base_price - credit,
+            "error": "",
+        }
+
+    return {
+        "allowed": True,
+        "action": "activate",
+        "base_price": base_price,
+        "credit": 0,
+        "payable_amount": base_price,
+        "error": "",
+    }
+
+
 def get_active_gateway_name() -> str:
     """Return 'zarinpal' when merchant ID is configured, otherwise 'sandbox'."""
     merchant_id = getattr(settings, "ZARINPAL_MERCHANT_ID", "").strip()
