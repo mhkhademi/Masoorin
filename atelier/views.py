@@ -468,11 +468,12 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
 
     qs = Order.objects.filter(atelier=atelier).select_related("customer")
     if q:
+        code_q = q.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
         qs = qs.filter(
             Q(customer__full_name__icontains=q)
-            | Q(customer__phone__icontains=q)
+            | Q(customer__phone__icontains=normalize_phone(q) or q)
             | Q(garment_type__icontains=q)
-            | Q(tracking_code__icontains=q)
+            | Q(tracking_code__icontains=code_q)
         )
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)
@@ -653,11 +654,12 @@ def orders_export_csv(request):
     status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
     qs = Order.objects.filter(atelier=atelier).select_related("customer")
     if q:
+        code_q = q.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
         qs = qs.filter(
             Q(customer__full_name__icontains=q)
-            | Q(customer__phone__icontains=q)
+            | Q(customer__phone__icontains=normalize_phone(q) or q)
             | Q(garment_type__icontains=q)
-            | Q(tracking_code__icontains=q)
+            | Q(tracking_code__icontains=code_q)
         )
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)

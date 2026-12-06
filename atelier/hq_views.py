@@ -315,8 +315,16 @@ def _build_system_context():
     }
 
 
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def _to_ascii_digits(value: str) -> str:
+    return (value or "").translate(_PERSIAN_DIGITS).strip()
+
+
 def _build_support_context(request):
     raw_q = request.GET.get("q", "").strip()
+    code_q = _to_ascii_digits(raw_q)
     norm_q = normalize_phone(raw_q).strip()
     orders = []
     customers = []
@@ -327,8 +335,8 @@ def _build_support_context(request):
         orders = list(
             Order.objects.select_related("atelier", "customer")
             .filter(
-                Q(tracking_code__icontains=raw_q)
-                | Q(customer__public_id__icontains=raw_q)
+                Q(tracking_code__icontains=code_q)
+                | Q(customer__public_id__icontains=code_q)
                 | Q(customer__phone__icontains=norm_q)
                 | Q(customer__full_name__icontains=raw_q)
                 | Q(garment_type__icontains=raw_q)
@@ -339,7 +347,7 @@ def _build_support_context(request):
             Customer.objects.select_related("atelier")
             .annotate(orders_count=Count("orders"))
             .filter(
-                Q(public_id__icontains=raw_q)
+                Q(public_id__icontains=code_q)
                 | Q(phone__icontains=norm_q)
                 | Q(full_name__icontains=raw_q)
             )
@@ -348,7 +356,7 @@ def _build_support_context(request):
         ateliers = list(
             Atelier.objects.select_related("owner")
             .filter(
-                Q(public_id__icontains=raw_q)
+                Q(public_id__icontains=code_q)
                 | Q(phone__icontains=norm_q)
                 | Q(name__icontains=raw_q)
             )
