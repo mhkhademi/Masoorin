@@ -1530,3 +1530,14 @@ class SearchAndHistoryTests(TestCase):
 
         hq_search = self.client.get(reverse("atelier:hq_atelier_search"), {"q": self.atelier.public_id})
         self.assertContains(hq_search, "مزون جستجو")
+
+        # HQ Support tab lookup by order tracking_code, customer public_id, and atelier public_id
+        sup_order = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.order.tracking_code})
+        self.assertContains(sup_order, self.order.tracking_code)
+        self.assertContains(sup_order, f"/admin/atelier/order/{self.order.id}/change/")
+
+        sup_cust = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.cust.public_id})
+        self.assertContains(sup_cust, self.cust.public_id)
+
+        sup_atelier = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.atelier.public_id})
+        self.assertContains(sup_atelier, "مزون جستجو")

@@ -315,6 +315,55 @@ def _build_system_context():
     }
 
 
+def _build_support_context(request):
+    raw_q = request.GET.get("q", "").strip()
+    norm_q = normalize_phone(raw_q).strip()
+    orders = []
+    customers = []
+    ateliers = []
+    searched = len(raw_q) >= 2
+
+    if searched:
+        orders = list(
+            Order.objects.select_related("atelier", "customer")
+            .filter(
+                Q(tracking_code__icontains=raw_q)
+                | Q(customer__public_id__icontains=raw_q)
+                | Q(customer__phone__icontains=norm_q)
+                | Q(customer__full_name__icontains=raw_q)
+                | Q(garment_type__icontains=raw_q)
+            )
+            .order_by("-created_at")[:15]
+        )
+        customers = list(
+            Customer.objects.select_related("atelier")
+            .annotate(orders_count=Count("orders"))
+            .filter(
+                Q(public_id__icontains=raw_q)
+                | Q(phone__icontains=norm_q)
+                | Q(full_name__icontains=raw_q)
+            )
+            .order_by("-created_at")[:15]
+        )
+        ateliers = list(
+            Atelier.objects.select_related("owner")
+            .filter(
+                Q(public_id__icontains=raw_q)
+                | Q(phone__icontains=norm_q)
+                | Q(name__icontains=raw_q)
+            )
+            .order_by("-created_at")[:10]
+        )
+
+    return {
+        "support_q": raw_q,
+        "searched": searched,
+        "support_orders": orders,
+        "support_customers": customers,
+        "support_ateliers": ateliers,
+    }
+
+
 def _render_hq_tab(request, tab: str, extra_ctx=None):
     builders = {
         "overview": lambda: _build_overview_context(),
@@ -322,6 +371,7 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
         "payments": lambda: _build_payments_context(request),
         "promos": lambda: _build_promos_context(),
         "consultations": lambda: _build_consultations_context(request),
+        "support": lambda: _build_support_context(request),
         "system": lambda: _build_system_context(),
     }
     if tab not in builders:
