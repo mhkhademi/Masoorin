@@ -1342,3 +1342,59 @@ class FittingReminderTests(TestCase):
         self.assertIn("sent=0", out2.getvalue())
         self.atelier.refresh_from_db()
         self.assertEqual(self.atelier.current_sms_used, 1)
+
+
+class CustomerEditAndExportTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09126660001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون صادرات",
+            phone="09126660001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.c1 = Customer.objects.create(atelier=self.atelier, full_name="مریم اول", phone="09126661111")
+        self.c2 = Customer.objects.create(atelier=self.atelier, full_name="مریم دوم", phone="09126662222")
+        self.o1 = Order.objects.create(
+            atelier=self.atelier, customer=self.c1, garment_type="کت مجلسی", total_price=2_000_000, deposit=500_000
+        )
+
+    def test_customer_profile_edit_validation_and_business_csv_export(self):
+        self.client.force_login(self.owner)
+        url = reverse("atelier:customer_detail", args=[self.c1.public_id])
+
+        # Reject duplicate phone of c2
+        resp_dup = self.client.post(
+            url, {"full_name": "مریم ویرایش", "phone": "۰۹۱۲۶۶۶۲۲۲۲"}, follow=True
+        )
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.phone, "09126661111")
+        self.assertIn("مشتری دیگری با این شماره", resp_dup.content.decode("utf-8"))
+
+        # Reject owner's own phone
+        resp_own = self.client.post(
+            url, {"full_name": "مریم ویرایش", "phone": "09126660001"}, follow=True
+        )
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.phone, "09126661111")
+        self.assertIn("شماره موبایل خود مزون", resp_own.content.decode("utf-8"))
+
+        # Valid edit updates name and phone
+        self.client.post(url, {"full_name": "مریم بهار", "phone": "09126663333", "bust": "94"})
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.full_name, "مریم بهار")
+        self.assertEqual(self.c1.phone, "09126663333")
+
+        # CSV export blocked on PRO, allowed on BUSINESS
+        export_url = reverse("atelier:orders_export")
+        self.assertEqual(self.client.get(export_url).status_code, 403)
+
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+        csv_resp = self.client.get(export_url)
+        self.assertEqual(csv_resp.status_code, 200)
+        csv_text = csv_resp.content.decode("utf-8-sig")
+        self.assertIn(self.o1.tracking_code, csv_text)
+        self.assertIn("مریم بهار", csv_text)
+        self.assertIn("1500000", csv_text)

@@ -190,6 +190,10 @@ class Atelier(models.Model):
         return self.has_active_subscription and self.plan == self.Plan.BUSINESS
 
     @property
+    def can_export_excel(self) -> bool:
+        return self.has_active_subscription and self.plan == self.Plan.BUSINESS
+
+    @property
     def max_users_limit(self) -> int:
         return 5 if self.plan == self.Plan.BUSINESS else 1
 

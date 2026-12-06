@@ -15,7 +15,10 @@
         <h1 class="cockpit-title">همه سفارش‌های {{ atelier.name|default:"مزون" }}</h1>
         <div class="cockpit-sub">جستجو، فیلتر وضعیت و مدیریت تمام سفارش‌ها</div>
     </div>
-    <div class="cockpit-actions">
+    <div class="cockpit-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        {% if atelier.can_export_excel %}
+        <button type="button" class="btn btn-gold" onclick="exportOrdersCsv()">خروجی اکسل (CSV)</button>
+        {% endif %}
         <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
     </div>
 </section>
@@ -57,6 +60,11 @@ function filterOrders(btn, statusVal) {
     document.getElementById('status-filter-input').value = statusVal;
     const q = document.querySelector('.search-input').value;
     htmx.ajax('GET', `{% url 'atelier:orders_page' %}?status=${encodeURIComponent(statusVal)}&q=${encodeURIComponent(q)}`, '#orders-list');
+}
+function exportOrdersCsv() {
+    const statusVal = document.getElementById('status-filter-input').value || '';
+    const q = (document.querySelector('.search-input') && document.querySelector('.search-input').value) || '';
+    window.location.href = `{% url 'atelier:orders_export' %}?status=${encodeURIComponent(statusVal)}&q=${encodeURIComponent(q)}`;
 }
 </script>
 {% endblock %}

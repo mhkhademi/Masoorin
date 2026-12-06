@@ -24,11 +24,28 @@
 
 <div class="profile-grid">
     <section class="profile-card">
-        <h2 class="profile-card-title">اندازه‌های ثبت‌شده و ویرایش</h2>
+        <h2 class="profile-card-title">مشخصات، اندازه‌ها و ویرایش</h2>
+        {% if messages %}
+            {% for message in messages %}
+            <div style="margin-bottom:12px;padding:10px 12px;border-radius:10px;font-size:13px;border:1px solid {% if 'error' in message.tags %}rgba(224,90,90,0.4);background:rgba(224,90,90,0.08);color:#e05a5a{% else %}rgba(76,175,80,0.4);background:rgba(76,175,80,0.08);color:#4caf50{% endif %};">
+                {{ message }}
+            </div>
+            {% endfor %}
+        {% endif %}
         <form method="post">
             {% csrf_token %}
             <div class="mannequin-split">
                 <div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+                        <div class="m-box" style="padding:8px 10px;">
+                            <div class="m-box-head"><span>نام مشتری</span></div>
+                            <input type="text" name="full_name" value="{{ customer.full_name }}" required style="text-align:right;font-size:14px;">
+                        </div>
+                        <div class="m-box" style="padding:8px 10px;">
+                            <div class="m-box-head"><span>شماره موبایل</span></div>
+                            <input type="tel" name="phone" value="{{ customer.phone }}" dir="ltr" required style="text-align:left;font-size:14px;">
+                        </div>
+                    </div>
                     <div class="m-grid">
                         <div class="m-box">
                             <div class="m-box-head"><span>دور سینه</span><span>cm</span></div>

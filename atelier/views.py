@@ -1,3 +1,4 @@
+import csv
 import random
 from datetime import date, timedelta
 from urllib.parse import urlparse
@@ -636,6 +637,67 @@ def orders_page(request):
             **_dashboard_orders_context(atelier, q, status_filter),
         },
     )
+
+
+@login_required
+def orders_export_csv(request):
+    """Export filtered atelier orders as UTF-8 BOM CSV (Excel-compatible) for Business plan."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier:
+        return redirect("atelier:dashboard")
+    if not atelier.can_export_excel:
+        return HttpResponse("خروجی اکسل ویژه پلن ویژه است.", status=403)
+
+    q = request.GET.get("q", "").strip()
+    status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
+    qs = Order.objects.filter(atelier=atelier).select_related("customer")
+    if q:
+        qs = qs.filter(
+            Q(customer__full_name__icontains=q)
+            | Q(customer__phone__icontains=q)
+            | Q(garment_type__icontains=q)
+        )
+    if status_filter in dict(Order.Status.choices):
+        qs = qs.filter(status=status_filter)
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    response["Content-Disposition"] = 'attachment; filename="masoorin-orders.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "کد پیگیری",
+            "نام مشتری",
+            "شماره موبایل",
+            "نوع لباس",
+            "وضعیت",
+            "تاریخ پرو",
+            "ساعت پرو",
+            "تاریخ تحویل",
+            "مبلغ کل (تومان)",
+            "بیعانه (تومان)",
+            "مانده حساب (تومان)",
+            "تاریخ ثبت",
+        ]
+    )
+    for o in qs:
+        writer.writerow(
+            [
+                o.tracking_code,
+                o.customer.full_name,
+                o.customer.phone,
+                o.garment_type,
+                o.get_status_display(),
+                to_jalali(o.fitting_date) if o.fitting_date else "",
+                o.get_fitting_time_slot_display() if o.fitting_time_slot else "",
+                to_jalali(o.delivery_date) if o.delivery_date else "",
+                o.total_price,
+                o.deposit,
+                o.remaining_balance,
+                to_jalali(o.created_at),
+            ]
+        )
+    return response
 
 
 def _dashboard_customers_context(atelier, q="", filter_type=""):
@@ -1461,14 +1523,39 @@ def customer_detail(request, public_id):
         blocked = _require_active_subscription(request, atelier)
         if blocked:
             return blocked
+
+        full_name = request.POST.get("full_name", customer.full_name).strip()
+        raw_phone = request.POST.get("phone", customer.phone)
+        phone = normalize_phone(raw_phone)
         notes = request.POST.get("notes", "").strip()
+
+        if not full_name or not is_valid_iran_mobile(phone):
+            messages.error(request, "نام مشتری و شماره موبایل معتبر را وارد کنید.")
+            return redirect("atelier:customer_detail", public_id=customer.public_id)
+
+        owner_phones = {
+            normalize_phone(p)
+            for p in (atelier.phone, getattr(atelier.owner, "username", ""))
+            if p
+        }
+        if phone in owner_phones:
+            messages.error(request, "شماره موبایل خود مزون یا مدیر مزون را نمی‌توانید به‌عنوان مشتری همین مزون ثبت کنید.")
+            return redirect("atelier:customer_detail", public_id=customer.public_id)
+
+        if Customer.objects.filter(atelier=atelier, phone=phone).exclude(id=customer.id).exists():
+            messages.error(request, "مشتری دیگری با این شماره موبایل قبلاً در مزون شما ثبت شده است.")
+            return redirect("atelier:customer_detail", public_id=customer.public_id)
+
         measure_fields = {
             f: request.POST.get(f) or None
             for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
         }
         Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+        customer.full_name = full_name
+        customer.phone = phone
         customer.notes = notes
-        customer.save(update_fields=["notes"])
+        customer.save(update_fields=["full_name", "phone", "notes"])
+        messages.success(request, "اطلاعات و اندازه‌های مشتری به‌روزرسانی شد.")
         return redirect("atelier:customer_detail", public_id=customer.public_id)
 
     measurement = customer.measurements.first()

@@ -28,6 +28,7 @@ urlpatterns = [
     path("auth/reset/verify/", views.reset_verify_otp, name="reset_verify_otp"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/orders/", views.orders_page, name="orders_page"),
+    path("dashboard/orders/export/", views.orders_export_csv, name="orders_export"),
     path("dashboard/customers/", views.customers_page, name="customers_page"),
     path("dashboard/settings/", views.atelier_settings, name="atelier_settings"),
     path("dashboard/settings/team/add/", views.team_member_add, name="team_member_add"),
