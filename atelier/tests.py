@@ -820,3 +820,127 @@ class OrderPaymentAndOOBTests(TestCase):
         )
         self.assertFalse(reuse_resp.json()["ok"])
         self.assertIn("قبلاً", reuse_resp.json()["error"])
+
+    def test_renewal_extends_existing_days_and_callback_replay_is_idempotent(self):
+        now = timezone.now()
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = now + timedelta(days=10)
+        self.atelier.save(update_fields=["plan", "subscription_ends_at"])
+
+        promo = PromoCode.objects.create(
+            code="CAP1M",
+            discount_percent=25,
+            max_discount_amount=1_000_000,
+            applies_to=PromoCode.AppliesTo.ALL,
+        )
+
+        # Renew Starter monthly -> 10 + 30 = 40 days, no proration credit
+        renew_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.STARTER, "billing_cycle": "monthly"},
+        )
+        self.assertEqual(renew_resp.status_code, 302)
+        renew_pay = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertFalse(renew_pay.is_upgrade)
+        self.assertEqual(renew_pay.amount, 490_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(renew_resp["Location"])
+            # Replay same callback -> must NOT extend another 30 days
+            self.client.get(renew_resp["Location"])
+
+        self.atelier.refresh_from_db()
+        self.assertGreaterEqual(self.atelier.days_remaining, 39)
+        self.assertLessEqual(self.atelier.days_remaining, 41)
+
+        # Upgrade Starter -> Pro Yearly (7,500,000 - credit) with capped promo (1,000,000 max)
+        up_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "yearly", "promo_code": "CAP1M"},
+        )
+        self.assertEqual(up_resp.status_code, 302)
+        up_pay = SubscriptionPayment.objects.filter(atelier=self.atelier, plan=Atelier.Plan.PRO).first()
+        self.assertEqual(up_pay.discount_amount, 1_000_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(up_resp["Location"])
+            # Replay callback -> promo.used_count must stay 1
+            self.client.get(up_resp["Location"])
+
+        promo.refresh_from_db()
+        self.assertEqual(promo.used_count, 1)
+        self.atelier.refresh_from_db()
+        self.assertGreaterEqual(self.atelier.days_remaining, 364)
+
+    def test_last_day_upgrade_prevents_gaming_and_combines_fixed_promo_with_1000_floor(self):
+        now = timezone.now()
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = now + timedelta(hours=12)  # 1 day remaining
+        self.atelier.extra_sms_balance = 25
+        self.atelier.save(update_fields=["plan", "subscription_ends_at", "extra_sms_balance"])
+        SubscriptionPayment.objects.create(
+            atelier=self.atelier,
+            plan=Atelier.Plan.STARTER,
+            billing_cycle="monthly",
+            amount=490_000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=now - timedelta(days=29),
+        )
+
+        # Without promo: 790,000 - int(490,000/30 * 1 = 16,333) = 773,667
+        resp1 = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly"},
+        )
+        pay1 = SubscriptionPayment.objects.get(atelier=self.atelier, plan=Atelier.Plan.PRO)
+        self.assertEqual(pay1.amount, 773_667)
+        pay1.delete()
+
+        # Huge fixed promo clamps final amount to 1,000 Toman floor
+        PromoCode.objects.create(code="GIFT10M", discount_amount=10_000_000)
+        resp2 = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": "GIFT10M"},
+        )
+        self.assertEqual(resp2.status_code, 302)
+        pay2 = SubscriptionPayment.objects.get(atelier=self.atelier, plan=Atelier.Plan.PRO)
+        self.assertEqual(pay2.amount, 1_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(resp2["Location"])
+
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.plan, Atelier.Plan.PRO)
+        self.assertEqual(self.atelier.extra_sms_balance, 25)  # Preserved after upgrade
+
+    def test_expired_inactive_maxed_and_scoped_promo_codes_rejected(self):
+        now = timezone.now()
+        PromoCode.objects.create(code="OLD", discount_percent=10, expires_at=now - timedelta(days=1))
+        PromoCode.objects.create(code="OFF", discount_percent=10, is_active=False)
+        PromoCode.objects.create(code="FULL", discount_percent=10, max_uses=1, used_count=1)
+        PromoCode.objects.create(code="PACKONLY", discount_amount=19_000, applies_to=PromoCode.AppliesTo.SMS_PACK)
+
+        for bad_code in ("OLD", "OFF", "FULL", "NOPE"):
+            v = self.client.post(reverse("atelier:validate_promo_code"), {"code": bad_code}).json()
+            self.assertFalse(v["ok"], msg=f"{bad_code} should fail")
+            self.client.post(
+                reverse("atelier:subscription_checkout"),
+                {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": bad_code},
+            )
+        self.assertEqual(SubscriptionPayment.objects.filter(atelier=self.atelier).count(), 0)
+
+        # PACKONLY rejected on plan, accepted on pack_50 (69,000 - 19,000 = 50,000)
+        self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": "PACKONLY"},
+        )
+        self.assertEqual(SubscriptionPayment.objects.filter(atelier=self.atelier).count(), 0)
+
+        pack_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"sms_pack": "pack_50", "promo_code": "PACKONLY"},
+        )
+        self.assertEqual(pack_resp.status_code, 302)
+        pack_pay = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertEqual(pack_pay.amount, 50_000)
+        self.assertEqual(pack_pay.discount_amount, 19_000)
