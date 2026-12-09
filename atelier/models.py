@@ -90,6 +90,11 @@ class Atelier(models.Model):
         default=True,
         verbose_name="یادآوری خودکار ۲۴ ساعته پرو",
     )
+    expiry_reminder_sent_for = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="آخرین یادآوری انقضای اشتراک",
+    )
     plan = models.CharField(
         max_length=20,
         choices=Plan.choices,

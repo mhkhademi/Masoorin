@@ -41,6 +41,7 @@ urlpatterns = [
     path("dashboard/subscription/callback/", views.subscription_callback, name="subscription_callback"),
     path("dashboard/customers/add/", views.create_customer, name="create_customer"),
     path("dashboard/customers/<str:public_id>/", views.customer_detail, name="customer_detail"),
+    path("dashboard/customers/<str:public_id>/delete/", views.delete_customer, name="delete_customer"),
     path("dashboard/orders/add/", views.create_order, name="create_order"),
     path("dashboard/orders/<str:tracking_code>/edit/", views.edit_order, name="edit_order"),
     path("dashboard/orders/<str:tracking_code>/delete/", views.delete_order, name="delete_order"),

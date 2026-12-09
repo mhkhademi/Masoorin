@@ -20,7 +20,15 @@
             <span>عضویت: {{ customer.created_at|to_jalali }}</span>
         </div>
     </div>
-    <a href="tel:{{ customer.phone }}" class="btn btn-outline">تماس با مشتری</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <a href="tel:{{ customer.phone }}" class="btn btn-outline">تماس با مشتری</a>
+        {% if not orders %}
+        <form method="post" action="{% url 'atelier:delete_customer' customer.public_id %}" style="margin:0;" onsubmit="return confirm('آیا از حذف پرونده مشتری «{{ customer.full_name }}» مطمئن هستید؟');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline" style="color:#e05a5a;border-color:rgba(224,90,90,0.4);">حذف مشتری</button>
+        </form>
+        {% endif %}
+    </div>
 </section>
 
 <div class="profile-grid">

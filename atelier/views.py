@@ -1676,3 +1676,23 @@ def customer_detail(request, public_id):
             "orders": orders,
         },
     )
+
+
+@login_required
+@require_POST
+def delete_customer(request, public_id):
+    """Safely delete a customer only if they have zero orders."""
+    atelier = _get_user_atelier(request.user, request)
+    customer = get_object_or_404(Customer, public_id=public_id.upper(), atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
+
+    if customer.orders.exists():
+        messages.error(request, "برای این مشتری سفارش ثبت شده است و امکان حذف پرونده وجود ندارد.")
+        return redirect("atelier:customer_detail", public_id=customer.public_id)
+
+    name = customer.full_name
+    customer.delete()
+    messages.success(request, f"پرونده مشتری «{name}» حذف شد.")
+    return redirect("atelier:customers_page")

@@ -1270,6 +1270,7 @@ class FittingReminderTests(TestCase):
             name="مزون یادآور",
             phone="09125550001",
             plan=Atelier.Plan.PRO,
+            closed_weekdays="",
             subscription_ends_at=timezone.now() + timedelta(days=30),
         )
         self.customer = Customer.objects.create(
@@ -1548,3 +1549,60 @@ class SearchAndHistoryTests(TestCase):
 
         sup_atelier = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.atelier.public_id})
         self.assertContains(sup_atelier, "مزون جستجو")
+
+
+class CustomerDeleteAndExpiryReminderTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09124440001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون یادآوری اشتراک",
+            phone="09124440001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=2),
+        )
+        self.c_with_order = Customer.objects.create(
+            atelier=self.atelier, full_name="با سفارش", phone="09124441111"
+        )
+        self.c_empty = Customer.objects.create(
+            atelier=self.atelier, full_name="بدون سفارش", phone="09124442222"
+        )
+        Order.objects.create(atelier=self.atelier, customer=self.c_with_order, garment_type="مانتو")
+
+    def test_safe_customer_delete_and_expiry_reminder_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        self.client.force_login(self.owner)
+        # Cannot delete customer with existing order
+        resp_block = self.client.post(
+            reverse("atelier:delete_customer", args=[self.c_with_order.public_id]),
+            follow=True,
+        )
+        self.assertTrue(Customer.objects.filter(id=self.c_with_order.id).exists())
+        self.assertIn("امکان حذف پرونده وجود ندارد", resp_block.content.decode("utf-8"))
+
+        # Can delete customer with zero orders
+        resp_ok = self.client.post(
+            reverse("atelier:delete_customer", args=[self.c_empty.public_id]),
+            follow=True,
+        )
+        self.assertFalse(Customer.objects.filter(id=self.c_empty.id).exists())
+        self.assertIn("حذف شد", resp_ok.content.decode("utf-8"))
+
+        # Expiry reminder sends once within 3 days and does not consume atelier SMS quota
+        out = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_expiry_reminders", stdout=out)
+        self.assertIn("sent=1", out.getvalue())
+
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.expiry_reminder_sent_for, self.atelier.active_until)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+        # Second run skips already sent
+        out2 = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_expiry_reminders", stdout=out2)
+        self.assertIn("sent=0", out2.getvalue())
+        self.assertIn("skipped_already_sent=1", out2.getvalue())
