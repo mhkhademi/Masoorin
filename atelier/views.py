@@ -35,6 +35,7 @@ from .models import (
 from .sms import (
     is_valid_iran_mobile,
     normalize_phone,
+    send_delivery_ready_sms,
     send_fitting_sms,
     send_otp_sms,
     send_subscription_sms,
@@ -397,12 +398,27 @@ def track_order(request, tracking_code):
                 )
                 return redirect(f"{reverse('atelier:track_order', args=[order.tracking_code])}?booked=1")
 
+    fitting_desc = (
+        "در حال اصلاح و تکمیل نهایی پس از پرو"
+        if order.status == Order.Status.ALTERATION
+        else "لباس آماده پرو در مزون است"
+    )
     steps = [
         {"num": 1, "label": "ثبت سفارش", "desc": "اندازه‌ها و جزئیات مدل ثبت شد"},
         {"num": 2, "label": "برش و دوخت", "desc": "لباس در حال برش و دوخت تخصصی است"},
-        {"num": 3, "label": "آماده پرو", "desc": "لباس آماده پرو در مزون است"},
-        {"num": 4, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
+        {"num": 3, "label": "پرو و تکمیل", "desc": fitting_desc},
+        {"num": 4, "label": "آماده تحویل", "desc": "لباس آماده تحویل در مزون است"},
+        {"num": 5, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
     ]
+    track_step = {
+        Order.Status.REGISTERED: 1,
+        Order.Status.CUTTING: 2,
+        Order.Status.SEWING: 2,
+        Order.Status.READY_FOR_FITTING: 3,
+        Order.Status.ALTERATION: 3,
+        Order.Status.READY_FOR_DELIVERY: 4,
+        Order.Status.DELIVERED: 5,
+    }.get(order.status, 1)
     can_book_fitting = (
         order.status == Order.Status.READY_FOR_FITTING
         and not (order.fitting_date and order.fitting_time_slot)
@@ -415,6 +431,7 @@ def track_order(request, tracking_code):
         {
             "order": order,
             "steps": steps,
+            "track_step": track_step,
             "fitting_days": fitting_days,
             "booking_error": booking_error,
             "booking_success": request.GET.get("booked") == "1",
@@ -571,6 +588,24 @@ def _send_order_fitting_sms(request, atelier, order):
         garment_type=order.garment_type,
         fitting_date_jalali=fitting_jalali,
         fitting_slot_display=slot_display,
+        tracking_url=tracking_url,
+    )
+
+
+def _send_order_delivery_sms(request, atelier, order):
+    """Consume monthly SMS quota and send delivery-ready SMS with remaining balance."""
+    if not atelier.consume_sms_quota():
+        return False, "سهمیه پیامک ماهانه شما به پایان رسیده است. لطفاً پلن خود را ارتقا دهید."
+    tracking_url = request.build_absolute_uri(
+        reverse("atelier:track_order", args=[order.tracking_code])
+    )
+    sender_name = atelier.name if atelier.can_use_custom_sms_name else ""
+    return send_delivery_ready_sms(
+        phone=order.customer.phone,
+        customer_name=order.customer.full_name,
+        atelier_name=sender_name,
+        garment_type=order.garment_type,
+        remaining_balance=order.remaining_balance,
         tracking_url=tracking_url,
     )
 
@@ -1528,6 +1563,10 @@ def update_order_status(request, tracking_code):
     if blocked:
         return blocked
     new_status = request.POST.get("status", "")
+    is_fitting_branch = (
+        order.status == Order.Status.READY_FOR_FITTING
+        and new_status in {Order.Status.ALTERATION, Order.Status.DELIVERED}
+    )
     if order.next_status and new_status == order.next_status:
         order.status = new_status
         update_fields = ["status"]
@@ -1536,8 +1575,13 @@ def update_order_status(request, tracking_code):
             if ok:
                 order.last_fitting_sms_sent_at = timezone.now()
                 update_fields.append("last_fitting_sms_sent_at")
+        elif new_status == Order.Status.READY_FOR_DELIVERY:
+            ok, _ = _send_order_delivery_sms(request, atelier, order)
+            if ok:
+                order.last_delivery_sms_sent_at = timezone.now()
+                update_fields.append("last_delivery_sms_sent_at")
         order.save(update_fields=update_fields)
-    elif order.prev_status and new_status == order.prev_status:
+    elif is_fitting_branch or (order.prev_status and new_status == order.prev_status):
         order.status = new_status
         order.save(update_fields=["status"])
 
@@ -1605,6 +1649,35 @@ def send_fitting_sms_view(request, tracking_code):
     if ok:
         order.last_fitting_sms_sent_at = timezone.now()
         order.save(update_fields=["last_fitting_sms_sent_at"])
+
+    return render(
+        request,
+        "atelier/partials/fitting_sms_button.html",
+        {
+            "order": order,
+            "sms_just_sent": ok,
+            "sms_error": "" if ok else msg,
+        },
+    )
+
+
+@login_required
+@require_POST
+def send_delivery_sms_view(request, tracking_code):
+    """Send or resend a 1-click delivery-ready SMS when an order is ready for delivery."""
+    atelier = _get_user_atelier(request.user, request)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
+
+    if order.status != Order.Status.READY_FOR_DELIVERY:
+        return HttpResponse("")
+
+    ok, msg = _send_order_delivery_sms(request, atelier, order)
+    if ok:
+        order.last_delivery_sms_sent_at = timezone.now()
+        order.save(update_fields=["last_delivery_sms_sent_at"])
 
     return render(
         request,

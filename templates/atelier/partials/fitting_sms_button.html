@@ -48,4 +48,51 @@
     </button>
     {% endif %}
 </div>
+{% elif order.status == 'ready_delivery' %}
+<div id="fitting-sms-wrap-{{ order.id }}" class="fitting-sms-bar {% if sms_error %}is-error{% elif sms_just_sent or order.last_delivery_sms_sent_at %}is-sent{% endif %}">
+    {% if sms_error %}
+    <div class="fitting-sms-info">
+        <span>ارسال پیامک آماده تحویل ناموفق بود: {{ sms_error }}</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+        <a href="{% url 'atelier:subscription_page' %}" class="fitting-sms-action-btn" style="text-decoration:none;">ارتقا / خرید بسته</a>
+        <button type="button"
+                class="fitting-sms-action-btn"
+                hx-post="{% url 'atelier:send_delivery_sms' order.tracking_code %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#fitting-sms-wrap-{{ order.id }}"
+                hx-swap="outerHTML"
+                hx-disabled-elt="this">
+            <span>تلاش مجدد</span>
+        </button>
+    </div>
+    {% elif sms_just_sent or order.last_delivery_sms_sent_at %}
+    <div class="fitting-sms-info" title="آخرین ارسال: {{ order.last_delivery_sms_sent_at|to_jalali }}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <span>{% if sms_just_sent %}پیامک آماده تحویل مجدداً ارسال شد.{% else %}پیامک آماده تحویل برای مشتری ارسال شد.{% endif %}</span>
+    </div>
+    <button type="button"
+            class="fitting-sms-action-btn"
+            hx-post="{% url 'atelier:send_delivery_sms' order.tracking_code %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-target="#fitting-sms-wrap-{{ order.id }}"
+            hx-swap="outerHTML"
+            hx-disabled-elt="this">
+        <span>ارسال مجدد پیامک</span>
+    </button>
+    {% else %}
+    <div class="fitting-sms-info">
+        <span>سفارش آماده تحویل است؛ هنوز پیامک ارسال نشده.</span>
+    </div>
+    <button type="button"
+            class="fitting-sms-action-btn"
+            hx-post="{% url 'atelier:send_delivery_sms' order.tracking_code %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-target="#fitting-sms-wrap-{{ order.id }}"
+            hx-swap="outerHTML"
+            hx-disabled-elt="this">
+        <span>ارسال پیامک تحویل</span>
+    </button>
+    {% endif %}
+</div>
 {% endif %}

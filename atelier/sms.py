@@ -353,3 +353,59 @@ def send_expiry_reminder_sms(
         print(f"\n[SMS DEV MODE - EXPIRY REMINDER] To: {normalized}\n{message}\n")
         return True, "dev"
     return False, "الگوی پیامک یادآوری اشتراک تنظیم نشده است."
+
+
+def send_delivery_ready_sms(
+    phone: str,
+    customer_name: str,
+    atelier_name: str,
+    garment_type: str,
+    remaining_balance: int = 0,
+    tracking_url: str = "",
+) -> tuple[bool, str]:
+    """Send a delivery-ready SMS with remaining balance and VIP tracking link."""
+    normalized = normalize_phone(phone)
+    if not is_valid_iran_mobile(normalized):
+        return False, "شماره موبایل مشتری معتبر نیست."
+
+    lines = [
+        f"{customer_name} عزیز،",
+        f"سفارش «{garment_type}» شما آماده تحویل است.",
+    ]
+    if remaining_balance > 0:
+        lines.append(f"مانده‌حساب: {remaining_balance:,} تومان")
+    else:
+        lines.append("وضعیت مالی: تسویه کامل")
+    if tracking_url:
+        lines.append(f"مشاهده سفارش:\n{tracking_url}")
+
+    message = _format_sms_message(lines, brand_prefix=atelier_name)
+
+    provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
+    if provider == "melipayamak" and getattr(settings, "MELIPAYAMAK_USERNAME", "").strip():
+        body_id = getattr(settings, "MELIPAYAMAK_DELIVERY_BODY_ID", "").strip()
+        if body_id:
+            url = "https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber"
+            payload = urllib.parse.urlencode(
+                {
+                    "username": getattr(settings, "MELIPAYAMAK_USERNAME", "").strip(),
+                    "password": getattr(settings, "MELIPAYAMAK_PASSWORD", "").strip(),
+                    "bodyId": body_id,
+                    "text": f"{customer_name};{garment_type};{atelier_name};{remaining_balance:,}",
+                    "to": normalized,
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if str(data.get("RetStatus")) == "1":
+                        return True, "sent"
+                    return False, data.get("StrRetStatus", "خطا در ارسال پیامک ملی‌پیامک")
+            except Exception:
+                return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
+
+    if settings.DEBUG:
+        print(f"\n[SMS DEV MODE - DELIVERY READY] To: {normalized}\n{message}\n")
+        return True, "dev"
+    return False, "الگوی پیامک آماده تحویل تنظیم نشده است."

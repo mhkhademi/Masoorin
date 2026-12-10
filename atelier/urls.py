@@ -49,5 +49,6 @@ urlpatterns = [
     path("dashboard/orders/<str:tracking_code>/status/", views.update_order_status, name="update_order_status"),
     path("dashboard/orders/<str:tracking_code>/payment/", views.record_order_payment, name="record_order_payment"),
     path("dashboard/orders/<str:tracking_code>/fitting-sms/", views.send_fitting_sms_view, name="send_fitting_sms"),
+    path("dashboard/orders/<str:tracking_code>/delivery-sms/", views.send_delivery_sms_view, name="send_delivery_sms"),
     path("track/<str:tracking_code>/", views.track_order, name="track_order"),
 ]

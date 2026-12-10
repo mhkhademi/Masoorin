@@ -164,6 +164,8 @@
                         <span class="s-dot {% if order.progress_step >= 2 %}on{% endif %}"></span>
                         <span class="s-dot {% if order.progress_step >= 3 %}on{% endif %}"></span>
                         <span class="s-dot {% if order.progress_step >= 4 %}on{% endif %}"></span>
+                        <span class="s-dot {% if order.progress_step >= 5 %}on{% endif %}"></span>
+                        <span class="s-dot {% if order.progress_step >= 6 %}on{% endif %}"></span>
                     </div>
                 </div>
 
@@ -189,6 +191,34 @@
                 </button>
                 {% else %}
                 <div class="order-done-pill" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">تکمیل و تحویل شده <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+                {% endif %}
+                {% if order.status == 'fitting' %}
+                <div style="display:flex;gap:6px;margin-top:6px;">
+                    <button type="button"
+                            class="pay-mini-btn"
+                            style="flex:1;font-size:11px;"
+                            hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
+                            hx-vals='{"status": "alteration"}'
+                            hx-confirm="سفارش برای اصلاح پس از پرو ثبت شود؟ (بدون ارسال پیامک)"
+                            hx-include="#status-filter-input, .search-input"
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#orders-list"
+                            hx-swap="innerHTML">
+                        نیاز به اصلاح
+                    </button>
+                    <button type="button"
+                            class="pay-mini-btn is-settle"
+                            style="flex:1;font-size:11px;"
+                            hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
+                            hx-vals='{"status": "delivered"}'
+                            hx-confirm="مشتری لباس را همین الان تحویل گرفت؟ (بدون پیامک آماده تحویل)"
+                            hx-include="#status-filter-input, .search-input"
+                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                            hx-target="#orders-list"
+                            hx-swap="innerHTML">
+                        تحویل فوری
+                    </button>
+                </div>
                 {% endif %}
                 {% if order.prev_status %}
                 <button type="button"

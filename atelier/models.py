@@ -362,8 +362,11 @@ class Order(models.Model):
 
     class Status(models.TextChoices):
         REGISTERED = "registered", "ثبت شده"
-        CUTTING = "cutting", "برش و دوخت"
+        CUTTING = "cutting", "در حال برش"
+        SEWING = "sewing", "در حال دوخت"
         READY_FOR_FITTING = "fitting", "آماده پرو"
+        ALTERATION = "alteration", "اصلاح پس از پرو"
+        READY_FOR_DELIVERY = "ready_delivery", "آماده تحویل"
         DELIVERED = "delivered", "تحویل شده"
 
     class FittingSlot(models.TextChoices):
@@ -421,6 +424,9 @@ class Order(models.Model):
     fitting_reminder_sent_at = models.DateTimeField(
         null=True, blank=True, verbose_name="زمان ارسال یادآوری ۲۴ ساعته پرو"
     )
+    last_delivery_sms_sent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="آخرین پیامک آماده تحویل"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
@@ -446,21 +452,27 @@ class Order(models.Model):
         steps = {
             self.Status.REGISTERED: 1,
             self.Status.CUTTING: 2,
-            self.Status.READY_FOR_FITTING: 3,
-            self.Status.DELIVERED: 4,
+            self.Status.SEWING: 3,
+            self.Status.READY_FOR_FITTING: 4,
+            self.Status.ALTERATION: 4,
+            self.Status.READY_FOR_DELIVERY: 5,
+            self.Status.DELIVERED: 6,
         }
         return steps.get(self.status, 1)
 
     @property
     def progress_percent(self) -> int:
-        return {1: 25, 2: 55, 3: 80, 4: 100}.get(self.progress_step, 25)
+        return {1: 15, 2: 35, 3: 55, 4: 75, 5: 90, 6: 100}.get(self.progress_step, 15)
 
     @property
     def next_status(self) -> str | None:
         transitions = {
             self.Status.REGISTERED: self.Status.CUTTING,
-            self.Status.CUTTING: self.Status.READY_FOR_FITTING,
-            self.Status.READY_FOR_FITTING: self.Status.DELIVERED,
+            self.Status.CUTTING: self.Status.SEWING,
+            self.Status.SEWING: self.Status.READY_FOR_FITTING,
+            self.Status.READY_FOR_FITTING: self.Status.READY_FOR_DELIVERY,
+            self.Status.ALTERATION: self.Status.READY_FOR_DELIVERY,
+            self.Status.READY_FOR_DELIVERY: self.Status.DELIVERED,
         }
         return transitions.get(self.status)
 
@@ -473,8 +485,11 @@ class Order(models.Model):
     def prev_status(self) -> str | None:
         transitions = {
             self.Status.CUTTING: self.Status.REGISTERED,
-            self.Status.READY_FOR_FITTING: self.Status.CUTTING,
-            self.Status.DELIVERED: self.Status.READY_FOR_FITTING,
+            self.Status.SEWING: self.Status.CUTTING,
+            self.Status.READY_FOR_FITTING: self.Status.SEWING,
+            self.Status.ALTERATION: self.Status.READY_FOR_FITTING,
+            self.Status.READY_FOR_DELIVERY: self.Status.READY_FOR_FITTING,
+            self.Status.DELIVERED: self.Status.READY_FOR_DELIVERY,
         }
         return transitions.get(self.status)
 

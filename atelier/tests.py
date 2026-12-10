@@ -1606,3 +1606,73 @@ class CustomerDeleteAndExpiryReminderTests(TestCase):
             call_command("send_expiry_reminders", stdout=out2)
         self.assertIn("sent=0", out2.getvalue())
         self.assertIn("skipped_already_sent=1", out2.getvalue())
+
+
+class OrderWorkflowBranchingTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09123330001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون چرخه",
+            phone="09123330001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="مژگان", phone="09123331111")
+
+    def test_post_fitting_branches_and_delivery_sms(self):
+        self.client.force_login(self.owner)
+
+        # Case A: Fitting -> Immediate Delivery (no SMS sent!)
+        o_direct = Order.objects.create(
+            atelier=self.atelier, customer=self.cust, garment_type="کت", status=Order.Status.READY_FOR_FITTING
+        )
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:update_order_status", args=[o_direct.tracking_code]),
+                {"status": Order.Status.DELIVERED},
+            )
+        o_direct.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(o_direct.status, Order.Status.DELIVERED)
+        self.assertIsNone(o_direct.last_delivery_sms_sent_at)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+        # Case B: Fitting -> Alteration (no SMS) -> Ready for Delivery (sends delivery SMS) -> Resend
+        o_alt = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو مجلسی",
+            status=Order.Status.READY_FOR_FITTING,
+            total_price=3_000_000,
+            deposit=1_000_000,
+        )
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:update_order_status", args=[o_alt.tracking_code]),
+                {"status": Order.Status.ALTERATION},
+            )
+        o_alt.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(o_alt.status, Order.Status.ALTERATION)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:update_order_status", args=[o_alt.tracking_code]),
+                {"status": Order.Status.READY_FOR_DELIVERY},
+            )
+        o_alt.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(o_alt.status, Order.Status.READY_FOR_DELIVERY)
+        self.assertIsNotNone(o_alt.last_delivery_sms_sent_at)
+        self.assertEqual(self.atelier.current_sms_used, 1)
+
+        # 1-click resend delivery SMS
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            resend_resp = self.client.post(
+                reverse("atelier:send_delivery_sms", args=[o_alt.tracking_code])
+            )
+        self.assertContains(resend_resp, "مجدداً ارسال شد")
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.current_sms_used, 2)
