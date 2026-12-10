@@ -1,0 +1,192 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">کمپین‌های پیامکی و بانک شماره</div>
+        <h1 class="hq-hero-title">بازاریابی پیامکی و ارسال گروهی</h1>
+        <div class="hq-hero-sub">ارسال پیامک کد تخفیف و اطلاع‌رسانی برای مزون‌های سایت یا بانک‌های شماره اختصاصی</div>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+<div class="hq-split-2">
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">ارسال کمپین پیامکی جدید</h2>
+        </div>
+        <form hx-post="{% url 'atelier:hq_marketing_send' %}"
+              hx-target="#hq-stage"
+              hx-swap="innerHTML"
+              hx-confirm="آیا از ارسال این کمپین پیامکی برای مخاطبان انتخاب‌شده مطمئن هستید؟"
+              style="display:flex;flex-direction:column;gap:12px;">
+            {% csrf_token %}
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">عنوان کمپین (داخلی)</label>
+                <input type="text" name="title" class="m-input" placeholder="مثلاً: کد تخفیف پاییزه برای مزون‌ها" required>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">انتخاب بانک شماره هدف</label>
+                <select name="target" class="m-input" required>
+                    <optgroup label="بانک‌های زنده سامانه">
+                        {% for b in builtin_banks %}
+                        <option value="{{ b.key }}">{{ b.label }} ({{ b.count }} شماره)</option>
+                        {% endfor %}
+                    </optgroup>
+                    {% if custom_lists %}
+                    <optgroup label="بانک‌های شماره اختصاصی">
+                        {% for lst in custom_lists %}
+                        <option value="list:{{ lst.id }}">{{ lst.name }} ({{ lst.contacts_count }} شماره)</option>
+                        {% endfor %}
+                    </optgroup>
+                    {% endif %}
+                </select>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                    <label class="m-label" style="margin:0;">متن پیامک</label>
+                    <button type="button" class="hq-mini-btn" onclick="fillMarketingSample()">نمونه پیام کد تخفیف</button>
+                </div>
+                <textarea id="mkt-msg-box" name="message" rows="4" class="m-input" placeholder="متن پیامک تبلیغاتی یا کد تخفیف..." oninput="updateSmsCount(this)" required></textarea>
+                <div id="mkt-sms-counter" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">۰ کاراکتر · ۱ پیامک</div>
+            </div>
+            <button type="submit" class="btn btn-gold" style="width:100%;">ارسال کمپین پیامکی</button>
+        </form>
+    </section>
+
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">ساخت بانک شماره و درون‌ریزی انبوه</h2>
+        </div>
+        <form hx-post="{% url 'atelier:hq_marketing_list_create' %}"
+              hx-target="#hq-stage"
+              hx-swap="innerHTML"
+              style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
+            {% csrf_token %}
+            <input type="text" name="name" class="m-input" style="flex:1;min-width:160px;" placeholder="نام بانک شماره جدید (مثلاً: مزون‌های همدان)" required>
+            <button type="submit" class="btn btn-outline">+ ساخت بانک</button>
+        </form>
+
+        {% if custom_lists %}
+        <form hx-post="{% url 'atelier:hq_marketing_import' %}"
+              hx-target="#hq-stage"
+              hx-swap="innerHTML"
+              hx-encoding="multipart/form-data"
+              style="display:flex;flex-direction:column;gap:10px;">
+            {% csrf_token %}
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">درون‌ریزی شماره در بانک:</label>
+                <select name="list_id" class="m-input" required>
+                    {% for lst in custom_lists %}
+                    <option value="{{ lst.id }}">{{ lst.name }} ({{ lst.contacts_count }} شماره)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">شماره‌ها را بچسبانید (هر خط یک شماره، یا «نام,شماره»)</label>
+                <textarea name="raw_numbers" rows="4" class="m-input" dir="ltr" placeholder="09121112233&#10;زهرا کریمی,09183334455&#10;۰۹۱۲۷۷۷۸۸۹۹"></textarea>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">یا فایل متنی/CSV انتخاب کنید (اختیاری)</label>
+                <input type="file" name="numbers_file" accept=".txt,.csv" class="m-input">
+            </div>
+            <button type="submit" class="btn btn-gold" style="width:100%;">افزودن انبوه شماره‌ها</button>
+        </form>
+        {% else %}
+        <div style="font-size:13px;color:var(--text-muted);">ابتدا یک بانک شماره بسازید تا بتوانید شماره‌های انبوه را وارد کنید.</div>
+        {% endif %}
+    </section>
+</div>
+
+<div class="hq-split-2">
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">بانک‌های شماره ({{ custom_lists|length }} اختصاصی · {{ builtin_banks|length }} زنده)</h2>
+        </div>
+        <div class="hq-cards-stack">
+            {% for b in builtin_banks %}
+            <article class="hq-entity-card">
+                <div class="hq-entity-top">
+                    <div>
+                        <div class="hq-entity-title">
+                            <span>{{ b.label }}</span>
+                            <span class="hq-pill is-gold">زنده از سامانه</span>
+                        </div>
+                    </div>
+                    <span class="hq-pill is-green">{{ b.count }} شماره</span>
+                </div>
+            </article>
+            {% endfor %}
+            {% for lst in custom_lists %}
+            <article class="hq-entity-card">
+                <div class="hq-entity-top">
+                    <div>
+                        <div class="hq-entity-title">
+                            <span>{{ lst.name }}</span>
+                            <span class="hq-pill">{{ lst.contacts_count }} شماره</span>
+                        </div>
+                        <div class="hq-entity-sub">ایجاد: {{ lst.created_at|to_jalali }}</div>
+                    </div>
+                    <form hx-post="{% url 'atelier:hq_marketing_list_delete' lst.id %}"
+                          hx-target="#hq-stage"
+                          hx-swap="innerHTML"
+                          hx-confirm="بانک «{{ lst.name }}» و تمام شماره‌هایش حذف شود؟"
+                          style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="hq-mini-btn is-danger">حذف</button>
+                    </form>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">تاریخچه کمپین‌های ارسالی ({{ campaigns|length }})</h2>
+        </div>
+        {% if campaigns %}
+        <div class="hq-cards-stack">
+            {% for c in campaigns %}
+            <article class="hq-entity-card">
+                <div class="hq-entity-top">
+                    <div>
+                        <div class="hq-entity-title">
+                            <span>{{ c.title }}</span>
+                            <span class="hq-pill is-green">{{ c.sent_count }} / {{ c.total_recipients }} موفق</span>
+                        </div>
+                        <div class="hq-entity-sub">{{ c.target_label }} · {{ c.created_at|to_jalali }}</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">{{ c.message|truncatechars:120 }}</div>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div style="font-size:13px;color:var(--text-muted);padding:8px 0;">هنوز کمپین پیامکی ارسال نشده است.</div>
+        {% endif %}
+    </section>
+</div>
+
+<script>
+function updateSmsCount(el) {
+    const len = (el.value || '').length;
+    const parts = len === 0 ? 1 : (len <= 70 ? 1 : Math.ceil(len / 67));
+    const counter = document.getElementById('mkt-sms-counter');
+    if (counter) {
+        const lenFa = window.toFaDigits ? toFaDigits(String(len)) : len;
+        const partsFa = window.toFaDigits ? toFaDigits(String(parts)) : parts;
+        counter.textContent = `${lenFa} کاراکتر · ${partsFa} پیامک`;
+    }
+}
+function fillMarketingSample() {
+    const box = document.getElementById('mkt-msg-box');
+    if (!box) return;
+    box.value = 'مدیر محترم مزون، کد تخفیف ۳۰٪ ارتقای اشتراک برای شما فعال شد: VIP30\nورود به پنل: masoorin.ir';
+    updateSmsCount(box);
+}
+</script>

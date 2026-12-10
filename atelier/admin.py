@@ -4,6 +4,9 @@ from .models import (
     AtelierMember,
     ConsultationRequest,
     Customer,
+    MarketingCampaign,
+    MarketingContact,
+    MarketingContactList,
     Measurement,
     Order,
     PromoCode,
@@ -73,4 +76,23 @@ class SubscriptionPaymentAdmin(admin.ModelAdmin):
     list_display = ("atelier", "plan", "sms_pack_count", "amount", "discount_amount", "status", "created_at")
     list_filter = ("status", "plan", "gateway")
     search_fields = ("atelier__name", "atelier__public_id", "authority", "ref_id")
+
+
+@admin.register(MarketingContactList)
+class MarketingContactListAdmin(admin.ModelAdmin):
+    list_display = ("name", "description", "created_at")
+    search_fields = ("name",)
+
+
+@admin.register(MarketingContact)
+class MarketingContactAdmin(admin.ModelAdmin):
+    list_display = ("phone", "full_name", "contact_list", "created_at")
+    search_fields = ("phone", "full_name", "contact_list__name")
+    list_filter = ("contact_list",)
+
+
+@admin.register(MarketingCampaign)
+class MarketingCampaignAdmin(admin.ModelAdmin):
+    list_display = ("title", "target_label", "total_recipients", "sent_count", "failed_count", "created_at")
+    search_fields = ("title", "target_label")
 

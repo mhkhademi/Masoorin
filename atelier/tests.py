@@ -1723,3 +1723,67 @@ class SecurityHardeningTests(TestCase):
             self.client.post(reverse("atelier:validate_promo_code"), {"code": "VIP"}).status_code,
             403,
         )
+
+
+class MarketingCampaignTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(username="hqmkt", password="pw", email="")
+        self.owner1 = User.objects.create_user(username="09121000001", password="p1")
+        self.owner2 = User.objects.create_user(username="09121000002", password="p2")
+        Atelier.objects.create(owner=self.owner1, name="مزون یک", phone="09121000001", plan=Atelier.Plan.TRIAL)
+        Atelier.objects.create(
+            owner=self.owner2,
+            name="مزون دو",
+            phone="09121000002",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=20),
+        )
+
+    def test_marketing_banks_bulk_import_and_campaign_send(self):
+        from .models import MarketingCampaign, MarketingContactList
+
+        # Non-superuser cannot access marketing endpoints
+        self.client.force_login(self.owner1)
+        self.assertEqual(self.client.get(reverse("atelier:hq_home"), {"tab": "marketing"}).status_code, 403)
+
+        self.client.force_login(self.superadmin)
+        # 1. Create custom bank & bulk import (with duplicates, Persian digits, name, invalid)
+        self.client.post(reverse("atelier:hq_marketing_list_create"), {"name": "مزون‌های همدان"})
+        lst = MarketingContactList.objects.get(name="مزون‌های همدان")
+        imp_resp = self.client.post(
+            reverse("atelier:hq_marketing_import"),
+            {
+                "list_id": lst.id,
+                "raw_numbers": "09181112233\nسارا,۰۹۱۸۴۴۴۵۵۶۶\n09181112233\ninvalid123",
+            },
+        )
+        self.assertContains(imp_resp, "2 شماره جدید، 1 تکراری، 1 نامعتبر")
+        self.assertEqual(lst.contacts.count(), 2)
+
+        # 2. Send campaign to built-in all_ateliers bank
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            camp1 = self.client.post(
+                reverse("atelier:hq_marketing_send"),
+                {
+                    "title": "تخفیف پاییزه مزون‌ها",
+                    "target": "all_ateliers",
+                    "message": "کد تخفیف VIP30 فعال شد.",
+                },
+            )
+        self.assertContains(camp1, "موفق: 2")
+        c_obj = MarketingCampaign.objects.get(title="تخفیف پاییزه مزون‌ها")
+        self.assertEqual(c_obj.total_recipients, 2)
+        self.assertEqual(c_obj.sent_count, 2)
+
+        # 3. Send campaign to custom list
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            camp2 = self.client.post(
+                reverse("atelier:hq_marketing_send"),
+                {
+                    "title": "کمپین همدان",
+                    "target": f"list:{lst.id}",
+                    "message": "دعوت به تست رایگان ماسورین",
+                },
+            )
+        self.assertContains(camp2, "موفق: 2")
+        self.assertEqual(MarketingCampaign.objects.count(), 2)

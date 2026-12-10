@@ -12,8 +12,19 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .gateways import SMS_PACKS, SUBSCRIPTION_PLANS, get_active_gateway_name, get_plan_amount, get_sms_pack
-from .models import Atelier, ConsultationRequest, Customer, OTPCode, Order, PromoCode, SubscriptionPayment
-from .sms import normalize_phone
+from .models import (
+    Atelier,
+    ConsultationRequest,
+    Customer,
+    MarketingCampaign,
+    MarketingContact,
+    MarketingContactList,
+    OTPCode,
+    Order,
+    PromoCode,
+    SubscriptionPayment,
+)
+from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms
 from .templatetags.jalali_tags import parse_jalali_or_iso
 
 
@@ -402,6 +413,59 @@ def _build_support_context(request):
     }
 
 
+def _get_built_in_marketing_phones(target_key: str) -> tuple[str, list[str]]:
+    """Return (Persian label, deduplicated valid phones) for built-in dynamic segments."""
+    ateliers = list(Atelier.objects.all())
+    if target_key == "all_ateliers":
+        phones = [a.phone for a in ateliers]
+        label = "همه مزون‌های ثبت‌شده"
+    elif target_key == "trial_ateliers":
+        phones = [a.phone for a in ateliers if a.plan == Atelier.Plan.TRIAL and a.has_active_subscription]
+        label = "مزون‌های در دوره آزمایشی"
+    elif target_key == "paid_ateliers":
+        phones = [a.phone for a in ateliers if a.plan != Atelier.Plan.TRIAL and a.has_active_subscription]
+        label = "مزون‌های اشتراک فعال پولی"
+    elif target_key == "expired_ateliers":
+        phones = [a.phone for a in ateliers if not a.has_active_subscription]
+        label = "مزون‌های منقضی / غیرفعال"
+    elif target_key == "consultations":
+        phones = list(ConsultationRequest.objects.values_list("phone", flat=True))
+        label = "درخواست‌های مشاوره ثبت‌شده"
+    else:
+        return "", []
+
+    unique_phones = list(
+        dict.fromkeys(normalize_phone(p) for p in phones if is_valid_iran_mobile(normalize_phone(p)))
+    )
+    return label, unique_phones
+
+
+def _build_marketing_context(request):
+    builtin_keys = [
+        "all_ateliers",
+        "paid_ateliers",
+        "trial_ateliers",
+        "expired_ateliers",
+        "consultations",
+    ]
+    builtin_banks = []
+    for key in builtin_keys:
+        label, phones = _get_built_in_marketing_phones(key)
+        builtin_banks.append({"key": key, "label": label, "count": len(phones)})
+
+    custom_lists = list(
+        MarketingContactList.objects.annotate(contacts_count=Count("contacts")).order_by("-created_at")
+    )
+    campaigns = list(MarketingCampaign.objects.select_related("contact_list").all()[:20])
+    total_custom_contacts = MarketingContact.objects.count()
+    return {
+        "builtin_banks": builtin_banks,
+        "custom_lists": custom_lists,
+        "campaigns": campaigns,
+        "total_custom_contacts": total_custom_contacts,
+    }
+
+
 def _render_hq_tab(request, tab: str, extra_ctx=None):
     builders = {
         "overview": lambda: _build_overview_context(),
@@ -409,6 +473,7 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
         "payments": lambda: _build_payments_context(request),
         "promos": lambda: _build_promos_context(),
         "consultations": lambda: _build_consultations_context(request),
+        "marketing": lambda: _build_marketing_context(request),
         "support": lambda: _build_support_context(request),
         "system": lambda: _build_system_context(),
     }
@@ -723,3 +788,147 @@ def hq_consultation_delete(request, req_id):
     item = get_object_or_404(ConsultationRequest, id=req_id)
     item.delete()
     return _render_hq_tab(request, "consultations", {"hq_flash": "درخواست مشاوره حذف شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_list_create(request):
+    name = request.POST.get("name", "").strip()
+    description = request.POST.get("description", "").strip()
+    if len(name) < 2:
+        return _render_hq_tab(request, "marketing", {"hq_error": "نام بانک شماره باید حداقل ۲ کاراکتر باشد."})
+    MarketingContactList.objects.create(name=name, description=description)
+    return _render_hq_tab(request, "marketing", {"hq_flash": f"بانک شماره «{name}» ایجاد شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_import(request):
+    list_id = _parse_int(request.POST.get("list_id"))
+    contact_list = get_object_or_404(MarketingContactList, id=list_id)
+    raw_text = request.POST.get("raw_numbers", "")
+    uploaded = request.FILES.get("numbers_file")
+    if uploaded:
+        try:
+            raw_text = f"{raw_text}\n{uploaded.read().decode('utf-8', errors='ignore')}"
+        except Exception:
+            pass
+
+    existing_phones = set(contact_list.contacts.values_list("phone", flat=True))
+    to_create = []
+    duplicates = 0
+    invalid = 0
+
+    for line in raw_text.replace(";", "\n").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if "," in line or "\t" in line:
+            parts = [p.strip() for p in line.replace("\t", ",").split(",") if p.strip()]
+            found_phone = ""
+            found_name = ""
+            for p in parts:
+                cand = normalize_phone(p)
+                if is_valid_iran_mobile(cand) and not found_phone:
+                    found_phone = cand
+                elif not found_name:
+                    found_name = p[:120]
+            if found_phone:
+                if found_phone in existing_phones:
+                    duplicates += 1
+                else:
+                    existing_phones.add(found_phone)
+                    to_create.append(
+                        MarketingContact(contact_list=contact_list, phone=found_phone, full_name=found_name)
+                    )
+            else:
+                invalid += len(parts) or 1
+        else:
+            for tok in [t.strip() for t in line.split() if t.strip()]:
+                cand = normalize_phone(tok)
+                if is_valid_iran_mobile(cand):
+                    if cand in existing_phones:
+                        duplicates += 1
+                    else:
+                        existing_phones.add(cand)
+                        to_create.append(MarketingContact(contact_list=contact_list, phone=cand))
+                else:
+                    invalid += 1
+
+    if to_create:
+        MarketingContact.objects.bulk_create(to_create, ignore_conflicts=True)
+
+    return _render_hq_tab(
+        request,
+        "marketing",
+        {
+            "hq_flash": (
+                f"درون‌ریزی در «{contact_list.name}» انجام شد: "
+                f"{len(to_create)} شماره جدید، {duplicates} تکراری، {invalid} نامعتبر."
+            )
+        },
+    )
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_list_delete(request, list_id):
+    contact_list = get_object_or_404(MarketingContactList, id=list_id)
+    name = contact_list.name
+    contact_list.delete()
+    return _render_hq_tab(request, "marketing", {"hq_flash": f"بانک شماره «{name}» حذف شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_send(request):
+    title = request.POST.get("title", "").strip()
+    target = request.POST.get("target", "").strip()
+    message = request.POST.get("message", "").strip()
+
+    if len(title) < 2 or len(message) < 5:
+        return _render_hq_tab(request, "marketing", {"hq_error": "عنوان کمپین و متن پیامک را کامل وارد کنید."})
+
+    contact_list = None
+    if target.startswith("list:"):
+        list_id = _parse_int(target.split(":", 1)[1])
+        contact_list = MarketingContactList.objects.filter(id=list_id).first()
+        if not contact_list:
+            return _render_hq_tab(request, "marketing", {"hq_error": "بانک شماره انتخاب‌شده یافت نشد."})
+        target_label = f"بانک شماره: {contact_list.name}"
+        raw_phones = list(contact_list.contacts.values_list("phone", flat=True))
+        phones = list(
+            dict.fromkeys(normalize_phone(p) for p in raw_phones if is_valid_iran_mobile(normalize_phone(p)))
+        )
+    else:
+        target_label, phones = _get_built_in_marketing_phones(target)
+        if not target_label:
+            return _render_hq_tab(request, "marketing", {"hq_error": "گروه هدف معتبر انتخاب نشده است."})
+
+    if not phones:
+        return _render_hq_tab(request, "marketing", {"hq_error": f"هیچ شماره معتبری در «{target_label}» وجود ندارد."})
+
+    sent = 0
+    failed = 0
+    for ph in phones:
+        ok, _ = send_marketing_sms(ph, message)
+        if ok:
+            sent += 1
+        else:
+            failed += 1
+
+    MarketingCampaign.objects.create(
+        title=title,
+        target_key=target,
+        target_label=target_label,
+        contact_list=contact_list,
+        message=message,
+        total_recipients=len(phones),
+        sent_count=sent,
+        failed_count=failed,
+    )
+    return _render_hq_tab(
+        request,
+        "marketing",
+        {"hq_flash": f"کمپین «{title}» برای {len(phones)} مخاطب اجرا شد (موفق: {sent}، ناموفق: {failed})."},
+    )

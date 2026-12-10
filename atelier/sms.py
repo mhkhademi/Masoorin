@@ -409,3 +409,38 @@ def send_delivery_ready_sms(
         print(f"\n[SMS DEV MODE - DELIVERY READY] To: {normalized}\n{message}\n")
         return True, "dev"
     return False, "الگوی پیامک آماده تحویل تنظیم نشده است."
+
+
+def send_marketing_sms(phone: str, message_text: str) -> tuple[bool, str]:
+    """Send a promotional/marketing SMS to a single recipient."""
+    normalized = normalize_phone(phone)
+    if not is_valid_iran_mobile(normalized):
+        return False, "شماره موبایل معتبر نیست."
+    body_text = (message_text or "").strip()
+    if not body_text:
+        return False, "متن پیامک خالی است."
+
+    full_message = body_text if "ماسورین" in body_text else _format_sms_message([body_text])
+    provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
+
+    if provider == "kavenegar" and getattr(settings, "KAVENEGAR_API_KEY", "").strip():
+        api_key = getattr(settings, "KAVENEGAR_API_KEY", "").strip()
+        url = f"https://api.kavenegar.com/v1/{api_key}/sms/send.json"
+        params = {"receptor": normalized, "message": full_message}
+        sender = getattr(settings, "KAVENEGAR_SENDER_LINE", "").strip()
+        if sender:
+            params["sender"] = sender
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(params).encode("utf-8"), method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if data.get("return", {}).get("status") == 200:
+                    return True, "sent"
+                return False, data.get("return", {}).get("message", "خطا در ارسال پیامک کاوه‌نگار")
+        except Exception:
+            return False, "ارتباط با سرویس پیامکی کاوه‌نگار برقرار نشد."
+
+    if settings.DEBUG:
+        print(f"\n[SMS DEV MODE - MARKETING] To: {normalized}\n{full_message}\n")
+        return True, "dev"
+    return False, "خط ارسال پیامک بازاریابی تنظیم نشده است."

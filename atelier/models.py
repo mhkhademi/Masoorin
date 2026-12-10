@@ -735,4 +735,78 @@ class AtelierMember(models.Model):
         return f"{self.full_name} ({self.get_role_display()} - {self.atelier.name})"
 
 
+class MarketingContactList(models.Model):
+    """Custom phone-number bank for HQ marketing SMS campaigns."""
+
+    name = models.CharField(max_length=120, verbose_name="نام بانک شماره")
+    description = models.CharField(max_length=255, blank=True, verbose_name="توضیحات")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+
+    class Meta:
+        verbose_name = "بانک شماره بازاریابی"
+        verbose_name_plural = "بانک‌های شماره بازاریابی"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class MarketingContact(models.Model):
+    """Individual phone contact stored inside a MarketingContactList."""
+
+    contact_list = models.ForeignKey(
+        MarketingContactList,
+        on_delete=models.CASCADE,
+        related_name="contacts",
+        verbose_name="بانک شماره",
+    )
+    phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    full_name = models.CharField(max_length=120, blank=True, verbose_name="نام")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
+
+    class Meta:
+        verbose_name = "مخاطب بازاریابی"
+        verbose_name_plural = "مخاطبین بازاریابی"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["contact_list", "phone"],
+                name="uniq_marketing_phone_per_list",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.phone} ({self.contact_list.name})"
+
+
+class MarketingCampaign(models.Model):
+    """Log of an SMS marketing campaign sent from Founder HQ."""
+
+    title = models.CharField(max_length=140, verbose_name="عنوان کمپین")
+    target_key = models.CharField(max_length=40, verbose_name="مخاطبان هدف")
+    target_label = models.CharField(max_length=140, verbose_name="نام گروه هدف")
+    contact_list = models.ForeignKey(
+        MarketingContactList,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="campaigns",
+        verbose_name="بانک شماره",
+    )
+    message = models.TextField(verbose_name="متن پیامک")
+    total_recipients = models.PositiveIntegerField(default=0, verbose_name="تعداد گیرندگان")
+    sent_count = models.PositiveIntegerField(default=0, verbose_name="ارسال موفق")
+    failed_count = models.PositiveIntegerField(default=0, verbose_name="ناموفق")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ارسال")
+
+    class Meta:
+        verbose_name = "کمپین پیامکی"
+        verbose_name_plural = "کمپین‌های پیامکی"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.sent_count}/{self.total_recipients})"
+
+
+
 
