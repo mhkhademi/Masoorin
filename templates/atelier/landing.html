@@ -1,10 +1,65 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}ماسورین | دستیار هوشمند مدیریت مزون و خیاطی{% endblock %}
+{% block title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی (اندازه، پرو و پیامک){% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/landing.css' %}">
+{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "ماسورین",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web, Android, iOS",
+      "inLanguage": "fa-IR",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "description": "نرم‌افزار موبایلی و ابری مدیریت مزون و خیاطی برای ثبت دیجیتال اندازه‌ها، تقویم نوبت پرو و تحویل، ثبت بیعانه و ارسال پیامک خودکار به مشتری.",
+      "offers": {
+        "@type": "AggregateOffer",
+        "priceCurrency": "IRR",
+        "lowPrice": "4900000",
+        "highPrice": "14900000",
+        "offerCount": "3"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "آیا مشتری باید اپلیکیشن یا برنامه‌ای نصب کند؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "خیر. مشتری فقط یک پیامک اطلاع‌رسانی دریافت می‌کند و بدون نیاز به نصب هیچ برنامه‌ای، نوبت پرو و وضعیت لباسش را می‌بیند."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "اگر گوشی‌ام خراب یا گم شود، اطلاعات مشتریان پاک می‌شود؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "خیر. تمام اندازه‌ها و سفارش‌ها روی سرور امن ذخیره می‌شوند و با ورود از گوشی جدید بلافاصله در دسترس هستند."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "آیا می‌توانم بعد از ۱۴ روز رایگان بدون هیچ هزینه‌ای منصرف شوم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "بله. در دوره آزمایشی هیچ مبلغی دریافت نمی‌شود و تنها در صورتی که از کارکرد سیستم راضی بودید اشتراک ماهانه را فعال می‌کنید."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
 {% endblock %}
 
 {% block full_content %}

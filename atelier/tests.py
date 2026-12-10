@@ -1840,3 +1840,38 @@ class MarketingCampaignTests(TestCase):
         self.assertIn("تخفیف ویژه آزمایشی", self.client.get(reverse("atelier:dashboard")).content.decode("utf-8"))
         self.client.force_login(self.owner2)
         self.assertNotIn("تخفیف ویژه آزمایشی", self.client.get(reverse("atelier:dashboard")).content.decode("utf-8"))
+
+
+class SEOAndCrawlTests(TestCase):
+    def test_robots_sitemap_meta_tags_and_json_ld(self):
+        robots = self.client.get(reverse("atelier:robots_txt"))
+        self.assertEqual(robots.status_code, 200)
+        self.assertIn("Disallow: /dashboard/", robots.content.decode("utf-8"))
+        self.assertIn("Disallow: /hq/", robots.content.decode("utf-8"))
+        self.assertIn("Sitemap:", robots.content.decode("utf-8"))
+
+        sitemap = self.client.get(reverse("atelier:sitemap_xml"))
+        self.assertEqual(sitemap.status_code, 200)
+        self.assertIn("<urlset", sitemap.content.decode("utf-8"))
+        self.assertIn("/register/", sitemap.content.decode("utf-8"))
+
+        # Landing page has clean canonical (without ?ref=), index/follow, OG, and JSON-LD
+        land_html = self.client.get(reverse("atelier:landing"), {"ref": "seo-test"}).content.decode("utf-8")
+        self.assertIn('<meta name="robots" content="index, follow">', land_html)
+        self.assertIn('<meta property="og:title"', land_html)
+        self.assertIn("SoftwareApplication", land_html)
+        self.assertIn("FAQPage", land_html)
+        self.assertNotIn("?ref=seo-test", land_html)
+
+        # Private pages have noindex
+        owner = User.objects.create_user(username="09120009999", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون سئو", phone="09120009999")
+        cust = Customer.objects.create(atelier=atelier, full_name="مشتری", phone="09120008888")
+        order = Order.objects.create(atelier=atelier, customer=cust, garment_type="کت")
+
+        track_html = self.client.get(reverse("atelier:track_order", args=[order.tracking_code])).content.decode("utf-8")
+        self.assertIn("noindex, nofollow", track_html)
+
+        self.client.force_login(owner)
+        dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("noindex, nofollow", dash_html)

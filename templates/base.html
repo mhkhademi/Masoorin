@@ -5,7 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}ماسورین | دستیار هوشمند مدیریت مزون و خیاطی{% endblock %}</title>
+    <meta name="description" content="{% block meta_description %}نرم‌افزار ابری و موبایلی ماسورین برای مدیریت مزون‌های مانتو، لباس شب و خیاطی: ثبت دیجیتال اندازه‌ها، تقویم هوشمند پرو و تحویل، بیعانه و پیامک خودکار به مشتری.{% endblock %}">
+    <meta name="robots" content="{% block meta_robots %}{% if request.path|slice:':10' == '/dashboard' or request.path|slice:':4' == '/hq/' %}noindex, nofollow{% else %}index, follow{% endif %}{% endblock %}">
+    <link rel="canonical" href="{% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% endblock %}">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fa_IR">
+    <meta property="og:site_name" content="ماسورین">
+    <meta property="og:title" content="{% block og_title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}مدیریت مشتریان و اندازه‌ها، تقویم نوبت پرو، حسابداری بیعانه و ارسال پیامک خودکار ویژه مزون‌ها و کارگاه‌های خیاطی.{% endblock %}">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی">
+    <meta name="twitter:description" content="ثبت دیجیتال اندازه‌ها، تقویم پرو و تحویل، و ارسال خودکار پیامک برای مزون‌ها و خیاطان سفارشی‌دوز.">
     <link rel="icon" type="image/svg+xml" href="{% static 'images/favicon.svg' %}">
+    {% block structured_data %}{% endblock %}
     <script>
         (function() {
             const saved = localStorage.getItem('masoorin-theme');

@@ -64,6 +64,41 @@ def landing(request):
     return render(request, "atelier/landing.html")
 
 
+def robots_txt(request):
+    """Serve robots.txt instructing search engines on public vs private routes."""
+    sitemap_url = request.build_absolute_uri(reverse("atelier:sitemap_xml"))
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /dashboard/",
+        "Disallow: /hq/",
+        "Disallow: /admin/",
+        "Disallow: /track/",
+        f"Sitemap: {sitemap_url}",
+    ]
+    return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
+
+
+def sitemap_xml(request):
+    """Serve dynamic XML sitemap for public indexable Masoorin pages."""
+    urls = [
+        (request.build_absolute_uri(reverse("atelier:landing")), "weekly", "1.0"),
+        (request.build_absolute_uri(reverse("atelier:register")), "monthly", "0.8"),
+        (request.build_absolute_uri(reverse("atelier:login")), "monthly", "0.5"),
+    ]
+    items = "\n".join(
+        f"  <url>\n    <loc>{loc}</loc>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
+        for loc, freq, prio in urls
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{items}\n"
+        "</urlset>\n"
+    )
+    return HttpResponse(xml, content_type="application/xml; charset=utf-8")
+
+
 @require_POST
 def request_consultation(request):
     """Save a callback phone number submitted from the landing page via HTMX."""
