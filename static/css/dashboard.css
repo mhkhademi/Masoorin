@@ -1788,6 +1788,24 @@ textarea.m-input {
     .order-card {
         padding: 16px;
     }
+    .cockpit-actions {
+        width: 100%;
+    }
+    .cockpit-actions .btn {
+        flex: 1;
+        min-width: 130px;
+        text-align: center;
+    }
+    .order-card-top {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    .order-top-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
     .modal-grid-2, .modal-grid-3 {
         grid-template-columns: 1fr 1fr;
     }

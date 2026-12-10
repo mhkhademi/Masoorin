@@ -16,7 +16,7 @@
         <div class="cockpit-sub">جستجو، فیلتر وضعیت و مدیریت تمام سفارش‌ها</div>
     </div>
     <div class="cockpit-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-        {% if atelier.can_export_excel %}
+        {% if is_atelier_owner and atelier.can_export_excel %}
         <button type="button" class="btn btn-gold" onclick="exportOrdersCsv()">خروجی اکسل (CSV)</button>
         {% endif %}
         <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>

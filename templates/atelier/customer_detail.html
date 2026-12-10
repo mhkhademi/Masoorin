@@ -45,7 +45,7 @@
             {% csrf_token %}
             <div class="mannequin-split">
                 <div>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+                    <div class="profile-identity-grid">
                         <div class="m-box" style="padding:8px 10px;">
                             <div class="m-box-head"><span>نام مشتری</span></div>
                             <input type="text" name="full_name" value="{{ customer.full_name }}" required style="text-align:right;font-size:14px;">

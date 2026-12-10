@@ -1676,3 +1676,50 @@ class OrderWorkflowBranchingTests(TestCase):
         self.assertContains(resend_resp, "مجدداً ارسال شد")
         self.atelier.refresh_from_db()
         self.assertEqual(self.atelier.current_sms_used, 2)
+
+
+class SecurityHardeningTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09121230001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون امن",
+            phone="09121230001",
+            plan=Atelier.Plan.BUSINESS,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+
+    def test_measurement_parsing_resilience_and_staff_restrictions(self):
+        from decimal import Decimal
+        from .models import AtelierMember
+
+        self.client.force_login(self.owner)
+        # Persian digits & invalid measurement values must not 500
+        resp = self.client.post(
+            reverse("atelier:create_customer"),
+            {
+                "full_name": "مهسا",
+                "phone": "09121234567",
+                "bust": "۹۴٫۵",
+                "waist": "abc",
+                "hip": "999999",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        cust = Customer.objects.get(atelier=self.atelier, phone="09121234567")
+        m = cust.measurements.first()
+        self.assertEqual(m.bust, Decimal("94.5"))
+        self.assertIsNone(m.waist)
+        self.assertIsNone(m.hip)
+
+        # Staff member cannot export CSV or probe promo codes
+        staff = User.objects.create_user(username="09121230002", password="p2")
+        AtelierMember.objects.create(
+            atelier=self.atelier, user=staff, full_name="خیاط", phone="09121230002"
+        )
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(reverse("atelier:orders_export")).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse("atelier:validate_promo_code"), {"code": "VIP"}).status_code,
+            403,
+        )

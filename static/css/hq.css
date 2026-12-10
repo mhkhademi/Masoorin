@@ -587,9 +587,17 @@
     }
     .hq-hero {
         padding: 18px 16px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
     }
     .hq-hero-title {
         font-size: 18px;
+    }
+    .hq-entity-top {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
     }
 }
 

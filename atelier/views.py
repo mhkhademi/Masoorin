@@ -1,6 +1,7 @@
 import csv
 import random
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
@@ -670,6 +671,7 @@ def orders_page(request):
         "atelier/orders.html",
         {
             "atelier": atelier,
+            "is_atelier_owner": _is_atelier_owner(request.user, atelier),
             "active_status": status_filter,
             **_dashboard_orders_context(atelier, q, status_filter),
         },
@@ -682,6 +684,8 @@ def orders_export_csv(request):
     atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse("خروجی اکسل فقط برای مالک مزون مجاز است.", status=403)
     if not atelier.can_export_excel:
         return HttpResponse("خروجی اکسل ویژه پلن ویژه است.", status=403)
 
@@ -1147,6 +1151,8 @@ def validate_promo_code(request):
     atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return JsonResponse({"ok": False, "error": "مزون یافت نشد."}, status=400)
+    if not _is_atelier_owner(request.user, atelier):
+        return JsonResponse({"ok": False, "error": "فقط مالک مزون مجاز به بررسی کد تخفیف است."}, status=403)
 
     raw_code = request.POST.get("code", "").strip().upper()
     if not raw_code:
@@ -1344,6 +1350,26 @@ def subscription_callback(request):
     return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
 
 
+def _parse_measurement(raw_value):
+    """Parse a Persian/ASCII decimal measurement in cm (0..999.9) or return None."""
+    if raw_value is None:
+        return None
+    cleaned = (
+        str(raw_value)
+        .translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫،", "01234567890123456789.."))
+        .strip()
+    )
+    if not cleaned:
+        return None
+    try:
+        val = Decimal(cleaned).quantize(Decimal("0.1"))
+    except (InvalidOperation, ValueError):
+        return None
+    if val < Decimal("0") or val > Decimal("999.9"):
+        return None
+    return val
+
+
 @login_required
 @require_POST
 def create_customer(request):
@@ -1383,7 +1409,7 @@ def create_customer(request):
         notes=notes,
     )
     measure_fields = {
-        f: request.POST.get(f) or None
+        f: _parse_measurement(request.POST.get(f))
         for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
     }
     if any(measure_fields.values()) or notes:
@@ -1724,7 +1750,7 @@ def customer_detail(request, public_id):
             return redirect("atelier:customer_detail", public_id=customer.public_id)
 
         measure_fields = {
-            f: request.POST.get(f) or None
+            f: _parse_measurement(request.POST.get(f))
             for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
         }
         Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
