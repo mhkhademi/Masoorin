@@ -27,6 +27,7 @@ from .models import (
     AtelierMember,
     ConsultationRequest,
     Customer,
+    MarketingBanner,
     Measurement,
     OTPCode,
     Order,
@@ -46,8 +47,20 @@ from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, 
 User = get_user_model()
 
 
+def _capture_acq_source(request):
+    raw = (
+        request.GET.get("ref")
+        or request.GET.get("utm_source")
+        or request.GET.get("source")
+        or ""
+    ).strip()[:60]
+    if raw:
+        request.session["acq_source"] = raw
+
+
 def landing(request):
     """Render the public landing page for Masoorin."""
+    _capture_acq_source(request)
     return render(request, "atelier/landing.html")
 
 
@@ -60,7 +73,10 @@ def request_consultation(request):
             '<div class="consult-msg consult-error">لطفاً یک شماره موبایل معتبر وارد کنید (مثلاً 09123456789).</div>'
         )
 
-    ConsultationRequest.objects.create(phone=phone)
+    ConsultationRequest.objects.create(
+        phone=phone,
+        acquisition_source=request.session.get("acq_source", ""),
+    )
     return HttpResponse(
         '<div class="consult-msg consult-success">شماره شما ثبت شد. همکاران ما در اسرع وقت با شما تماس می‌گیرند.</div>'
     )
@@ -68,6 +84,7 @@ def request_consultation(request):
 
 def auth_page(request, default_tab="login"):
     """Render unified Login, Register, and Forgot Password page."""
+    _capture_acq_source(request)
     if request.user.is_authenticated:
         return redirect("atelier:dashboard")
     tab = request.GET.get("tab", default_tab)
@@ -195,11 +212,17 @@ def register_verify_otp(request):
             password=pending["password"],
             first_name=pending["owner_name"],
         )
+        acq_source = request.session.get("acq_source", "")
+        referrer = None
+        if acq_source.upper().startswith("A-"):
+            referrer = Atelier.objects.filter(public_id=acq_source.upper()).first()
         Atelier.objects.create(
             name=pending["atelier_name"],
             owner=user,
             phone=phone,
             province=pending.get("province", ""),
+            acquisition_source=acq_source,
+            referred_by=referrer,
         )
 
     request.session.pop("pending_register", None)
@@ -641,10 +664,17 @@ def dashboard(request):
     atelier = _get_user_atelier(request.user, request)
     stats = _dashboard_cockpit_stats(atelier)
     member = _get_user_member(request.user, atelier)
+    active_banner = None
+    if atelier:
+        for b in MarketingBanner.objects.filter(is_active=True):
+            if b.matches_atelier(atelier):
+                active_banner = b
+                break
     context = {
         "atelier": atelier,
         "is_atelier_owner": _is_atelier_owner(request.user, atelier),
         "member_role_label": member.get_role_display() if member else "",
+        "active_banner": active_banner,
         **stats,
         "orders": stats["active_qs"][:4],
         "status_choices": Order.Status.choices,

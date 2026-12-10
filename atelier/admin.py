@@ -4,6 +4,7 @@ from .models import (
     AtelierMember,
     ConsultationRequest,
     Customer,
+    MarketingBanner,
     MarketingCampaign,
     MarketingContact,
     MarketingContactList,
@@ -95,4 +96,11 @@ class MarketingContactAdmin(admin.ModelAdmin):
 class MarketingCampaignAdmin(admin.ModelAdmin):
     list_display = ("title", "target_label", "total_recipients", "sent_count", "failed_count", "created_at")
     search_fields = ("title", "target_label")
+
+
+@admin.register(MarketingBanner)
+class MarketingBannerAdmin(admin.ModelAdmin):
+    list_display = ("title", "target_audience", "is_active", "created_at")
+    list_filter = ("is_active", "target_audience")
+    search_fields = ("title", "message")
 

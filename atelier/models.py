@@ -116,6 +116,17 @@ class Atelier(models.Model):
     extra_sms_balance = models.PositiveIntegerField(
         default=0, verbose_name="موجودی بسته پیامک دائمی"
     )
+    acquisition_source = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
+    )
+    referred_by = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="referrals",
+        verbose_name="معرف",
+    )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
@@ -506,6 +517,9 @@ class ConsultationRequest(models.Model):
     """Stores phone numbers submitted for free consultation callbacks."""
 
     phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    acquisition_source = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
+    )
     is_contacted = models.BooleanField(default=False, verbose_name="تماس گرفته شد")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
@@ -806,6 +820,51 @@ class MarketingCampaign(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title} ({self.sent_count}/{self.total_recipients})"
+
+
+class MarketingBanner(models.Model):
+    """In-app promotional or announcement banner displayed on atelier dashboards."""
+
+    class TargetAudience(models.TextChoices):
+        ALL = "all", "همه مزون‌ها"
+        TRIAL = "trial", "فقط دوره آزمایشی"
+        PAID = "paid", "فقط اشتراک‌های پولی"
+        EXPIRED = "expired", "فقط اشتراک‌های منقضی"
+
+    title = models.CharField(max_length=120, verbose_name="عنوان بنر")
+    message = models.CharField(max_length=280, verbose_name="متن پیام")
+    target_audience = models.CharField(
+        max_length=15,
+        choices=TargetAudience.choices,
+        default=TargetAudience.ALL,
+        verbose_name="مخاطبان نمایش",
+    )
+    cta_label = models.CharField(max_length=50, blank=True, verbose_name="متن دکمه (اختیاری)")
+    cta_url = models.CharField(max_length=200, blank=True, verbose_name="لینک دکمه (اختیاری)")
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+
+    class Meta:
+        verbose_name = "بنر داخل پنل"
+        verbose_name_plural = "بنرهای داخل پنل"
+        ordering = ["-created_at"]
+
+    def matches_atelier(self, atelier: Atelier) -> bool:
+        if not self.is_active or not atelier:
+            return False
+        if self.target_audience == self.TargetAudience.ALL:
+            return True
+        if self.target_audience == self.TargetAudience.TRIAL:
+            return atelier.plan == Atelier.Plan.TRIAL and atelier.has_active_subscription
+        if self.target_audience == self.TargetAudience.PAID:
+            return atelier.plan != Atelier.Plan.TRIAL and atelier.has_active_subscription
+        if self.target_audience == self.TargetAudience.EXPIRED:
+            return not atelier.has_active_subscription
+        return False
+
+    def __str__(self) -> str:
+        return self.title
+
 
 
 

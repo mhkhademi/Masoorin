@@ -1787,3 +1787,56 @@ class MarketingCampaignTests(TestCase):
             )
         self.assertContains(camp2, "موفق: 2")
         self.assertEqual(MarketingCampaign.objects.count(), 2)
+
+    def test_campaign_attribution_referral_and_inapp_banner(self):
+        from .models import MarketingBanner, OTPCode
+
+        ref_atelier = Atelier.objects.get(phone="09121000001")
+
+        # 1. Visit landing with ?ref=hamedan-bouali and submit consultation
+        self.client.get(reverse("atelier:landing"), {"ref": "hamedan-bouali"})
+        self.client.post(reverse("atelier:consultation"), {"phone": "09187778899"})
+        lead = ConsultationRequest.objects.get(phone="09187778899")
+        self.assertEqual(lead.acquisition_source, "hamedan-bouali")
+
+        # 2. Register a new atelier via referral ?ref=<ref_atelier.public_id>
+        self.client.get(reverse("atelier:register"), {"ref": ref_atelier.public_id})
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون معرفی‌شده",
+                    "owner_name": "مهناز",
+                    "phone": "09182223344",
+                    "password": "password123",
+                },
+            )
+            otp = OTPCode.objects.get(phone="09182223344")
+            self.client.post(reverse("atelier:register_verify_otp"), {"code": otp.code})
+
+        new_at = Atelier.objects.get(phone="09182223344")
+        self.assertEqual(new_at.acquisition_source, ref_atelier.public_id)
+        self.assertEqual(new_at.referred_by, ref_atelier)
+
+        # 3. Superuser creates a trial-only in-app banner and views Marketing Center
+        self.client.force_login(self.superadmin)
+        self.client.post(
+            reverse("atelier:hq_marketing_banner_create"),
+            {
+                "title": "تخفیف ویژه آزمایشی",
+                "message": "فقط امروز با کد VIP30 ارتقا دهید.",
+                "target_audience": MarketingBanner.TargetAudience.TRIAL,
+                "cta_label": "مشاهده پلن‌ها",
+                "cta_url": "/dashboard/subscription/",
+            },
+        )
+        mkt_html = self.client.get(reverse("atelier:hq_home"), {"tab": "marketing"}).content.decode("utf-8")
+        self.assertIn("hamedan-bouali", mkt_html)
+        self.assertIn("مزون یک", mkt_html)
+        self.assertIn("تخفیف ویژه آزمایشی", mkt_html)
+
+        # Trial atelier sees banner on dashboard; PRO atelier does not
+        self.client.force_login(self.owner1)
+        self.assertIn("تخفیف ویژه آزمایشی", self.client.get(reverse("atelier:dashboard")).content.decode("utf-8"))
+        self.client.force_login(self.owner2)
+        self.assertNotIn("تخفیف ویژه آزمایشی", self.client.get(reverse("atelier:dashboard")).content.decode("utf-8"))

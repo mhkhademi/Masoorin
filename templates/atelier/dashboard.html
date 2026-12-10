@@ -63,6 +63,18 @@
 </div>
 {% endif %}
 
+{% if active_banner %}
+<div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-color:rgba(212,175,55,0.45);">
+    <div>
+        <strong style="display:block;font-size:13.5px;margin-bottom:2px;">{{ active_banner.title }}</strong>
+        <span style="font-size:12.5px;">{{ active_banner.message }}</span>
+    </div>
+    {% if active_banner.cta_label and active_banner.cta_url %}
+    <a href="{{ active_banner.cta_url }}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">{{ active_banner.cta_label }} ←</a>
+    {% endif %}
+</div>
+{% endif %}
+
 {% if messages %}
     {% for message in messages %}
     <div class="settings-alert {% if 'error' in message.tags %}is-error{% else %}is-success{% endif %}">

@@ -16,6 +16,7 @@ from .models import (
     Atelier,
     ConsultationRequest,
     Customer,
+    MarketingBanner,
     MarketingCampaign,
     MarketingContact,
     MarketingContactList,
@@ -458,11 +459,70 @@ def _build_marketing_context(request):
     )
     campaigns = list(MarketingCampaign.objects.select_related("contact_list").all()[:20])
     total_custom_contacts = MarketingContact.objects.count()
+
+    # Growth Funnel & Hot Trial Leads
+    ateliers = list(
+        Atelier.objects.annotate(orders_count=Count("orders"), referrals_count=Count("referrals")).order_by(
+            "-created_at"
+        )
+    )
+    total_consults = ConsultationRequest.objects.count()
+    total_ateliers = len(ateliers)
+    active_trials = [a for a in ateliers if a.plan == Atelier.Plan.TRIAL and a.has_active_subscription]
+    paid_ateliers = [a for a in ateliers if a.plan != Atelier.Plan.TRIAL and a.has_active_subscription]
+    conversion_pct = round((len(paid_ateliers) / total_ateliers) * 100) if total_ateliers else 0
+
+    hot_trials = sorted(
+        [a for a in active_trials if a.days_remaining <= 5 or a.orders_count > 0],
+        key=lambda a: (a.days_remaining <= 5, a.orders_count),
+        reverse=True,
+    )[:8]
+
+    # Channel Attribution (acquisition_source)
+    channel_map = {}
+    for src in ConsultationRequest.objects.exclude(acquisition_source="").values_list(
+        "acquisition_source", flat=True
+    ):
+        row = channel_map.setdefault(src, {"source": src, "consults": 0, "signups": 0, "paid": 0})
+        row["consults"] += 1
+    for a in ateliers:
+        if a.acquisition_source:
+            row = channel_map.setdefault(
+                a.acquisition_source,
+                {"source": a.acquisition_source, "consults": 0, "signups": 0, "paid": 0},
+            )
+            row["signups"] += 1
+            if a.plan != Atelier.Plan.TRIAL and a.has_active_subscription:
+                row["paid"] += 1
+    channels = sorted(channel_map.values(), key=lambda x: (x["paid"], x["signups"], x["consults"]), reverse=True)[:12]
+
+    top_referrers = sorted(
+        [a for a in ateliers if a.referrals_count > 0],
+        key=lambda a: a.referrals_count,
+        reverse=True,
+    )[:8]
+
+    banners = list(MarketingBanner.objects.all()[:10])
+    base_register_url = request.build_absolute_uri(reverse("atelier:register"))
+
     return {
         "builtin_banks": builtin_banks,
         "custom_lists": custom_lists,
         "campaigns": campaigns,
         "total_custom_contacts": total_custom_contacts,
+        "funnel": {
+            "consults": total_consults,
+            "signups": total_ateliers,
+            "active_trials": len(active_trials),
+            "paid": len(paid_ateliers),
+            "conversion_pct": conversion_pct,
+        },
+        "hot_trials": hot_trials,
+        "channels": channels,
+        "top_referrers": top_referrers,
+        "banners": banners,
+        "banner_targets": MarketingBanner.TargetAudience.choices,
+        "base_register_url": base_register_url,
     }
 
 
@@ -932,3 +992,47 @@ def hq_marketing_send(request):
         "marketing",
         {"hq_flash": f"کمپین «{title}» برای {len(phones)} مخاطب اجرا شد (موفق: {sent}، ناموفق: {failed})."},
     )
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_banner_create(request):
+    title = request.POST.get("title", "").strip()
+    message = request.POST.get("message", "").strip()
+    target = request.POST.get("target_audience", MarketingBanner.TargetAudience.ALL).strip()
+    cta_label = request.POST.get("cta_label", "").strip()
+    cta_url = request.POST.get("cta_url", "").strip()
+
+    if len(title) < 2 or len(message) < 5:
+        return _render_hq_tab(request, "marketing", {"hq_error": "عنوان و متن بنر را کامل وارد کنید."})
+    if target not in MarketingBanner.TargetAudience.values:
+        target = MarketingBanner.TargetAudience.ALL
+    if cta_url and not cta_url.startswith("/"):
+        cta_url = "/dashboard/subscription/"
+
+    MarketingBanner.objects.create(
+        title=title,
+        message=message,
+        target_audience=target,
+        cta_label=cta_label,
+        cta_url=cta_url,
+        is_active=True,
+    )
+    return _render_hq_tab(request, "marketing", {"hq_flash": f"بنر «{title}» در پنل مزون‌ها فعال شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_banner_toggle(request, banner_id):
+    banner = get_object_or_404(MarketingBanner, id=banner_id)
+    banner.is_active = not banner.is_active
+    banner.save(update_fields=["is_active"])
+    return _render_hq_tab(request, "marketing")
+
+
+@_superuser_required
+@require_POST
+def hq_marketing_banner_delete(request, banner_id):
+    banner = get_object_or_404(MarketingBanner, id=banner_id)
+    banner.delete()
+    return _render_hq_tab(request, "marketing", {"hq_flash": "بنر داخل پنل حذف شد."})
