@@ -3,9 +3,9 @@
     position: relative;
     background: var(--featured-bg);
     border: 1px solid var(--wine-border);
-    border-radius: 20px;
-    padding: 24px 26px;
-    margin-bottom: 22px;
+    border-radius: 22px;
+    padding: 26px 28px;
+    margin-bottom: 20px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -13,6 +13,18 @@
     gap: 16px;
     box-shadow: var(--card-shadow);
     overflow: hidden;
+}
+
+.cockpit-banner::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -60px;
+    top: -60px;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(212, 175, 55, 0.14) 0%, transparent 70%);
+    pointer-events: none;
 }
 
 .cockpit-stitch {
@@ -57,13 +69,13 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 14px;
-    margin-bottom: 24px;
+    margin-bottom: 18px;
 }
 
 .stat-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 18px;
     padding: 18px 20px;
     box-shadow: var(--card-shadow);
     transition: transform 0.2s ease, border-color 0.2s ease;
@@ -76,19 +88,47 @@
 
 .stat-card.highlight {
     border-color: var(--gold);
+    background: linear-gradient(160deg, var(--surface) 0%, var(--gold-soft) 180%);
+}
+
+.stat-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
 }
 
 .stat-label {
     font-size: 12.5px;
     color: var(--text-muted);
-    margin-bottom: 8px;
-    font-weight: 600;
+    font-weight: 700;
+}
+
+.stat-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.stat-icon.is-gold {
+    background: var(--gold-soft);
+    border-color: rgba(212, 175, 55, 0.35);
+    color: var(--gold-text);
 }
 
 .stat-value {
-    font-size: 26px;
+    font-size: 25px;
     font-weight: 900;
     color: var(--heading);
+    letter-spacing: -0.02em;
 }
 
 .stat-card.highlight .stat-value {
@@ -101,12 +141,94 @@
     color: var(--text-muted);
 }
 
+/* Horizontal Workshop Pulse Strip */
+.pipeline-strip-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 14px 18px;
+    margin-bottom: 22px;
+    box-shadow: var(--card-shadow);
+}
+
+.pipeline-strip-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.pipeline-strip-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.pipeline-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.pipeline-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    text-decoration: none;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.pipeline-pill:hover {
+    border-color: var(--wine-border);
+    transform: translateY(-1px);
+}
+
+.pipeline-pill-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.pipeline-pill-count {
+    font-size: 14px;
+    font-weight: 900;
+    color: var(--heading);
+}
+
+.pipeline-pill.is-fitting {
+    border-color: rgba(212, 175, 55, 0.35);
+}
+
+.pipeline-pill.is-fitting .pipeline-pill-count {
+    color: var(--gold-text);
+}
+
+.pipeline-pill.is-ready .pipeline-pill-count {
+    color: var(--gold-text);
+}
+
+.pipeline-pill.is-delivered .pipeline-pill-count {
+    color: var(--success);
+}
+
 /* Cockpit 2-Column Layout */
 .cockpit-grid {
     display: grid;
-    grid-template-columns: 1.35fr 0.65fr;
+    grid-template-columns: 1.42fr 0.58fr;
     gap: 20px;
     align-items: start;
+}
+
+.cockpit-main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
 }
 
 .cockpit-side {
@@ -244,11 +366,65 @@
     border-radius: 12px;
     background: var(--surface-2);
     border: 1px solid var(--border);
-    transition: border-color 0.2s ease;
+    text-decoration: none;
+    transition: border-color 0.2s ease, transform 0.15s ease;
 }
 
 .recent-cust-item:hover {
     border-color: var(--wine-border);
+    transform: translateX(-2px);
+}
+
+.recent-cust-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.recent-cust-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 900;
+    background: var(--gold-soft);
+    color: var(--gold-text);
+    border: 1px solid rgba(212, 175, 55, 0.3);
+    flex-shrink: 0;
+}
+
+.recent-cust-arrow {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.quick-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.quick-nav-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--heading);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: border-color 0.2s ease;
+}
+
+.quick-nav-item:hover {
+    border-color: var(--gold);
+    color: var(--gold-text);
 }
 
 .recent-cust-name {
@@ -1751,6 +1927,19 @@ textarea.m-input {
 @media (max-width: 960px) {
     .stats-grid {
         grid-template-columns: repeat(2, 1fr);
+    }
+    .pipeline-strip {
+        display: flex;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+    }
+    .pipeline-strip::-webkit-scrollbar {
+        display: none;
+    }
+    .pipeline-pill {
+        flex-shrink: 0;
+        min-width: 112px;
     }
     .cockpit-grid, .fittings-grid {
         grid-template-columns: 1fr;

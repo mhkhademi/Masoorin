@@ -1,12 +1,14 @@
-<section class="panel-card" id="cockpit-pipeline" {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
-    <div class="panel-head-row">
-        <h2 class="panel-head-title">وضعیت کارگاه در یک نگاه</h2>
+<section class="pipeline-strip-wrap" id="cockpit-pipeline" {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
+    <div class="pipeline-strip-head">
+        <span class="pipeline-strip-title">نبض کارگاه در یک نگاه</span>
+        <a href="{% url 'atelier:orders_page' %}" class="panel-link">نمای کامل ←</a>
     </div>
-    <div class="pipeline-grid">
+    <div class="pipeline-strip">
         {% for s in stage_stats %}
-        <a href="{% url 'atelier:orders_page' %}?status={{ s.status }}" class="pipeline-tile {% if s.status == 'fitting' %}is-fitting{% elif s.status == 'delivered' %}is-delivered{% endif %}">
-            <span class="pipeline-tile-label">{{ s.label }}</span>
-            <span class="pipeline-tile-count">{{ s.count }}</span>
+        <a href="{% url 'atelier:orders_page' %}?status={{ s.status }}"
+           class="pipeline-pill {% if s.status == 'fitting' %}is-fitting{% elif s.status == 'ready_delivery' %}is-ready{% elif s.status == 'delivered' %}is-delivered{% endif %}">
+            <span class="pipeline-pill-label">{{ s.label }}</span>
+            <span class="pipeline-pill-count">{{ s.count }}</span>
         </a>
         {% endfor %}
     </div>

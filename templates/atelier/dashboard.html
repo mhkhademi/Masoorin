@@ -23,9 +23,6 @@
         </div>
     </div>
     <div class="cockpit-actions">
-        {% if is_atelier_owner %}
-        <a href="{% url 'atelier:atelier_settings' %}" class="btn btn-outline">تنظیمات مزون</a>
-        {% endif %}
         <button type="button" class="btn btn-outline" onclick="openModal('modal-customer')">+ مشتری و اندازه جدید</button>
         <button type="button" class="btn btn-gold" onclick="openModal('modal-order')">+ ثبت سفارش جدید</button>
     </div>
@@ -85,8 +82,10 @@
 
 {% include "atelier/partials/dashboard_stats.html" %}
 
+{% include "atelier/partials/dashboard_pipeline.html" %}
+
 <div class="cockpit-grid">
-    <div style="display:flex;flex-direction:column;gap:20px;">
+    <div class="cockpit-main-col">
         {% include "atelier/partials/dashboard_fittings.html" %}
 
         <section class="panel-card">
@@ -101,8 +100,6 @@
     </div>
 
     <aside class="cockpit-side">
-        {% include "atelier/partials/dashboard_pipeline.html" %}
-
         <section class="panel-card">
             <div class="panel-head-row">
                 <h2 class="panel-head-title">مشتریان اخیر</h2>
@@ -112,14 +109,42 @@
             <div class="recent-cust-list">
                 {% for c in recent_customers %}
                 <a href="{% url 'atelier:customer_detail' c.public_id %}" class="recent-cust-item">
-                    <span class="recent-cust-name">{{ c.full_name }}</span>
-                    <span class="recent-cust-phone">{{ c.phone }}</span>
+                    <div class="recent-cust-main">
+                        <span class="recent-cust-avatar">{{ c.full_name|slice:":1" }}</span>
+                        <div>
+                            <div class="recent-cust-name">{{ c.full_name }}</div>
+                            <div class="recent-cust-phone">{{ c.phone }}</div>
+                        </div>
+                    </div>
+                    <span class="recent-cust-arrow">←</span>
                 </a>
                 {% endfor %}
             </div>
             {% else %}
-            <div class="empty-state" style="padding:16px;">هنوز مشتری ثبت نشده است.</div>
+            <div class="empty-state" style="padding:18px;">هنوز مشتری ثبت نشده است.</div>
             {% endif %}
+        </section>
+
+        <section class="panel-card quick-nav-card">
+            <div class="panel-head-row">
+                <h2 class="panel-head-title">دسترسی سریع کارگاه</h2>
+            </div>
+            <div class="quick-nav-list">
+                <a href="{% url 'atelier:orders_page' %}" class="quick-nav-item">
+                    <span>مدیریت همه سفارش‌ها</span>
+                    <span>←</span>
+                </a>
+                <a href="{% url 'atelier:customers_page' %}" class="quick-nav-item">
+                    <span>دفترچه مشتریان و اندازه‌ها</span>
+                    <span>←</span>
+                </a>
+                {% if is_atelier_owner %}
+                <a href="{% url 'atelier:atelier_finance' %}" class="quick-nav-item">
+                    <span>گزارش مالی و مطالبات</span>
+                    <span>←</span>
+                </a>
+                {% endif %}
+            </div>
         </section>
     </aside>
 </div>
