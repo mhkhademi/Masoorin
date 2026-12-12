@@ -1875,3 +1875,72 @@ class SEOAndCrawlTests(TestCase):
         self.client.force_login(owner)
         dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
         self.assertIn("noindex, nofollow", dash_html)
+
+
+class SmsIrDispatchTests(TestCase):
+    def test_smsir_all_templates_payloads(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        from .sms import (
+            send_delivery_ready_sms,
+            send_expiry_reminder_sms,
+            send_fitting_sms,
+            send_marketing_sms,
+            send_otp_sms,
+            send_subscription_sms,
+        )
+
+        captured = []
+
+        def fake_urlopen(req, timeout=10):
+            captured.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+            resp = MagicMock()
+            resp.read.return_value = json.dumps({"status": 1, "message": "ok"}).encode("utf-8")
+            resp.__enter__.return_value = resp
+            return resp
+
+        with override_settings(
+            SMS_PROVIDER="smsir",
+            SMSIR_API_KEY="test-key",
+            SMSIR_TEMPLATE_ID="101",
+            SMSIR_FITTING_TEMPLATE_ID="102",
+            SMSIR_FITTING_REMINDER_TEMPLATE_ID="103",
+            SMSIR_SUB_TEMPLATE_ID="104",
+            SMSIR_EXPIRY_TEMPLATE_ID="105",
+            SMSIR_DELIVERY_TEMPLATE_ID="106",
+            SMSIR_LINE_NUMBER="30007732",
+        ), patch("atelier.sms.urllib.request.urlopen", side_effect=fake_urlopen):
+            self.assertTrue(send_otp_sms("09121112233", "54321")[0])
+            self.assertTrue(
+                send_fitting_sms(
+                    "09121112233", "سارا", "مزون تست", "مانتو", tracking_url="https://masoorin.ir/track/M-1/"
+                )[0]
+            )
+            self.assertTrue(
+                send_fitting_sms(
+                    "09121112233",
+                    "سارا",
+                    "مزون تست",
+                    "مانتو",
+                    fitting_date_jalali="1405/09/25",
+                    fitting_slot_display="۱۶:۰۰ تا ۱۸:۰۰",
+                    tracking_url="https://masoorin.ir/track/M-1/",
+                    is_reminder=True,
+                )[0]
+            )
+            self.assertTrue(send_subscription_sms("09121112233", "مزون تست", "پلن حرفه‌ای", "ماهانه", 790000, "1405/10/20", "REF-1")[0])
+            self.assertTrue(send_expiry_reminder_sms("09121112233", "مزون تست", 2, is_trial=False)[0])
+            self.assertTrue(send_delivery_ready_sms("09121112233", "سارا", "مزون تست", "مانتو", 500000, "https://masoorin.ir/track/M-1/")[0])
+            self.assertTrue(send_marketing_sms("09121112233", "کد تخفیف VIP30")[0])
+
+        self.assertEqual(len(captured), 7)
+        # Verify fitting invite sends Link (not Date)
+        invite_params = {p["name"]: p["value"] for p in captured[1][1]["parameters"]}
+        self.assertEqual(invite_params["Link"], "https://masoorin.ir/track/M-1/")
+        self.assertNotIn("Date", invite_params)
+        # Verify 24h reminder sends Date + Link
+        rem_params = {p["name"]: p["value"] for p in captured[2][1]["parameters"]}
+        self.assertIn("1405/09/25", rem_params["Date"])
+        self.assertEqual(rem_params["Link"], "https://masoorin.ir/track/M-1/")
+        # Verify bulk marketing hits /v1/send/bulk
+        self.assertEqual(captured[6][0], "https://api.sms.ir/v1/send/bulk")

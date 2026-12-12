@@ -40,19 +40,29 @@ def _send_via_kavenegar(phone: str, code: str) -> tuple[bool, str]:
         return False, "ارتباط با سرویس پیامکی کاوه‌نگار برقرار نشد."
 
 
-def _send_via_smsir(phone: str, code: str) -> tuple[bool, str]:
+def _send_smsir_verify(template_id: str, mobile: str, parameters: list[dict]) -> tuple[bool, str]:
+    """Dispatch a pattern-based verify SMS via SMS.ir v1 API (supports both live & sandbox)."""
     api_key = getattr(settings, "SMSIR_API_KEY", "").strip()
-    template_id = getattr(settings, "SMSIR_TEMPLATE_ID", "").strip()
-    url = "https://api.sms.ir/v1/send/verify"
+    if not api_key or not str(template_id or "").strip():
+        return False, "تنظیمات الگوی SMS.ir کامل نیست."
+    try:
+        tid = int(str(template_id).strip())
+    except ValueError:
+        return False, "شناسه الگوی SMS.ir نامعتبر است."
+
+    safe_params = [
+        {"name": p["name"], "value": str(p.get("value") or "-").strip() or "-"}
+        for p in parameters
+    ]
     body = json.dumps(
         {
-            "mobile": phone,
-            "templateId": int(template_id),
-            "parameters": [{"name": "Code", "value": code}],
+            "mobile": mobile,
+            "templateId": tid,
+            "parameters": safe_params,
         }
     ).encode("utf-8")
     req = urllib.request.Request(
-        url,
+        "https://api.sms.ir/v1/send/verify",
         data=body,
         headers={
             "Content-Type": "application/json",
@@ -69,6 +79,49 @@ def _send_via_smsir(phone: str, code: str) -> tuple[bool, str]:
             return False, data.get("message", "خطا در ارسال پیامک SMS.ir")
     except Exception:
         return False, "ارتباط با سرویس پیامکی SMS.ir برقرار نشد."
+
+
+def _send_smsir_bulk(mobiles: list[str], message_text: str) -> tuple[bool, str]:
+    """Dispatch a promotional/bulk SMS via SMS.ir v1 /send/bulk."""
+    api_key = getattr(settings, "SMSIR_API_KEY", "").strip()
+    line_number = getattr(settings, "SMSIR_LINE_NUMBER", "").strip()
+    if not api_key or not line_number:
+        return False, "شماره خط ارسال گروهی SMS.ir تنظیم نشده است."
+    try:
+        line_int = int(line_number)
+    except ValueError:
+        line_int = line_number
+
+    body = json.dumps(
+        {
+            "lineNumber": line_int,
+            "messageText": message_text,
+            "mobiles": mobiles,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.sms.ir/v1/send/bulk",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "text/plain",
+            "x-api-key": api_key,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("status") == 1:
+                return True, "sent"
+            return False, data.get("message", "خطا در ارسال گروهی SMS.ir")
+    except Exception:
+        return False, "ارتباط با سرویس پیامکی SMS.ir برقرار نشد."
+
+
+def _send_via_smsir(phone: str, code: str) -> tuple[bool, str]:
+    template_id = getattr(settings, "SMSIR_TEMPLATE_ID", "").strip()
+    return _send_smsir_verify(template_id, phone, [{"name": "Code", "value": code}])
 
 
 def _send_via_melipayamak(phone: str, code: str) -> tuple[bool, str]:
@@ -182,39 +235,39 @@ def send_fitting_sms(
                 return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
 
     if provider == "smsir" and getattr(settings, "SMSIR_API_KEY", "").strip():
-        template_id = getattr(settings, "SMSIR_FITTING_TEMPLATE_ID", "").strip()
-        if template_id:
-            url = "https://api.sms.ir/v1/send/verify"
-            body = json.dumps(
-                {
-                    "mobile": normalized,
-                    "templateId": int(template_id),
-                    "parameters": [
+        brand_label = atelier_name.strip() or "ماسورین"
+        date_slot = (
+            f"{fitting_date_jalali} ({fitting_slot_display})"
+            if fitting_date_jalali and fitting_slot_display
+            else (fitting_date_jalali or "هماهنگی")
+        )
+        if is_reminder:
+            template_id = getattr(settings, "SMSIR_FITTING_REMINDER_TEMPLATE_ID", "").strip()
+            if template_id:
+                return _send_smsir_verify(
+                    template_id,
+                    normalized,
+                    [
                         {"name": "Name", "value": customer_name},
                         {"name": "Garment", "value": garment_type},
-                        {"name": "Atelier", "value": atelier_name},
-                        {"name": "Date", "value": fitting_date_jalali or "هماهنگی"},
+                        {"name": "Atelier", "value": brand_label},
+                        {"name": "Date", "value": date_slot},
+                        {"name": "Link", "value": tracking_url or "masoorin.ir"},
                     ],
-                }
-            ).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Accept": "text/plain",
-                    "x-api-key": getattr(settings, "SMSIR_API_KEY", "").strip(),
-                },
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    if data.get("status") == 1:
-                        return True, "sent"
-                    return False, data.get("message", "خطا در ارسال پیامک SMS.ir")
-            except Exception:
-                return False, "ارتباط با سرویس پیامکی SMS.ir برقرار نشد."
+                )
+        else:
+            template_id = getattr(settings, "SMSIR_FITTING_TEMPLATE_ID", "").strip()
+            if template_id:
+                return _send_smsir_verify(
+                    template_id,
+                    normalized,
+                    [
+                        {"name": "Name", "value": customer_name},
+                        {"name": "Garment", "value": garment_type},
+                        {"name": "Atelier", "value": brand_label},
+                        {"name": "Link", "value": tracking_url or "masoorin.ir"},
+                    ],
+                )
 
     if provider == "kavenegar" and getattr(settings, "KAVENEGAR_API_KEY", "").strip():
         template = getattr(settings, "KAVENEGAR_FITTING_TEMPLATE", "").strip()
@@ -294,6 +347,21 @@ def send_subscription_sms(
             except Exception:
                 return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
 
+    if provider == "smsir" and getattr(settings, "SMSIR_API_KEY", "").strip():
+        template_id = getattr(settings, "SMSIR_SUB_TEMPLATE_ID", "").strip()
+        if template_id:
+            return _send_smsir_verify(
+                template_id,
+                normalized,
+                [
+                    {"name": "Atelier", "value": atelier_name},
+                    {"name": "Plan", "value": plan_name},
+                    {"name": "Amount", "value": f"{amount_toman:,}"},
+                    {"name": "Expires", "value": expires_jalali},
+                    {"name": "RefId", "value": ref_id},
+                ],
+            )
+
     if settings.DEBUG:
         print(f"\n[SMS DEV MODE - SUBSCRIPTION RECEIPT] To: {normalized}\n{message}\n")
         return True, "dev"
@@ -348,6 +416,19 @@ def send_expiry_reminder_sms(
                     return False, data.get("StrRetStatus", "خطا در ارسال پیامک ملی‌پیامک")
             except Exception:
                 return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
+
+    if provider == "smsir" and getattr(settings, "SMSIR_API_KEY", "").strip():
+        template_id = getattr(settings, "SMSIR_EXPIRY_TEMPLATE_ID", "").strip()
+        if template_id:
+            return _send_smsir_verify(
+                template_id,
+                normalized,
+                [
+                    {"name": "Atelier", "value": atelier_name},
+                    {"name": "Days", "value": str(days_remaining)},
+                    {"name": "Period", "value": period_label},
+                ],
+            )
 
     if settings.DEBUG:
         print(f"\n[SMS DEV MODE - EXPIRY REMINDER] To: {normalized}\n{message}\n")
@@ -405,6 +486,23 @@ def send_delivery_ready_sms(
             except Exception:
                 return False, "ارتباط با سرویس پیامکی ملی‌پیامک برقرار نشد."
 
+    if provider == "smsir" and getattr(settings, "SMSIR_API_KEY", "").strip():
+        template_id = getattr(settings, "SMSIR_DELIVERY_TEMPLATE_ID", "").strip()
+        if template_id:
+            brand_label = atelier_name.strip() or "ماسورین"
+            bal_label = f"{remaining_balance:,} تومان" if remaining_balance > 0 else "تسویه کامل"
+            return _send_smsir_verify(
+                template_id,
+                normalized,
+                [
+                    {"name": "Name", "value": customer_name},
+                    {"name": "Garment", "value": garment_type},
+                    {"name": "Atelier", "value": brand_label},
+                    {"name": "Balance", "value": bal_label},
+                    {"name": "Link", "value": tracking_url or "masoorin.ir"},
+                ],
+            )
+
     if settings.DEBUG:
         print(f"\n[SMS DEV MODE - DELIVERY READY] To: {normalized}\n{message}\n")
         return True, "dev"
@@ -439,6 +537,9 @@ def send_marketing_sms(phone: str, message_text: str) -> tuple[bool, str]:
                 return False, data.get("return", {}).get("message", "خطا در ارسال پیامک کاوه‌نگار")
         except Exception:
             return False, "ارتباط با سرویس پیامکی کاوه‌نگار برقرار نشد."
+
+    if provider == "smsir" and getattr(settings, "SMSIR_API_KEY", "").strip():
+        return _send_smsir_bulk([normalized], full_message)
 
     if settings.DEBUG:
         print(f"\n[SMS DEV MODE - MARKETING] To: {normalized}\n{full_message}\n")
