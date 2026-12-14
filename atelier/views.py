@@ -74,6 +74,7 @@ def robots_txt(request):
         "Disallow: /hq/",
         "Disallow: /admin/",
         "Disallow: /track/",
+        "Disallow: /auth/",
         f"Sitemap: {sitemap_url}",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")

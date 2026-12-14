@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}ورود و ثبت‌نام مزون | ماسورین{% endblock %}
+{% block title %}{% if initial_tab == 'register' %}ثبت‌نام رایگان مزون (۱۴ روز آزمایشی) | ماسورین{% else %}ورود به پنل مزون | ماسورین{% endif %}{% endblock %}
+{% block meta_description %}{% if initial_tab == 'register' %}ساخت حساب کاربری مزون و کارگاه خیاطی در ماسورین در کمتر از ۳۰ ثانیه؛ ۱۴ روز استفاده رایگان از مدیریت اندازه، نوبت پرو و پیامک خودکار.{% else %}ورود به داشبورد اختصاصی مزون و کارگاه خیاطی در ماسورین برای مدیریت مشتریان، سفارش‌ها و زمان‌بندی پرو.{% endif %}{% endblock %}
+{% block og_title %}{% if initial_tab == 'register' %}ثبت‌نام رایگان مزون (۱۴ روز آزمایشی) | ماسورین{% else %}ورود به پنل مزون | ماسورین{% endif %}{% endblock %}
+{% block og_description %}{% if initial_tab == 'register' %}ساخت حساب کاربری مزون و کارگاه خیاطی در ماسورین در کمتر از ۳۰ ثانیه؛ ۱۴ روز استفاده رایگان از مدیریت اندازه، نوبت پرو و پیامک خودکار.{% else %}ورود به داشبورد اختصاصی مزون و کارگاه خیاطی در ماسورین برای مدیریت مشتریان، سفارش‌ها و زمان‌بندی پرو.{% endif %}{% endblock %}
+{% block twitter_title %}{% if initial_tab == 'register' %}ثبت‌نام رایگان مزون (۱۴ روز آزمایشی) | ماسورین{% else %}ورود به پنل مزون | ماسورین{% endif %}{% endblock %}
+{% block twitter_description %}{% if initial_tab == 'register' %}ساخت حساب کاربری مزون و کارگاه خیاطی در ماسورین در کمتر از ۳۰ ثانیه؛ ۱۴ روز استفاده رایگان از مدیریت اندازه، نوبت پرو و پیامک خودکار.{% else %}ورود به داشبورد اختصاصی مزون و کارگاه خیاطی در ماسورین برای مدیریت مشتریان، سفارش‌ها و زمان‌بندی پرو.{% endif %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/auth.css' %}">
@@ -26,7 +31,7 @@
             <!-- Login Panel -->
             <div id="panel-login" class="auth-panel {% if initial_tab == 'login' %}active{% endif %}">
                 <div class="auth-head">
-                    <h1>خوش آمدید</h1>
+                    {% if initial_tab != 'register' %}<h1>خوش آمدید</h1>{% else %}<h2>خوش آمدید</h2>{% endif %}
                     <p>با شماره موبایل و رمز عبور وارد پنل مزون خود شوید.</p>
                 </div>
                 <div id="login-feedback"></div>
@@ -56,7 +61,7 @@
             <div id="panel-register" class="auth-panel {% if initial_tab == 'register' %}active{% endif %}">
                 <div id="register-container">
                     <div class="auth-head">
-                        <h1>ساخت حساب مزون (۱۴ روز رایگان)</h1>
+                        {% if initial_tab == 'register' %}<h1>ساخت حساب مزون (۱۴ روز رایگان)</h1>{% else %}<h2>ساخت حساب مزون (۱۴ روز رایگان)</h2>{% endif %}
                         <p>فقط در ۳۰ ثانیه مزون خود را ثبت و با پیامک تایید کنید.</p>
                     </div>
                     <div id="register-feedback"></div>
@@ -101,7 +106,7 @@
             <div id="panel-forgot" class="auth-panel {% if initial_tab == 'forgot' %}active{% endif %}">
                 <div id="forgot-container">
                     <div class="auth-head">
-                        <h1>بازیابی رمز عبور</h1>
+                        <h2>بازیابی رمز عبور</h2>
                         <p>شماره موبایل ثبت‌شده خود را وارد کنید تا کد تایید پیامکی برایتان ارسال شود.</p>
                     </div>
                     <div id="forgot-feedback"></div>

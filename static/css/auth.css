@@ -131,7 +131,8 @@
     margin-bottom: 20px;
 }
 
-.auth-head h1 {
+.auth-head h1,
+.auth-head h2 {
     font-size: 22px;
     font-weight: 900;
     color: var(--heading);

@@ -1848,6 +1848,7 @@ class SEOAndCrawlTests(TestCase):
         self.assertEqual(robots.status_code, 200)
         self.assertIn("Disallow: /dashboard/", robots.content.decode("utf-8"))
         self.assertIn("Disallow: /hq/", robots.content.decode("utf-8"))
+        self.assertIn("Disallow: /auth/", robots.content.decode("utf-8"))
         self.assertIn("Sitemap:", robots.content.decode("utf-8"))
 
         sitemap = self.client.get(reverse("atelier:sitemap_xml"))
@@ -1859,11 +1860,24 @@ class SEOAndCrawlTests(TestCase):
         land_html = self.client.get(reverse("atelier:landing"), {"ref": "seo-test"}).content.decode("utf-8")
         self.assertIn('<meta name="robots" content="index, follow">', land_html)
         self.assertIn('<meta property="og:title"', land_html)
+        self.assertIn('<meta property="og:image"', land_html)
+        self.assertIn('<meta name="twitter:image"', land_html)
+        self.assertIn('"@type": "Organization"', land_html)
+        self.assertIn('"@type": "WebSite"', land_html)
         self.assertIn("SoftwareApplication", land_html)
         self.assertIn("FAQPage", land_html)
         self.assertIn("<main>", land_html)
         self.assertIn("</main>", land_html)
+        self.assertNotIn("<h4>", land_html)
         self.assertNotIn("?ref=seo-test", land_html)
+
+        # Login & Register pages have unique titles and exactly one <h1>
+        login_html = self.client.get(reverse("atelier:login")).content.decode("utf-8")
+        reg_html = self.client.get(reverse("atelier:register")).content.decode("utf-8")
+        self.assertEqual(login_html.count("<h1>"), 1)
+        self.assertEqual(reg_html.count("<h1>"), 1)
+        self.assertIn("ورود به پنل مزون", login_html)
+        self.assertIn("ثبت‌نام رایگان مزون", reg_html)
 
         # Private pages have noindex
         owner = User.objects.create_user(username="09120009999", password="pw")
