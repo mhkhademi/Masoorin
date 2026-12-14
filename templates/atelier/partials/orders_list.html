@@ -18,7 +18,15 @@
                 </div>
                 <div class="order-compact-meta">
                     <span dir="ltr">{{ order.customer.phone }}</span>
-                    {% if order.fitting_date %}
+                    {% if order.status == 'alteration' or order.status == 'ready_delivery' or order.status == 'delivered' %}
+                        {% if order.delivery_date %}
+                        <span class="order-dot">•</span>
+                        <span>تحویل: {{ order.delivery_date|to_jalali }}</span>
+                        {% elif order.fitting_date %}
+                        <span class="order-dot">•</span>
+                        <span>پرو: {{ order.fitting_date|to_jalali }}{% if order.fitting_time_slot %} ({{ order.get_fitting_time_slot_display }}){% endif %}</span>
+                        {% endif %}
+                    {% elif order.fitting_date %}
                     <span class="order-dot">•</span>
                     <span>پرو: {{ order.fitting_date|to_jalali }}{% if order.fitting_time_slot %} ({{ order.get_fitting_time_slot_display }}){% endif %}</span>
                     {% elif order.delivery_date %}
