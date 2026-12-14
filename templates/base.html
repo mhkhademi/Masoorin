@@ -195,6 +195,14 @@
                 }
             }, 4000));
         }
+
+        function toggleOrderCard(btn) {
+            if (!btn) return;
+            const card = btn.closest('.order-card');
+            if (!card) return;
+            const expanded = card.classList.toggle('is-expanded');
+            btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        }
     </script>
 </body>
 </html>
