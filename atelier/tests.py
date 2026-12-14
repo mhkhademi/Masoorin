@@ -1875,6 +1875,8 @@ class SEOAndCrawlTests(TestCase):
         self.client.force_login(owner)
         dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
         self.assertIn("noindex, nofollow", dash_html)
+        self.assertIn("mobile-bottom-nav", dash_html)
+        self.assertIn("mobile-more-sheet", dash_html)
 
 
 class OrdersFilterDrawerTests(TestCase):

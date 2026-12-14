@@ -392,6 +392,131 @@ input[type="number"] {
     .brand-sub {
         display: none;
     }
+    body.has-mobile-nav {
+        padding-bottom: 78px;
+    }
+    .mobile-bottom-nav {
+        display: grid;
+    }
+}
+
+/* Mobile 4-Tab Bottom Navigation & More Sheet */
+.mobile-bottom-nav {
+    display: none;
+    grid-template-columns: repeat(4, 1fr);
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 900;
+    background: var(--surface);
+    border-top: 1px solid var(--border-strong);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(12px);
+}
+
+.mobile-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border-radius: 12px;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: color 0.16s ease, background 0.16s ease;
+}
+
+.mobile-nav-item.active {
+    color: var(--gold-text);
+    background: var(--gold-soft);
+}
+
+.mobile-more-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    background: rgba(0, 0, 0, 0.52);
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px;
+}
+
+.mobile-more-backdrop.open {
+    display: flex;
+}
+
+.mobile-more-panel {
+    width: 100%;
+    max-width: 480px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 20px;
+    padding: 16px;
+    margin-bottom: 66px;
+    box-shadow: var(--card-shadow);
+}
+
+.mobile-more-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--heading);
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+.mobile-more-close {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--heading);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.mobile-more-links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mobile-more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--heading);
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.mobile-more-item.active {
+    border-color: var(--gold);
+    color: var(--gold-text);
+}
+
+.mobile-more-item.is-danger {
+    color: #e05a5a;
 }
 
 /* Global Luxury Custom Select Dropdown */
