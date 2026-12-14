@@ -98,15 +98,17 @@
             html += `<span class="jdp-empty"></span>`;
         }
 
+        const allowPast = activeInput && activeInput.hasAttribute("data-jdp-allow-past");
         for (let d = 1; d <= totalDays; d++) {
             const isToday = viewY === todayJ[0] && viewM === todayJ[1] && d === todayJ[2];
             const isPast =
                 viewY < todayJ[0] ||
                 (viewY === todayJ[0] && viewM < todayJ[1]) ||
                 (viewY === todayJ[0] && viewM === todayJ[1] && d < todayJ[2]);
+            const isDisabled = !allowPast && isPast;
             const valStr = `${viewY}/${String(viewM).padStart(2, "0")}/${String(d).padStart(2, "0")}`;
             const isSelected = activeInput && activeInput.value === valStr;
-            html += `<button type="button" class="jdp-day ${isToday ? "today" : ""} ${isSelected ? "selected" : ""} ${isPast ? "disabled" : ""}" data-val="${valStr}" ${isPast ? "disabled" : ""}>${toFa(d)}</button>`;
+            html += `<button type="button" class="jdp-day ${isToday ? "today" : ""} ${isSelected ? "selected" : ""} ${isDisabled ? "disabled" : ""}" data-val="${valStr}" ${isDisabled ? "disabled" : ""}>${toFa(d)}</button>`;
         }
 
         html += `</div>
