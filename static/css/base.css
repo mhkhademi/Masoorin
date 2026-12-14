@@ -417,6 +417,12 @@ input[type="number"] {
     body.has-mobile-nav {
         padding-bottom: 78px;
     }
+    body.has-mobile-nav .header-actions .btn {
+        display: none;
+    }
+    .brand-badge {
+        white-space: nowrap;
+    }
     .mobile-bottom-nav {
         display: grid;
     }
