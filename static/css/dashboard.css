@@ -1962,7 +1962,23 @@ textarea.m-input {
 
 @media (max-width: 600px) {
     .cockpit-banner {
-        padding: 20px 18px;
+        padding: 18px 16px;
+        text-align: right;
+    }
+    .cockpit-title {
+        font-size: 18px;
+    }
+    .order-compact-info {
+        min-width: 0;
+        width: 100%;
+        text-align: right;
+    }
+    .order-identity {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+    .order-compact-meta {
+        justify-content: flex-start;
     }
     .stats-grid {
         grid-template-columns: 1fr 1fr;

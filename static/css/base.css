@@ -92,6 +92,8 @@
 html {
     scroll-behavior: smooth;
     scroll-padding-top: 96px;
+    overflow-x: clip;
+    max-width: 100%;
 }
 
 body {
@@ -101,7 +103,8 @@ body {
     line-height: 1.75;
     font-size: 15px;
     -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
+    overflow-x: clip;
+    max-width: 100%;
 }
 
 a {
@@ -388,11 +391,14 @@ input[type="number"] {
 /* Mobile 4-Tab Bottom Navigation & More Sheet */
 .mobile-bottom-nav {
     display: none;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
+    width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
     z-index: 900;
     background: var(--surface);
     border-top: 1px solid var(--border-strong);
