@@ -1861,6 +1861,8 @@ class SEOAndCrawlTests(TestCase):
         self.assertIn('<meta property="og:title"', land_html)
         self.assertIn("SoftwareApplication", land_html)
         self.assertIn("FAQPage", land_html)
+        self.assertIn("<main>", land_html)
+        self.assertIn("</main>", land_html)
         self.assertNotIn("?ref=seo-test", land_html)
 
         # Private pages have noindex
