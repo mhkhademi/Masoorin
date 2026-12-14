@@ -699,13 +699,14 @@
 }
 
 .order-vip-btn {
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
-    padding: 5px 12px;
-    border-radius: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
     background: var(--gold-soft);
     color: var(--gold-text);
     border: 1px solid rgba(212, 175, 55, 0.35);
+    text-decoration: none;
     transition: opacity 0.2s ease;
 }
 
