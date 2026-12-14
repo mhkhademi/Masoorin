@@ -538,10 +538,7 @@ def _get_user_atelier(user, request=None):
     return atelier
 
 
-def _dashboard_orders_context(atelier, q="", status_filter=""):
-    if not atelier:
-        return {"atelier": None, "orders": [], "status_choices": Order.Status.choices}
-
+def _filter_orders_qs(atelier, q="", status_filter="", date_field="created", date_from="", date_to=""):
     qs = Order.objects.filter(atelier=atelier).select_related("customer")
     if q:
         code_q = q.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
@@ -554,10 +551,56 @@ def _dashboard_orders_context(atelier, q="", status_filter=""):
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)
 
+    d_from = parse_jalali_or_iso(date_from) if date_from else None
+    d_to = parse_jalali_or_iso(date_to) if date_to else None
+    if d_from and d_to and d_to < d_from:
+        d_from, d_to = d_to, d_from
+
+    col = {
+        "fitting": "fitting_date",
+        "delivery": "delivery_date",
+    }.get(date_field, "created_at__date")
+    if d_from:
+        qs = qs.filter(**{f"{col}__gte": d_from})
+    if d_to:
+        qs = qs.filter(**{f"{col}__lte": d_to})
+    return qs
+
+
+def _dashboard_orders_context(atelier, q="", status_filter="", date_field="created", date_from="", date_to=""):
+    if not atelier:
+        return {
+            "atelier": None,
+            "orders": [],
+            "status_choices": Order.Status.choices,
+            "status_choices_with_counts": [],
+            "total_orders_all": 0,
+            "active_filter_count": 0,
+        }
+
+    base_qs = Order.objects.filter(atelier=atelier)
+    counts_map = {
+        row["status"]: row["cnt"]
+        for row in base_qs.values("status").annotate(cnt=Count("id"))
+    }
+    status_choices_with_counts = [
+        (val, label, counts_map.get(val, 0))
+        for val, label in Order.Status.choices
+    ]
+    total_orders_all = sum(counts_map.values())
+
+    qs = _filter_orders_qs(atelier, q, status_filter, date_field, date_from, date_to)
+    active_filter_count = (1 if status_filter in dict(Order.Status.choices) else 0) + (
+        1 if (date_from or date_to) else 0
+    )
+
     return {
         "atelier": atelier,
         "orders": qs[:30],
         "status_choices": Order.Status.choices,
+        "status_choices_with_counts": status_choices_with_counts,
+        "total_orders_all": total_orders_all,
+        "active_filter_count": active_filter_count,
         "fitting_slots": Order.FittingSlot.choices,
     }
 
@@ -675,8 +718,11 @@ def _render_orders_mutation(request, atelier, extra_ctx=None):
     if "/dashboard/orders/" in current_path:
         q = request.POST.get("q", "").strip()
         status_filter = request.POST.get("status_filter", "").strip()
+        date_field = request.POST.get("date_field", "created").strip()
+        date_from = request.POST.get("date_from", "").strip()
+        date_to = request.POST.get("date_to", "").strip()
         ctx = {
-            **_dashboard_orders_context(atelier, q, status_filter),
+            **_dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
             "include_oob": False,
         }
     else:
@@ -719,16 +765,19 @@ def dashboard(request):
 
 @login_required
 def orders_page(request):
-    """Dedicated full orders list page with search and status filters."""
+    """Dedicated full orders list page with search, status, and date-range filters."""
     atelier = _get_user_atelier(request.user, request)
     q = request.GET.get("q", "").strip()
     status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
+    date_field = (request.GET.get("date_field") or "created").strip()
+    date_from = (request.GET.get("date_from") or "").strip()
+    date_to = (request.GET.get("date_to") or "").strip()
 
     if request.headers.get("HX-Request"):
         return render(
             request,
             "atelier/partials/orders_list.html",
-            _dashboard_orders_context(atelier, q, status_filter),
+            _dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
         )
 
     return render(
@@ -738,7 +787,10 @@ def orders_page(request):
             "atelier": atelier,
             "is_atelier_owner": _is_atelier_owner(request.user, atelier),
             "active_status": status_filter,
-            **_dashboard_orders_context(atelier, q, status_filter),
+            "date_field": date_field,
+            "date_from": date_from,
+            "date_to": date_to,
+            **_dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
         },
     )
 
@@ -756,17 +808,10 @@ def orders_export_csv(request):
 
     q = request.GET.get("q", "").strip()
     status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
-    qs = Order.objects.filter(atelier=atelier).select_related("customer")
-    if q:
-        code_q = q.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
-        qs = qs.filter(
-            Q(customer__full_name__icontains=q)
-            | Q(customer__phone__icontains=normalize_phone(q) or q)
-            | Q(garment_type__icontains=q)
-            | Q(tracking_code__icontains=code_q)
-        )
-    if status_filter in dict(Order.Status.choices):
-        qs = qs.filter(status=status_filter)
+    date_field = (request.GET.get("date_field") or "created").strip()
+    date_from = (request.GET.get("date_from") or "").strip()
+    date_to = (request.GET.get("date_to") or "").strip()
+    qs = _filter_orders_qs(atelier, q, status_filter, date_field, date_from, date_to)
 
     response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
     response["Content-Disposition"] = 'attachment; filename="masoorin-orders.csv"'

@@ -1999,3 +1999,73 @@ textarea.m-input {
         grid-template-columns: 1fr 1fr;
     }
 }
+
+/* Orders Filter Button & Collapsible Drawer */
+.orders-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    padding: 10px 15px;
+    flex-shrink: 0;
+}
+
+.orders-filter-btn.has-active {
+    border-color: var(--gold);
+    color: var(--gold-text);
+}
+
+.orders-filter-badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: #141418;
+    font-size: 11px;
+    font-weight: 900;
+    align-items: center;
+    justify-content: center;
+}
+
+.orders-filter-drawer {
+    display: none;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 18px;
+}
+
+.orders-filter-drawer.open {
+    display: block;
+}
+
+.orders-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.orders-filter-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+    .orders-filter-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    .orders-filter-grid {
+        grid-template-columns: 1fr;
+    }
+    .orders-filter-actions .btn {
+        flex: 1;
+    }
+}

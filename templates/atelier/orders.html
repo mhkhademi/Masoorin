@@ -13,7 +13,7 @@
     <div>
         <div class="cockpit-kicker">آرشیو و مدیریت کامل</div>
         <h1 class="cockpit-title">همه سفارش‌های {{ atelier.name|default:"مزون" }}</h1>
-        <div class="cockpit-sub">جستجو، فیلتر وضعیت و مدیریت تمام سفارش‌ها</div>
+        <div class="cockpit-sub">جستجو، فیلتر مرحله یا بازه تاریخی و مدیریت تمام سفارش‌ها</div>
     </div>
     <div class="cockpit-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
         {% if is_atelier_owner and atelier.can_export_excel %}
@@ -24,8 +24,8 @@
 </section>
 
 <section class="panel-card">
-    <div class="panel-toolbar">
-        <div class="search-box">
+    <div class="panel-toolbar" style="flex-wrap:nowrap;gap:10px;">
+        <div class="search-box" style="flex:1;">
             <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             <input type="search"
                    name="q"
@@ -34,17 +34,60 @@
                    hx-get="{% url 'atelier:orders_page' %}"
                    hx-trigger="keyup changed delay:250ms, search"
                    hx-target="#orders-list"
-                   hx-include="#status-filter-input">
+                   hx-include="#orders-filter-form">
         </div>
 
-        <input type="hidden" id="status-filter-input" name="status_filter" value="{{ active_status|default:'' }}">
-        <div class="filter-pills">
-            <button type="button" class="filter-pill {% if not active_status %}active{% endif %}" onclick="filterOrders(this, '')">همه</button>
-            {% for val, label in status_choices %}
-            <button type="button" class="filter-pill {% if active_status == val %}active{% endif %}" onclick="filterOrders(this, '{{ val }}')">{{ label }}</button>
-            {% endfor %}
-        </div>
+        <button type="button"
+                id="orders-filter-toggle"
+                class="btn btn-outline orders-filter-btn {% if active_filter_count %}has-active{% endif %}"
+                onclick="toggleOrdersFilterDrawer()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+            <span>فیلترها</span>
+            <span id="orders-filter-badge" class="orders-filter-badge" {% if not active_filter_count %}style="display:none;"{% endif %}>{{ active_filter_count }}</span>
+        </button>
     </div>
+
+    <form id="orders-filter-form"
+          class="orders-filter-drawer {% if active_filter_count %}open{% endif %}"
+          onsubmit="applyOrdersFilters(event)">
+        <div class="orders-filter-grid">
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">مرحله سفارش</label>
+                <select id="status-filter-input" name="status_filter" class="m-input" onchange="applyOrdersFilters()">
+                    <option value="">همه مراحل ({{ total_orders_all }})</option>
+                    {% for val, label, cnt in status_choices_with_counts %}
+                    <option value="{{ val }}" {% if active_status == val %}selected{% endif %}>{{ label }} ({{ cnt }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">فیلتر تاریخ بر اساس</label>
+                <select id="date-field-input" name="date_field" class="m-input">
+                    <option value="created" {% if date_field == 'created' or not date_field %}selected{% endif %}>تاریخ ثبت سفارش</option>
+                    <option value="fitting" {% if date_field == 'fitting' %}selected{% endif %}>موعد پرو</option>
+                    <option value="delivery" {% if date_field == 'delivery' %}selected{% endif %}>تاریخ تحویل</option>
+                </select>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">از تاریخ</label>
+                <div class="date-input-wrap">
+                    <input type="text" data-jdp id="date-from-input" name="date_from" value="{{ date_from|default:'' }}" class="m-input" placeholder="انتخاب تاریخ شروع" readonly>
+                    <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                </div>
+            </div>
+            <div class="m-group" style="margin:0;">
+                <label class="m-label">تا تاریخ</label>
+                <div class="date-input-wrap">
+                    <input type="text" data-jdp id="date-to-input" name="date_to" value="{{ date_to|default:'' }}" class="m-input" placeholder="انتخاب تاریخ پایان" readonly>
+                    <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                </div>
+            </div>
+        </div>
+        <div class="orders-filter-actions">
+            <button type="submit" class="btn btn-gold" style="padding:8px 18px;font-size:13px;">اعمال فیلتر</button>
+            <button type="button" class="btn btn-outline" style="padding:8px 14px;font-size:13px;" onclick="resetOrdersFilters()">پاک کردن فیلترها</button>
+        </div>
+    </form>
 
     <div id="orders-list">
         {% include "atelier/partials/orders_list.html" %}
@@ -54,17 +97,51 @@
 {% include "atelier/partials/edit_order_modal.html" %}
 <script src="{% static 'js/jalali-picker.js' %}"></script>
 <script>
-function filterOrders(btn, statusVal) {
-    document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('status-filter-input').value = statusVal;
-    const q = document.querySelector('.search-input').value;
-    htmx.ajax('GET', `{% url 'atelier:orders_page' %}?status=${encodeURIComponent(statusVal)}&q=${encodeURIComponent(q)}`, '#orders-list');
+function toggleOrdersFilterDrawer() {
+    const drawer = document.getElementById('orders-filter-form');
+    if (drawer) drawer.classList.toggle('open');
+}
+function updateFilterBadge() {
+    const st = (document.getElementById('status-filter-input').value || '').trim();
+    const df = (document.getElementById('date-from-input').value || '').trim();
+    const dt = (document.getElementById('date-to-input').value || '').trim();
+    const count = (st ? 1 : 0) + ((df || dt) ? 1 : 0);
+    const badge = document.getElementById('orders-filter-badge');
+    const btn = document.getElementById('orders-filter-toggle');
+    if (badge) {
+        badge.textContent = window.toFaDigits ? toFaDigits(String(count)) : count;
+        badge.style.display = count > 0 ? 'inline-flex' : 'none';
+    }
+    if (btn) btn.classList.toggle('has-active', count > 0);
+}
+function applyOrdersFilters(e) {
+    if (e) e.preventDefault();
+    updateFilterBadge();
+    const params = new URLSearchParams({
+        q: (document.querySelector('.search-input').value || '').trim(),
+        status: document.getElementById('status-filter-input').value || '',
+        date_field: document.getElementById('date-field-input').value || 'created',
+        date_from: document.getElementById('date-from-input').value || '',
+        date_to: document.getElementById('date-to-input').value || '',
+    });
+    htmx.ajax('GET', `{% url 'atelier:orders_page' %}?${params.toString()}`, '#orders-list');
+}
+function resetOrdersFilters() {
+    document.getElementById('status-filter-input').value = '';
+    document.getElementById('date-field-input').value = 'created';
+    document.getElementById('date-from-input').value = '';
+    document.getElementById('date-to-input').value = '';
+    applyOrdersFilters();
 }
 function exportOrdersCsv() {
-    const statusVal = document.getElementById('status-filter-input').value || '';
-    const q = (document.querySelector('.search-input') && document.querySelector('.search-input').value) || '';
-    window.location.href = `{% url 'atelier:orders_export' %}?status=${encodeURIComponent(statusVal)}&q=${encodeURIComponent(q)}`;
+    const params = new URLSearchParams({
+        q: (document.querySelector('.search-input') && document.querySelector('.search-input').value) || '',
+        status: document.getElementById('status-filter-input').value || '',
+        date_field: document.getElementById('date-field-input').value || 'created',
+        date_from: document.getElementById('date-from-input').value || '',
+        date_to: document.getElementById('date-to-input').value || '',
+    });
+    window.location.href = `{% url 'atelier:orders_export' %}?${params.toString()}`;
 }
 </script>
 {% endblock %}

@@ -1877,6 +1877,52 @@ class SEOAndCrawlTests(TestCase):
         self.assertIn("noindex, nofollow", dash_html)
 
 
+class OrdersFilterDrawerTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09123210001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون فیلتر",
+            phone="09123210001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="زهرا", phone="09123211111")
+        today = timezone.localdate()
+        self.o_near = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو نزدیک",
+            fitting_date=today + timedelta(days=2),
+        )
+        self.o_far = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو دور",
+            fitting_date=today + timedelta(days=20),
+        )
+
+    def test_orders_page_filter_drawer_counts_and_date_range(self):
+        self.client.force_login(self.owner)
+        today = timezone.localdate()
+
+        page_html = self.client.get(reverse("atelier:orders_page")).content.decode("utf-8")
+        self.assertIn("همه مراحل (2)", page_html)
+        self.assertIn("فیلترها", page_html)
+
+        # Filter by fitting_date range -> only o_near matches
+        filtered = self.client.get(
+            reverse("atelier:orders_page"),
+            {
+                "date_field": "fitting",
+                "date_from": (today + timedelta(days=1)).isoformat(),
+                "date_to": (today + timedelta(days=5)).isoformat(),
+            },
+        ).content.decode("utf-8")
+        self.assertIn("مانتو نزدیک", filtered)
+        self.assertNotIn("مانتو دور", filtered)
+
+
 class SmsIrDispatchTests(TestCase):
     def test_smsir_all_templates_payloads(self):
         import json

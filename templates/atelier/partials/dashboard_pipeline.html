@@ -1,7 +1,7 @@
 <section class="pipeline-strip-wrap" id="cockpit-pipeline" {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
     <div class="pipeline-strip-head">
         <span class="pipeline-strip-title">نبض کارگاه در یک نگاه</span>
-        <a href="{% url 'atelier:orders_page' %}" class="panel-link">نمای کامل ←</a>
+        <span style="font-size:11.5px;color:var(--text-muted);">برای مشاهده سفارش‌های هر مرحله بزنید</span>
     </div>
     <div class="pipeline-strip">
         {% for s in stage_stats %}
