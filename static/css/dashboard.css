@@ -2062,6 +2062,16 @@ textarea.m-input {
 }
 
 @media (max-width: 600px) {
+    .panel-toolbar .search-box {
+        min-width: 0;
+        flex: 1;
+    }
+    .orders-filter-label {
+        display: none;
+    }
+    .orders-filter-btn {
+        padding: 10px 12px;
+    }
     .orders-filter-grid {
         grid-template-columns: 1fr;
     }
