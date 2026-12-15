@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from .ratelimit import check_rate_limit, format_wait_fa, get_client_ip, reset_rate_limit
 from .gateways import (
     SMS_PACKS,
     SUBSCRIPTION_PLANS,
@@ -100,13 +101,53 @@ def sitemap_xml(request):
     return HttpResponse(xml, content_type="application/xml; charset=utf-8")
 
 
+def custom_404(request, exception=None):
+    """Render branded Persian 404 page."""
+    return render(request, "404.html", status=404)
+
+
+def custom_500(request):
+    """Render branded Persian 500 page without touching DB/session context."""
+    return render(request, "500.html", status=500)
+
+
+def _check_otp_send_limit(request, purpose: str, phone: str) -> str | None:
+    """Return Persian error message if OTP sending exceeds cooldown or hourly/IP limits."""
+    ip = get_client_ip(request)
+    ok_ip, wait_ip = check_rate_limit("otp_ip", ip, limit=10, window_seconds=900)
+    if not ok_ip:
+        return f"تعداد درخواست‌های شما زیاد است. لطفاً {format_wait_fa(wait_ip)} دیگر تلاش کنید."
+
+    ok_cool, wait_cool = check_rate_limit(f"otp_cool:{purpose}", phone, limit=1, window_seconds=60)
+    if not ok_cool:
+        return f"کد تایید به‌تازگی ارسال شده است. لطفاً {format_wait_fa(wait_cool)} صبر کنید."
+
+    ok_hour, wait_hour = check_rate_limit(f"otp_hour:{purpose}", phone, limit=5, window_seconds=3600)
+    if not ok_hour:
+        return f"سقف ارسال کد برای این شماره تکمیل شده است. لطفاً {format_wait_fa(wait_hour)} دیگر تلاش کنید."
+    return None
+
+
 @require_POST
 def request_consultation(request):
     """Save a callback phone number submitted from the landing page via HTMX."""
+    ip = get_client_ip(request)
+    ok_ip, wait_ip = check_rate_limit("consult_ip", ip, limit=5, window_seconds=900)
+    if not ok_ip:
+        return HttpResponse(
+            f'<div class="consult-msg consult-error">تعداد درخواست‌های شما زیاد است. لطفاً {format_wait_fa(wait_ip)} دیگر تلاش کنید.</div>'
+        )
+
     phone = normalize_phone(request.POST.get("phone", ""))
     if not is_valid_iran_mobile(phone):
         return HttpResponse(
             '<div class="consult-msg consult-error">لطفاً یک شماره موبایل معتبر وارد کنید (مثلاً 09123456789).</div>'
+        )
+
+    ok_phone, wait_phone = check_rate_limit("consult_phone", phone, limit=2, window_seconds=3600)
+    if not ok_phone:
+        return HttpResponse(
+            f'<div class="consult-msg consult-error">درخواست مشاوره برای این شماره قبلاً ثبت شده است. لطفاً {format_wait_fa(wait_phone)} دیگر تلاش کنید.</div>'
         )
 
     ConsultationRequest.objects.create(
@@ -136,6 +177,13 @@ def auth_page(request, default_tab="login"):
 @require_POST
 def login_submit(request):
     """Authenticate an atelier owner via mobile number (or admin username) and password (HTMX)."""
+    ip = get_client_ip(request)
+    ok_ip, wait_ip = check_rate_limit("login_ip", ip, limit=12, window_seconds=300)
+    if not ok_ip:
+        return HttpResponse(
+            f'<div class="auth-alert auth-alert-error">تلاش‌های ناموفق زیاد بوده است. لطفاً {format_wait_fa(wait_ip)} دیگر تلاش کنید.</div>'
+        )
+
     raw_identifier = request.POST.get("phone", "").strip()
     phone = normalize_phone(raw_identifier)
     password = request.POST.get("password", "")
@@ -157,6 +205,7 @@ def login_submit(request):
             '<div class="auth-alert auth-alert-error">لطفاً شماره موبایل معتبر خود را وارد کنید.</div>'
         )
 
+    reset_rate_limit("login_ip", ip)
     login(request, user)
     resp = HttpResponse("")
     resp["HX-Redirect"] = "/dashboard/"
@@ -190,6 +239,10 @@ def register_send_otp(request):
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">این شماره موبایل قبلاً ثبت‌نام کرده است. از تب ورود استفاده کنید.</div>'
         )
+
+    limit_err = _check_otp_send_limit(request, "register", phone)
+    if limit_err:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{limit_err}</div>')
 
     code = f"{random.randint(10000, 99999)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False).update(is_used=True)
@@ -235,6 +288,12 @@ def register_verify_otp(request):
 
     if otp.code != code_input:
         otp.attempts += 1
+        if otp.attempts >= 5:
+            otp.is_used = True
+            otp.save(update_fields=["attempts", "is_used"])
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+            )
         otp.save(update_fields=["attempts"])
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
@@ -282,6 +341,10 @@ def reset_send_otp(request):
             '<div class="auth-alert auth-alert-error">حسابی با این شماره موبایل پیدا نشد.</div>'
         )
 
+    limit_err = _check_otp_send_limit(request, "reset", phone)
+    if limit_err:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{limit_err}</div>')
+
     code = f"{random.randint(10000, 99999)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False).update(is_used=True)
     OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.RESET)
@@ -324,6 +387,12 @@ def reset_verify_otp(request):
 
     if otp.code != code_input:
         otp.attempts += 1
+        if otp.attempts >= 5:
+            otp.is_used = True
+            otp.save(update_fields=["attempts", "is_used"])
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+            )
         otp.save(update_fields=["attempts"])
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'

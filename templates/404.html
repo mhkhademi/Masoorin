@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>صفحه پیدا نشد (۴۰۴) | ماسورین</title>
+    <script>
+        (function() {
+            if (localStorage.getItem('masoorin-theme') === 'light') {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
+    <style>
+        :root {
+            --bg: #140b0f;
+            --card: rgba(34, 17, 23, 0.94);
+            --border: rgba(212, 175, 55, 0.28);
+            --text: #fff8f0;
+            --muted: rgba(255, 245, 238, 0.72);
+            --gold: #d4af37;
+            --wine: #8b263e;
+            --wine-deep: #5b1627;
+        }
+        html[data-theme="light"] {
+            --bg: #faf6f1;
+            --card: #ffffff;
+            --border: rgba(139, 38, 62, 0.18);
+            --text: #2a141c;
+            --muted: #6c535c;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            font-family: Tahoma, 'Segoe UI', sans-serif;
+            background: radial-gradient(circle at 80% 15%, rgba(139, 38, 62, 0.28), transparent 45%), var(--bg);
+            color: var(--text);
+        }
+        .err-card {
+            width: 100%;
+            max-width: 520px;
+            background: var(--card);
+            border: 1.5px solid var(--border);
+            border-radius: 24px;
+            padding: 36px 28px;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+        }
+        .err-badge {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 18px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, var(--wine), var(--wine-deep));
+            border: 2px solid var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+        }
+        .err-code {
+            font-size: 56px;
+            font-weight: 900;
+            color: var(--gold);
+            line-height: 1.1;
+            margin-bottom: 10px;
+        }
+        h1 {
+            font-size: 22px;
+            font-weight: 900;
+            margin-bottom: 10px;
+        }
+        p {
+            font-size: 14.5px;
+            line-height: 1.8;
+            color: var(--muted);
+            margin-bottom: 26px;
+        }
+        .err-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 11px 20px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .btn:hover { transform: translateY(-1px); }
+        .btn-gold {
+            background: linear-gradient(135deg, #d4af37, #b99123);
+            color: #1a0d12;
+        }
+        .btn-outline {
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+        @media (max-width: 480px) {
+            .err-card { padding: 28px 18px; }
+            .err-actions .btn { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <main class="err-card">
+        <div class="err-badge">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6" cy="6" r="3"></circle>
+                <circle cx="6" cy="18" r="3"></circle>
+                <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+                <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+                <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+            </svg>
+        </div>
+        <div class="err-code">۴۰۴</div>
+        <h1>این صفحه در مزون پیدا نشد!</h1>
+        <p>احتمالاً آدرس را اشتباه وارد کرده‌اید یا لینک مورد نظر تغییر کرده است. می‌توانید به صفحه اصلی یا میز کار خود برگردید.</p>
+        <div class="err-actions">
+            <a href="/" class="btn btn-gold">بازگشت به صفحه اصلی</a>
+            <a href="/dashboard/" class="btn btn-outline">ورود به پنل مزون</a>
+        </div>
+    </main>
+</body>
+</html>

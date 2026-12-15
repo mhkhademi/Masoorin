@@ -2008,3 +2008,66 @@ class SmsIrDispatchTests(TestCase):
         self.assertEqual(rem_params["Link"], "https://masoorin.ir/track/M-1/")
         # Verify bulk marketing hits /v1/send/bulk
         self.assertEqual(captured[6][0], "https://api.sms.ir/v1/send/bulk")
+
+
+class RateLimitAndErrorPagesTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_custom_404_and_500_pages(self):
+        from django.test import RequestFactory
+        from .views import custom_404, custom_500
+
+        rf = RequestFactory()
+        resp_404 = custom_404(rf.get("/nonexistent-page-xyz/"))
+        self.assertEqual(resp_404.status_code, 404)
+        body_404 = resp_404.content.decode("utf-8")
+        self.assertIn("۴۰۴", body_404)
+        self.assertIn("این صفحه در مزون پیدا نشد!", body_404)
+
+        resp_500 = custom_500(rf.get("/"))
+        self.assertEqual(resp_500.status_code, 500)
+        body_500 = resp_500.content.decode("utf-8")
+        self.assertIn("۵۰۰", body_500)
+        self.assertIn("اختلال موقتی در پردازش درخواست", body_500)
+
+    def test_otp_send_cooldown_and_verify_bruteforce_lock(self):
+        from django.test import override_settings
+        from .models import OTPCode
+
+        payload = {
+            "atelier_name": "مزون تست محدودیت",
+            "owner_name": "سارا",
+            "phone": "09127778899",
+            "password": "password123",
+        }
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            r1 = self.client.post(reverse("atelier:register_send_otp"), payload)
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(OTPCode.objects.filter(phone="09127778899").count(), 1)
+
+            # Second send within 60s is blocked
+            r2 = self.client.post(reverse("atelier:register_send_otp"), payload)
+            self.assertIn("صبر کنید", r2.content.decode("utf-8"))
+            self.assertEqual(OTPCode.objects.filter(phone="09127778899").count(), 1)
+
+            # 5 wrong verification attempts invalidate the OTP
+            for _ in range(5):
+                rv = self.client.post(reverse("atelier:register_verify_otp"), {"code": "00000"})
+            self.assertIn("کد جدید دریافت کنید", rv.content.decode("utf-8"))
+            self.assertFalse(OTPCode.objects.filter(phone="09127778899", is_used=False).exists())
+
+    def test_consultation_and_login_rate_limits(self):
+        c1 = self.client.post(reverse("atelier:consultation"), {"phone": "09126665544"})
+        c2 = self.client.post(reverse("atelier:consultation"), {"phone": "09126665544"})
+        c3 = self.client.post(reverse("atelier:consultation"), {"phone": "09126665544"})
+        self.assertIn("شماره شما ثبت شد", c1.content.decode("utf-8"))
+        self.assertIn("شماره شما ثبت شد", c2.content.decode("utf-8"))
+        self.assertIn("قبلاً ثبت شده است", c3.content.decode("utf-8"))
+
+        for _ in range(12):
+            self.client.post(reverse("atelier:login_submit"), {"phone": "09120001111", "password": "wrong"})
+        blocked = self.client.post(reverse("atelier:login_submit"), {"phone": "09120001111", "password": "wrong"})
+        self.assertIn("تلاش‌های ناموفق زیاد بوده است", blocked.content.decode("utf-8"))
