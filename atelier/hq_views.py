@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import secrets
@@ -7,7 +8,7 @@ from functools import wraps
 from django.conf import settings
 from django.core.management import call_command
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Max, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -30,7 +31,24 @@ from .models import (
     SubscriptionPayment,
 )
 from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms, send_subscription_sms
-from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
+from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
+
+
+_JALALI_MONTHS = (
+    "",
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+)
 
 
 def _parse_int(raw_val, default=0):
@@ -253,6 +271,33 @@ def _build_payments_context(request):
         pct = round((amt / total_paid) * 100) if total_paid else 0
         rev_sources.append({"label": SUBSCRIPTION_PLANS[pkey]["name"], "amount": amt, "percent": pct})
     pack_pct = round((pack_rev / total_paid) * 100) if total_paid else 0
+
+    # Last 6 Jalali months revenue trend
+    today = timezone.localdate()
+    jy_cur, jm_cur, _ = gregorian_to_jalali(today.year, today.month, today.day)
+    month_keys = []
+    for _ in range(6):
+        month_keys.append((jy_cur, jm_cur))
+        jm_cur -= 1
+        if jm_cur == 0:
+            jm_cur = 12
+            jy_cur -= 1
+    m_buckets = {
+        k: {"label": f"{_JALALI_MONTHS[k[1]]} {k[0]}", "count": 0, "amount": 0}
+        for k in month_keys
+    }
+    for amt, paid_dt in paid_qs.filter(paid_at__isnull=False).values_list("amount", "paid_at"):
+        local_d = timezone.localtime(paid_dt).date()
+        jy, jm, _ = gregorian_to_jalali(local_d.year, local_d.month, local_d.day)
+        if (jy, jm) in m_buckets:
+            m_buckets[(jy, jm)]["count"] += 1
+            m_buckets[(jy, jm)]["amount"] += amt or 0
+    max_month_amt = max((b["amount"] for b in m_buckets.values()), default=0)
+    monthly_revenue = []
+    for k in reversed(month_keys):
+        b = m_buckets[k]
+        b["percent"] = round((b["amount"] / max_month_amt) * 100) if max_month_amt else 0
+        monthly_revenue.append(b)
     rev_sources.append({"label": "بسته‌های پیامکی", "amount": pack_rev, "percent": pack_pct})
 
     return {
@@ -272,6 +317,7 @@ def _build_payments_context(request):
             "failed_count": failed_count,
         },
         "rev_sources": rev_sources,
+        "monthly_revenue": monthly_revenue,
         "recent_ateliers": Atelier.objects.order_by("-created_at")[:15],
         "plans_list": list(SUBSCRIPTION_PLANS.values()),
         "packs_list": list(SMS_PACKS.values()),
@@ -468,11 +514,16 @@ def _build_marketing_context(request):
     campaigns = list(MarketingCampaign.objects.select_related("contact_list").all()[:20])
     total_custom_contacts = MarketingContact.objects.count()
 
-    # Growth Funnel & Hot Trial Leads
+    # Growth Funnel, Hot Trial Leads & Churn Risk
+    now = timezone.now()
+    seven_days_ago = now - timedelta(days=7)
+    fourteen_days_ago = now - timedelta(days=14)
     ateliers = list(
-        Atelier.objects.annotate(orders_count=Count("orders"), referrals_count=Count("referrals")).order_by(
-            "-created_at"
-        )
+        Atelier.objects.annotate(
+            orders_count=Count("orders"),
+            referrals_count=Count("referrals"),
+            last_order_at=Max("orders__created_at"),
+        ).order_by("-created_at")
     )
     total_consults = ConsultationRequest.objects.count()
     total_ateliers = len(ateliers)
@@ -485,6 +536,21 @@ def _build_marketing_context(request):
         key=lambda a: (a.days_remaining <= 5, a.orders_count),
         reverse=True,
     )[:8]
+
+    churn_risk_ateliers = []
+    for a in ateliers:
+        if not a.is_active:
+            continue
+        reason = ""
+        if a.plan != Atelier.Plan.TRIAL and a.has_active_subscription and a.days_remaining <= 7:
+            reason = f"انقضای اشتراک تا {a.days_remaining} روز دیگر"
+        elif a.has_active_subscription and a.created_at <= seven_days_ago and (
+            a.last_order_at is None or a.last_order_at <= fourteen_days_ago
+        ):
+            reason = "بدون سفارش جدید در ۱۴ روز اخیر"
+        if reason:
+            churn_risk_ateliers.append({"atelier": a, "reason": reason})
+    churn_risk_ateliers = churn_risk_ateliers[:8]
 
     # Channel Attribution (acquisition_source)
     channel_map = {}
@@ -526,6 +592,7 @@ def _build_marketing_context(request):
             "conversion_pct": conversion_pct,
         },
         "hot_trials": hot_trials,
+        "churn_risk_ateliers": churn_risk_ateliers,
         "channels": channels,
         "top_referrers": top_referrers,
         "banners": banners,
@@ -892,6 +959,113 @@ def hq_run_reminders(request):
             "reminder_output": output,
         },
     )
+
+
+@_superuser_required
+@require_POST
+def hq_consultation_save_note(request, req_id):
+    """Save internal follow-up note on a consultation lead."""
+    req_obj = get_object_or_404(ConsultationRequest, id=req_id)
+    req_obj.admin_notes = request.POST.get("admin_notes", "").strip()[:250]
+    req_obj.save(update_fields=["admin_notes"])
+    return _render_hq_tab(request, "consultations", {"hq_flash": "یادداشت پیگیری ذخیره شد."})
+
+
+@_superuser_required
+def hq_export_payments_csv(request):
+    """Export platform SubscriptionPayment records as UTF-8 BOM CSV."""
+    qs = SubscriptionPayment.objects.select_related("atelier", "promo_code").order_by("-created_at")
+    resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    resp["Content-Disposition"] = 'attachment; filename="masoorin-hq-payments.csv"'
+    resp.write("\ufeff")
+    writer = csv.writer(resp)
+    writer.writerow(
+        [
+            "کد مزون",
+            "نام مزون",
+            "موبایل",
+            "عنوان",
+            "دوره",
+            "مبلغ (تومان)",
+            "تخفیف (تومان)",
+            "کد تخفیف",
+            "درگاه",
+            "کد پیگیری",
+            "وضعیت",
+            "تاریخ ثبت",
+        ]
+    )
+    for p in qs:
+        item_title = f"بسته {p.sms_pack_count} پیامک" if p.sms_pack_count > 0 else p.get_plan_display()
+        writer.writerow(
+            [
+                p.atelier.public_id,
+                p.atelier.name,
+                p.atelier.phone,
+                item_title,
+                "بدون انقضا" if p.sms_pack_count > 0 else p.get_billing_cycle_display(),
+                p.amount,
+                p.discount_amount,
+                p.promo_code.code if p.promo_code else "",
+                p.gateway,
+                p.ref_id or p.receipt_note or p.authority,
+                p.get_status_display(),
+                to_jalali(p.created_at),
+            ]
+        )
+    return resp
+
+
+@_superuser_required
+def hq_export_ateliers_csv(request):
+    """Export platform Atelier directory and activity metrics as UTF-8 BOM CSV."""
+    qs = (
+        Atelier.objects.select_related("owner")
+        .annotate(orders_count=Count("orders", distinct=True), customers_count=Count("customers", distinct=True))
+        .order_by("-created_at")
+    )
+    resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    resp["Content-Disposition"] = 'attachment; filename="masoorin-hq-ateliers.csv"'
+    resp.write("\ufeff")
+    writer = csv.writer(resp)
+    writer.writerow(
+        [
+            "کد مزون",
+            "نام مزون",
+            "مالک",
+            "موبایل",
+            "استان",
+            "پلن",
+            "فعال",
+            "روز باقی‌مانده",
+            "پیامک ماه",
+            "بسته دائمی",
+            "تعداد سفارش",
+            "تعداد مشتری",
+            "منبع جذب",
+            "تاریخ عضویت",
+        ]
+    )
+    for a in qs:
+        writer.writerow(
+            [
+                a.public_id,
+                a.name,
+                a.owner.first_name or a.owner.username,
+                a.phone,
+                a.get_province_display() if a.province else "",
+                a.get_plan_display(),
+                "بله" if a.is_active else "خیر",
+                a.days_remaining,
+                f"{a.current_sms_used}/{a.sms_quota}",
+                a.extra_sms_balance,
+                a.orders_count,
+                a.customers_count,
+                a.acquisition_source,
+                to_jalali(a.created_at),
+            ]
+        )
+    return resp
 
 
 @_superuser_required

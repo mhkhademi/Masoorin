@@ -5,7 +5,10 @@
         <h1 class="hq-hero-title">تراکنش‌ها و پرداخت‌ها</h1>
         <div class="hq-hero-sub">پایش پرداخت‌های درگاه، تایید تراکنش‌های کارت‌به‌کارت و گزارش فروش</div>
     </div>
-    <button type="button" class="btn btn-gold" onclick="openHqModal('hq-modal-manual-pay')">+ ثبت پرداخت دستی / کارت‌به‌کارت</button>
+    <div class="hq-actions-row">
+        <a href="{% url 'atelier:hq_export_payments_csv' %}" class="btn btn-outline">خروجی اکسل (CSV)</a>
+        <button type="button" class="btn btn-gold" onclick="openHqModal('hq-modal-manual-pay')">+ ثبت پرداخت دستی / کارت‌به‌کارت</button>
+    </div>
 </section>
 
 {% if hq_flash %}
@@ -60,6 +63,26 @@
             <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:6px;">{{ src.amount|toman }} تومان</div>
             <div class="hq-bar-track">
                 <div class="hq-bar-fill" style="width: {{ src.percent }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">روند درآمد ۶ ماه اخیر پلتفرم</h2>
+    </div>
+    <div class="hq-breakdown-grid" style="grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));">
+        {% for m in monthly_revenue %}
+        <div class="hq-break-item">
+            <div class="hq-break-row">
+                <span>{{ m.label }}</span>
+                <span style="font-size:11.5px;color:var(--text-muted);">{{ m.count }} تراکنش</span>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:6px;">{{ m.amount|toman }} تومان</div>
+            <div class="hq-bar-track">
+                <div class="hq-bar-fill" style="width: {{ m.percent }}%;"></div>
             </div>
         </div>
         {% endfor %}

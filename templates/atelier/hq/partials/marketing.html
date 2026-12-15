@@ -68,6 +68,33 @@
         {% else %}
         <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">در حال حاضر مزون آزمایشی فعالی در آستانه اتمام یا با سفارش ثبت‌شده وجود ندارد.</div>
         {% endif %}
+
+        {% if churn_risk_ateliers %}
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+            <div style="font-size:13px;font-weight:800;color:var(--heading);margin-bottom:8px;">مزون‌های در آستانه ریزش / غیرفعال ({{ churn_risk_ateliers|length }})</div>
+            <div class="hq-cards-stack">
+                {% for row in churn_risk_ateliers %}
+                <article class="hq-entity-card">
+                    <div class="hq-entity-top">
+                        <div>
+                            <div class="hq-entity-title">
+                                <span>{{ row.atelier.name }}</span>
+                                <span class="hq-pill is-danger">{{ row.reason }}</span>
+                            </div>
+                            <div class="hq-entity-sub" dir="ltr">{{ row.atelier.phone }} · {{ row.atelier.public_id }}</div>
+                        </div>
+                        <a href="{% url 'atelier:hq_atelier_detail' row.atelier.public_id %}"
+                           hx-get="{% url 'atelier:hq_atelier_detail' row.atelier.public_id %}"
+                           hx-target="#hq-stage"
+                           hx-swap="innerHTML"
+                           hx-push-url="true"
+                           class="hq-mini-btn">بررسی پرونده</a>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     </section>
 
     <section class="hq-panel">

@@ -2377,3 +2377,54 @@ class HQAtelierDetailControlsTests(TestCase):
         self.assertIn("M-TEMP99", r_pw.content.decode("utf-8"))
         owner.refresh_from_db()
         self.assertTrue(owner.check_password("M-TEMP99"))
+
+
+class HQAnalyticsExportAndNotesTests(TestCase):
+    def test_monthly_revenue_csv_exports_churn_risk_and_consultation_note(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import ConsultationRequest, SubscriptionPayment
+
+        admin_user = User.objects.create_superuser(username="admin_exp", password="pw", email="")
+        owner = User.objects.create_user(username="09128881122", password="pw")
+        atelier = Atelier.objects.create(
+            owner=owner,
+            name="مزون ریزش",
+            phone="09128881122",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=4),
+        )
+        SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.PRO,
+            amount=790000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=timezone.now(),
+        )
+        lead = ConsultationRequest.objects.create(phone="09123339988")
+
+        self.client.force_login(admin_user)
+
+        r_pay = self.client.get(reverse("atelier:hq_home") + "?tab=payments")
+        self.assertEqual(r_pay.status_code, 200)
+        self.assertIn("روند درآمد ۶ ماه اخیر پلتفرم", r_pay.content.decode("utf-8"))
+
+        r_csv_p = self.client.get(reverse("atelier:hq_export_payments_csv"))
+        self.assertEqual(r_csv_p.status_code, 200)
+        self.assertIn("مزون ریزش", r_csv_p.content.decode("utf-8-sig"))
+
+        r_csv_a = self.client.get(reverse("atelier:hq_export_ateliers_csv"))
+        self.assertEqual(r_csv_a.status_code, 200)
+        self.assertIn("مزون ریزش", r_csv_a.content.decode("utf-8-sig"))
+
+        r_mkt = self.client.get(reverse("atelier:hq_home") + "?tab=marketing")
+        self.assertEqual(r_mkt.status_code, 200)
+        self.assertIn("مزون‌های در آستانه ریزش", r_mkt.content.decode("utf-8"))
+
+        r_note = self.client.post(
+            reverse("atelier:hq_consultation_save_note", args=[lead.id]),
+            {"admin_notes": "فردا ساعت ۱۰ تماس مجدد"},
+        )
+        self.assertEqual(r_note.status_code, 200)
+        lead.refresh_from_db()
+        self.assertEqual(lead.admin_notes, "فردا ساعت ۱۰ تماس مجدد")

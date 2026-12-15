@@ -524,6 +524,9 @@ class ConsultationRequest(models.Model):
         max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
     )
     is_contacted = models.BooleanField(default=False, verbose_name="تماس گرفته شد")
+    admin_notes = models.CharField(
+        max_length=250, blank=True, default="", verbose_name="یادداشت پیگیری"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
