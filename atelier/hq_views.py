@@ -1,3 +1,4 @@
+import json
 import secrets
 from datetime import datetime, time, timedelta
 from functools import wraps
@@ -552,7 +553,13 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
 
     partial = f"atelier/hq/partials/{tab}.html"
     if request.headers.get("HX-Request"):
-        return render(request, partial, ctx)
+        resp = render(request, partial, ctx)
+        toast_msg = (extra_ctx or {}).get("hq_error") or (extra_ctx or {}).get("hq_flash")
+        if toast_msg:
+            resp["HX-Trigger"] = json.dumps(
+                {"masoorinToast": {"message": toast_msg, "isError": bool((extra_ctx or {}).get("hq_error"))}}
+            )
+        return resp
     ctx["tab_template"] = partial
     return render(request, "atelier/hq/base_hq.html", ctx)
 

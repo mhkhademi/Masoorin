@@ -681,6 +681,15 @@ input[type="number"] {
     transform: translateX(-50%) translateY(0);
 }
 
+.masoorin-toast.is-error {
+    border-color: #e05a5a;
+    color: #ffd5d5;
+}
+
+[data-theme="light"] .masoorin-toast.is-error {
+    color: #b71c1c;
+}
+
 @media (max-width: 720px) {
     .masoorin-toast {
         bottom: 84px;

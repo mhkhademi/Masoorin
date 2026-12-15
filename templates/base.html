@@ -254,16 +254,21 @@
         }
 
         let _masoorinToastTimer = null;
-        window.showMasoorinToast = function(msg) {
+        window.showMasoorinToast = function(msg, isError) {
             const toast = document.getElementById('masoorin-toast');
             if (!toast || !msg) return;
             toast.textContent = msg;
+            toast.classList.toggle('is-error', Boolean(isError));
             toast.classList.add('show');
             clearTimeout(_masoorinToastTimer);
             _masoorinToastTimer = setTimeout(function() {
                 toast.classList.remove('show');
-            }, 2400);
+            }, 2600);
         };
+        document.body.addEventListener('masoorinToast', function(e) {
+            const d = e.detail || {};
+            if (d.message) window.showMasoorinToast(d.message, d.isError);
+        });
     </script>
     <div id="masoorin-toast" class="masoorin-toast" aria-live="polite"></div>
 

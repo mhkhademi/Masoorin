@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import random
 import secrets
@@ -1521,7 +1522,10 @@ def subscription_page(request):
             "sms_packs": list(SMS_PACKS.values()),
             "upsell_banner": upsell_banner,
             "payments": payments,
-            "waiting_review_payment": payments.filter(status=SubscriptionPayment.Status.WAITING_REVIEW).first(),
+            "waiting_review_payment": next(
+                (p for p in payments if p.status == SubscriptionPayment.Status.WAITING_REVIEW),
+                None,
+            ),
             "card_settings": PlatformSettings.get_solo(),
             "gateway_name": get_active_gateway_name(),
             "payment_status": request.GET.get("status", ""),
@@ -2026,7 +2030,9 @@ def edit_order(request, tracking_code):
             update_fields.append("model_image")
 
     order.save(update_fields=update_fields)
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps({"masoorinToast": {"message": "تغییرات سفارش ذخیره شد ✓"}})
+    return resp
 
 
 @login_required
@@ -2039,7 +2045,9 @@ def delete_order(request, tracking_code):
     if blocked:
         return blocked
     order.delete()
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps({"masoorinToast": {"message": "سفارش حذف شد"}})
+    return resp
 
 
 @login_required
@@ -2091,7 +2099,11 @@ def update_order_status(request, tracking_code):
         order.status = new_status
         order.save(update_fields=["status"])
 
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps(
+        {"masoorinToast": {"message": f"وضعیت سفارش به «{order.get_status_display()}» تغییر یافت ✓"}}
+    )
+    return resp
 
 
 @login_required
@@ -2135,7 +2147,11 @@ def record_order_payment(request, tracking_code):
         order.deposit += amount
         order.save(update_fields=["deposit"])
 
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps(
+        {"masoorinToast": {"message": "پرداخت ثبت و مانده‌حساب بروزرسانی شد ✓"}}
+    )
+    return resp
 
 
 @login_required
