@@ -33,7 +33,7 @@
     <div class="settings-alert is-error">{{ error_msg }}</div>
     {% endif %}
 
-    <form method="post">
+    <form method="post" class="settings-form">
         {% csrf_token %}
         <div class="modal-grid-2">
             <div class="m-group">
@@ -120,7 +120,7 @@
 
     {% if atelier.can_use_multi_user %}
     <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-elevated, rgba(255,255,255,0.02));">
+        <div class="team-member-row" style="background:var(--surface-elevated, rgba(255,255,255,0.02));">
             <div>
                 <strong style="font-size:14px;">{{ atelier.owner.first_name|default:atelier.owner.username }}</strong>
                 <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ atelier.owner.username }}</span>
@@ -129,7 +129,7 @@
         </div>
 
         {% for m in team_members %}
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:12px;">
+        <div class="team-member-row">
             <div>
                 <strong style="font-size:14px;">{{ m.full_name }}</strong>
                 <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ m.phone }}</span>
@@ -138,7 +138,7 @@
                 <span style="font-size:11px;color:#e05a5a;margin-right:6px;">(غیرفعال)</span>
                 {% endif %}
             </div>
-            <div style="display:flex;gap:8px;align-items:center;">
+            <div class="team-member-actions">
                 <form method="post" action="{% url 'atelier:team_member_toggle' m.id %}" style="margin:0;">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-outline" style="padding:5px 10px;font-size:12px;">
@@ -157,7 +157,7 @@
     </div>
 
     {% if atelier.total_users_count < atelier.max_users_limit %}
-    <form method="post" action="{% url 'atelier:team_member_add' %}" style="border-top:1px solid var(--border-subtle);padding-top:16px;">
+    <form method="post" action="{% url 'atelier:team_member_add' %}" class="settings-form" style="border-top:1px solid var(--border-subtle);padding-top:16px;">
         {% csrf_token %}
         <div style="font-size:13px;font-weight:700;margin-bottom:10px;">افزودن همکار جدید</div>
         <div class="modal-grid-2">

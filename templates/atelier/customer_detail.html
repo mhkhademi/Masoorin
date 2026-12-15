@@ -20,7 +20,7 @@
             <span>عضویت: {{ customer.created_at|to_jalali }}</span>
         </div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <div class="profile-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <a href="tel:{{ customer.phone }}" class="btn btn-outline">تماس با مشتری</a>
         {% if not orders %}
         <form method="post" action="{% url 'atelier:delete_customer' customer.public_id %}" style="margin:0;" onsubmit="return confirm('آیا از حذف پرونده مشتری «{{ customer.full_name }}» مطمئن هستید؟');">
@@ -128,7 +128,7 @@
                     <span>پرو: {{ o.fitting_date|to_jalali|default:"نامشخص" }}</span>
                     <span>مبلغ: {{ o.total_price|toman }} تومان</span>
                 </div>
-                <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" class="history-vip">مشاهده پرتال VIP ({{ o.tracking_code }})</a>
+                <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" rel="noopener noreferrer" class="history-vip">مشاهده پرتال VIP ({{ o.tracking_code }})</a>
             </div>
             {% endfor %}
         </div>
