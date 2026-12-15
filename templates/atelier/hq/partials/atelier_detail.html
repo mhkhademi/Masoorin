@@ -20,6 +20,13 @@
     </div>
 </section>
 
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
 <section class="hq-kpi-grid hq-kpi-grid-4">
     <div class="hq-kpi-card is-accent">
         <div class="hq-kpi-top"><span>وضعیت اشتراک</span></div>
@@ -95,6 +102,136 @@
 
 <section class="hq-panel">
     <div class="hq-panel-head">
+        <h2 class="hq-panel-title">مدیریت سریع اشتراک و وضعیت مزون</h2>
+    </div>
+    <div class="hq-actions-row" style="margin-bottom:14px;">
+        <form hx-post="{% url 'atelier:hq_atelier_update' item.public_id %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+            <input type="hidden" name="return_to" value="detail">
+            <input type="hidden" name="quick_action" value="add_30d">
+            <button type="submit" class="hq-mini-btn is-primary">+۳۰ روز اشتراک</button>
+        </form>
+        <form hx-post="{% url 'atelier:hq_atelier_update' item.public_id %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+            <input type="hidden" name="return_to" value="detail">
+            <input type="hidden" name="quick_action" value="add_50_sms">
+            <button type="submit" class="hq-mini-btn">+۵۰ پیامک دائمی</button>
+        </form>
+        <form hx-post="{% url 'atelier:hq_atelier_update' item.public_id %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+            <input type="hidden" name="return_to" value="detail">
+            <input type="hidden" name="quick_action" value="reset_monthly_sms">
+            <button type="submit" class="hq-mini-btn">صفر کردن مصرف پیامک ماه</button>
+        </form>
+        <form hx-post="{% url 'atelier:hq_atelier_update' item.public_id %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+            <input type="hidden" name="return_to" value="detail">
+            <input type="hidden" name="quick_action" value="toggle_active">
+            <button type="submit" class="hq-mini-btn {% if item.is_active %}is-danger{% else %}is-primary{% endif %}">
+                {% if item.is_active %}تعلیق مزون{% else %}رفع تعلیق مزون{% endif %}
+            </button>
+        </form>
+    </div>
+
+    <form hx-post="{% url 'atelier:hq_atelier_update' item.public_id %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-target="#hq-stage"
+          hx-swap="innerHTML show:none"
+          style="border-top:1px solid var(--border-subtle);padding-top:14px;">
+        <input type="hidden" name="return_to" value="detail">
+        <input type="hidden" name="name" value="{{ item.name }}">
+        <input type="hidden" name="phone" value="{{ item.phone }}">
+        <input type="hidden" name="province" value="{{ item.province }}">
+        <input type="hidden" name="address" value="{{ item.address }}">
+        <input type="hidden" name="is_active" value="{% if item.is_active %}1{% else %}0{% endif %}">
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">تغییر پلن</label>
+                <select name="plan" class="m-input">
+                    {% for val, label in plan_choices %}
+                    <option value="{{ val }}" {% if item.plan == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="m-group">
+                <label class="m-label">موجودی بسته پیامک دائمی</label>
+                <input type="number" min="0" name="extra_sms_balance" class="m-input" dir="ltr" value="{{ item.extra_sms_balance }}">
+            </div>
+        </div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">افزودن / کسر روز (مثلاً 15 یا -5)</label>
+                <input type="number" name="add_days" class="m-input" dir="ltr" placeholder="0">
+            </div>
+            <div class="m-group" style="display:flex;align-items:flex-end;">
+                <button type="submit" class="btn btn-gold" style="width:100%;">اعمال تغییرات پلن و پیامک</button>
+            </div>
+        </div>
+    </form>
+</section>
+
+<div class="hq-split-2">
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">یادداشت خصوصی مدیر (فقط قابل مشاهده در HQ)</h2>
+        </div>
+        <form hx-post="{% url 'atelier:hq_atelier_save_notes' item.public_id %}"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#hq-stage"
+              hx-swap="innerHTML show:none">
+            <textarea name="admin_notes" rows="4" class="m-input" placeholder="توضیحات تماس، قول تمدید، تخفیف توافقی یا نکات پشتیبانی...">{{ item.admin_notes }}</textarea>
+            <button type="submit" class="btn btn-outline" style="width:100%;margin-top:10px;">ذخیره یادداشت خصوصی</button>
+        </form>
+    </section>
+
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">تنظیم رمز عبور موقت مالک</h2>
+        </div>
+        <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
+            در صورت نرسیدن پیامک بازیابی رمز، می‌توانید رمز جدیدی برای ورود مالک (<span dir="ltr">{{ item.owner.username }}</span>) تنظیم کنید.
+        </p>
+        {% if new_temp_password %}
+        <div class="settings-alert is-success" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>رمز جدید تنظیم شد: <strong dir="ltr" data-no-fa="1">{{ new_temp_password }}</strong></span>
+            <button type="button" class="hq-mini-btn" onclick="navigator.clipboard.writeText('{{ new_temp_password|escapejs }}'); if(window.showMasoorinToast) showMasoorinToast('رمز عبور کپی شد ✓');">کپی رمز</button>
+        </div>
+        {% endif %}
+        <form hx-post="{% url 'atelier:hq_atelier_reset_password' item.public_id %}"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#hq-stage"
+              hx-swap="innerHTML show:none">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <input type="text" id="hq-temp-pw-inp" name="new_password" class="m-input" dir="ltr" data-no-fa="1" style="flex:1;min-width:160px;" placeholder="حداقل ۶ کاراکتر" minlength="6" required>
+                <button type="button" class="btn btn-outline" onclick="genHqTempPw()">تولید رمز</button>
+            </div>
+            <button type="submit" class="btn btn-gold" style="width:100%;">ثبت رمز عبور جدید</button>
+        </form>
+    </section>
+</div>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">همکاران ثبت‌شده کارگاه ({{ team_members|length }})</h2>
+    </div>
+    {% if team_members %}
+    <div class="hq-cards-stack">
+        {% for m in team_members %}
+        <div class="hq-feed-item">
+            <div>
+                <strong style="color:var(--heading);">{{ m.full_name }}</strong>
+                <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ m.phone }}</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+                <span class="hq-pill is-gold">{{ m.get_role_display }}</span>
+                <span class="hq-pill {% if m.is_active %}is-green{% else %}is-danger{% endif %}">{% if m.is_active %}فعال{% else %}غیرفعال{% endif %}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="font-size:13px;color:var(--text-muted);">همکاری برای این مزون ثبت نشده است.</div>
+    {% endif %}
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
         <h2 class="hq-panel-title">سوابق پرداخت اشتراک و بسته پیامکی</h2>
     </div>
     {% if payments %}
@@ -120,4 +257,13 @@
     <div class="empty-state" style="padding:16px;">هنوز پرداختی برای این مزون ثبت نشده است.</div>
     {% endif %}
 </section>
+<script>
+function genHqTempPw() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let pw = 'M-';
+    for (let i = 0; i < 6; i++) pw += chars[Math.floor(Math.random() * chars.length)];
+    const inp = document.getElementById('hq-temp-pw-inp');
+    if (inp) inp.value = pw;
+}
+</script>
 <script>if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));</script>

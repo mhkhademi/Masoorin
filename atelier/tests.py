@@ -2325,3 +2325,55 @@ class HQSystemControlsTests(TestCase):
         r_exp = self.client.post(reverse("atelier:hq_run_reminders"), {"kind": "expiry", "dry_run": "1"})
         self.assertEqual(r_exp.status_code, 200)
         self.assertIn("یادآور انقضای اشتراک", r_exp.content.decode("utf-8"))
+
+
+class HQAtelierDetailControlsTests(TestCase):
+    def test_notes_team_list_plan_update_and_temp_password_in_detail(self):
+        from .models import AtelierMember
+
+        admin_user = User.objects.create_superuser(username="admin_dtl", password="pw", email="")
+        owner = User.objects.create_user(username="09127770011", password="oldpw123")
+        atelier = Atelier.objects.create(owner=owner, name="مزون پرونده", phone="09127770011")
+        staff_user = User.objects.create_user(username="09127770022", password="pw")
+        AtelierMember.objects.create(
+            atelier=atelier,
+            user=staff_user,
+            full_name="زهرا خیاط",
+            phone="09127770022",
+            role=AtelierMember.Role.TAILOR,
+        )
+
+        self.client.force_login(admin_user)
+
+        # Detail page displays team member
+        r_det = self.client.get(reverse("atelier:hq_atelier_detail", args=[atelier.public_id]))
+        self.assertEqual(r_det.status_code, 200)
+        self.assertIn("زهرا خیاط", r_det.content.decode("utf-8"))
+
+        # Save private admin notes
+        r_notes = self.client.post(
+            reverse("atelier:hq_atelier_save_notes", args=[atelier.public_id]),
+            {"admin_notes": "تماس گرفته شد؛ هفته آینده تمدید می‌کند."},
+        )
+        self.assertEqual(r_notes.status_code, 200)
+        atelier.refresh_from_db()
+        self.assertEqual(atelier.admin_notes, "تماس گرفته شد؛ هفته آینده تمدید می‌کند.")
+
+        # Quick update from detail page (return_to=detail)
+        r_upd = self.client.post(
+            reverse("atelier:hq_atelier_update", args=[atelier.public_id]),
+            {"return_to": "detail", "quick_action": "add_50_sms"},
+        )
+        self.assertEqual(r_upd.status_code, 200)
+        atelier.refresh_from_db()
+        self.assertEqual(atelier.extra_sms_balance, 50)
+
+        # Reset owner temporary password from detail page
+        r_pw = self.client.post(
+            reverse("atelier:hq_atelier_reset_password", args=[atelier.public_id]),
+            {"new_password": "M-TEMP99"},
+        )
+        self.assertEqual(r_pw.status_code, 200)
+        self.assertIn("M-TEMP99", r_pw.content.decode("utf-8"))
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("M-TEMP99"))

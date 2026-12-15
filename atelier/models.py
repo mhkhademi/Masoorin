@@ -128,6 +128,9 @@ class Atelier(models.Model):
         verbose_name="معرف",
     )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
+    admin_notes = models.TextField(
+        blank=True, default="", verbose_name="یادداشت داخلی مدیریت"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     SMS_QUOTAS = {

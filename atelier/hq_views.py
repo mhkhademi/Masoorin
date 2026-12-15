@@ -643,7 +643,10 @@ def hq_atelier_update(request, public_id):
 
         atelier.save()
 
-    return _render_hq_tab(request, "ateliers", {"hq_flash": f"تغییرات مزون «{atelier.name}» ذخیره شد."})
+    flash = f"تغییرات مزون «{atelier.name}» ذخیره شد."
+    if request.POST.get("return_to") == "detail":
+        return hq_atelier_detail(request, atelier.public_id, extra_ctx={"hq_flash": flash})
+    return _render_hq_tab(request, "ateliers", {"hq_flash": flash})
 
 
 @_superuser_required
@@ -667,8 +670,8 @@ def hq_atelier_search(request):
 
 
 @_superuser_required
-def hq_atelier_detail(request, public_id):
-    """Show comprehensive administrative profile, activity metrics, and payments for one atelier."""
+def hq_atelier_detail(request, public_id, extra_ctx=None):
+    """Show comprehensive administrative profile, activity metrics, team, notes, and controls for one atelier."""
     atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
     orders_qs = Order.objects.filter(atelier=atelier)
     orders_agg = orders_qs.aggregate(total_val=Sum("total_price"), total_dep=Sum("deposit"))
@@ -685,11 +688,14 @@ def hq_atelier_detail(request, public_id):
     )
     last_order = orders_qs.order_by("-created_at").first()
     last_sms_order = orders_qs.filter(last_fitting_sms_sent_at__isnull=False).order_by("-last_fitting_sms_sent_at").first()
+    team_members = atelier.members.select_related("user").all()
 
     ctx = {
         "active_tab": "ateliers",
         **_hq_shell_badges(),
         "item": atelier,
+        "plan_choices": Atelier.Plan.choices,
+        "team_members": team_members,
         "customers_count": Customer.objects.filter(atelier=atelier).count(),
         "orders_count": orders_qs.count(),
         "active_orders_count": orders_qs.exclude(status=Order.Status.DELIVERED).count(),
@@ -701,11 +707,53 @@ def hq_atelier_detail(request, public_id):
         "last_order_at": last_order.created_at if last_order else None,
         "last_sms_at": last_sms_order.last_fitting_sms_sent_at if last_sms_order else None,
     }
+    if extra_ctx:
+        ctx.update(extra_ctx)
     partial = "atelier/hq/partials/atelier_detail.html"
     if request.headers.get("HX-Request"):
-        return render(request, partial, ctx)
+        resp = render(request, partial, ctx)
+        toast_msg = (extra_ctx or {}).get("hq_error") or (extra_ctx or {}).get("hq_flash")
+        if toast_msg:
+            resp["HX-Trigger"] = json.dumps(
+                {"masoorinToast": {"message": toast_msg, "isError": bool((extra_ctx or {}).get("hq_error"))}}
+            )
+        return resp
     ctx["tab_template"] = partial
     return render(request, "atelier/hq/base_hq.html", ctx)
+
+
+@_superuser_required
+@require_POST
+def hq_atelier_save_notes(request, public_id):
+    """Save internal founder-only notes for an atelier."""
+    atelier = get_object_or_404(Atelier, public_id=public_id.upper())
+    atelier.admin_notes = request.POST.get("admin_notes", "").strip()
+    atelier.save(update_fields=["admin_notes"])
+    return hq_atelier_detail(request, atelier.public_id, extra_ctx={"hq_flash": "یادداشت خصوصی مدیریت ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_atelier_reset_password(request, public_id):
+    """Set a new temporary password for an atelier owner from HQ support."""
+    atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
+    new_pw = request.POST.get("new_password", "").strip()
+    if len(new_pw) < 6:
+        return hq_atelier_detail(
+            request,
+            atelier.public_id,
+            extra_ctx={"hq_error": "رمز عبور جدید باید حداقل ۶ کاراکتر باشد."},
+        )
+    atelier.owner.set_password(new_pw)
+    atelier.owner.save(update_fields=["password"])
+    return hq_atelier_detail(
+        request,
+        atelier.public_id,
+        extra_ctx={
+            "hq_flash": f"رمز عبور جدید برای مالک «{atelier.name}» ثبت شد.",
+            "new_temp_password": new_pw,
+        },
+    )
 
 
 def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
