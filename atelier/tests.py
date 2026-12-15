@@ -2168,3 +2168,74 @@ class AccountAndExportTests(TestCase):
         owner.refresh_from_db()
         self.assertTrue(owner.check_password("newpassword1"))
         self.assertIn("_auth_user_id", self.client.session)
+
+
+class CardToCardPaymentTests(TestCase):
+    def test_full_card_to_card_checkout_sms_alert_and_hq_approval(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from .gateways import get_active_gateway_name
+        from .models import PlatformSettings, SubscriptionPayment
+
+        admin_user = User.objects.create_superuser(username="admin_c2c", password="pw", email="")
+        self.client.force_login(admin_user)
+        r_cfg = self.client.post(
+            reverse("atelier:hq_save_card_settings"),
+            {
+                "card_number": "6037-9975-0000-1234",
+                "card_holder_name": "محمدحسین خادمی",
+                "bank_name": "بانک ملی",
+                "admin_notify_phone": "09129998877",
+            },
+        )
+        self.assertEqual(r_cfg.status_code, 200)
+        cfg = PlatformSettings.get_solo()
+        self.assertEqual(cfg.card_number, "6037997500001234")
+        self.assertEqual(cfg.admin_notify_phone, "09129998877")
+        with override_settings(PAYMENT_GATEWAY=""):
+            self.assertEqual(get_active_gateway_name(), "card_to_card")
+
+        owner = User.objects.create_user(username="09123334455", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون کارت", phone="09123334455")
+        self.client.force_login(owner)
+
+        with override_settings(PAYMENT_GATEWAY=""):
+            r_chk = self.client.post(
+                reverse("atelier:subscription_checkout"),
+                {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly"},
+            )
+            self.assertEqual(r_chk.status_code, 302)
+            self.assertIn("/dashboard/subscription/card-pay/C2C-", r_chk["Location"])
+
+            pay = SubscriptionPayment.objects.get(atelier=atelier)
+            self.assertEqual(pay.gateway, "card_to_card")
+
+            r_page = self.client.get(r_chk["Location"])
+            self.assertEqual(r_page.status_code, 200)
+            self.assertIn("6037-9975-0000-1234", r_page.content.decode("utf-8"))
+            self.assertIn("محمدحسین خادمی", r_page.content.decode("utf-8"))
+
+            with patch("atelier.views.send_admin_payment_alert_sms", return_value=(True, "dev")) as mock_sms:
+                r_sub = self.client.post(
+                    reverse("atelier:card_payment_submit", args=[pay.authority]),
+                    {"receipt_note": "پیگیری 987654"},
+                )
+            self.assertEqual(r_sub.status_code, 302)
+            self.assertIn("status=review", r_sub["Location"])
+            mock_sms.assert_called_once()
+            self.assertEqual(mock_sms.call_args[0][0], "09129998877")
+
+        pay.refresh_from_db()
+        self.assertEqual(pay.status, SubscriptionPayment.Status.WAITING_REVIEW)
+        self.assertEqual(pay.receipt_note, "پیگیری 987654")
+
+        # HQ approves payment -> plan upgrades and payment marked PAID
+        self.client.force_login(admin_user)
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            r_app = self.client.post(reverse("atelier:hq_payment_approve", args=[pay.id]), {"ref_id": ""})
+        self.assertEqual(r_app.status_code, 200)
+        pay.refresh_from_db()
+        atelier.refresh_from_db()
+        self.assertEqual(pay.status, SubscriptionPayment.Status.PAID)
+        self.assertEqual(pay.ref_id, "پیگیری 987654")
+        self.assertEqual(atelier.plan, Atelier.Plan.PRO)

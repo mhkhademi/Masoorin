@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}پرداخت کارت‌به‌کارت | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">تکمیل سفارش اشتراک</div>
+        <h1 class="cockpit-title">پرداخت کارت‌به‌کارت</h1>
+        <div class="cockpit-sub">{{ item_label }} · مبلغ قابل پرداخت: <strong>{{ payment.amount|toman }} تومان</strong></div>
+    </div>
+    <div class="cockpit-actions">
+        <a href="{% url 'atelier:subscription_page' %}" class="btn btn-outline">→ بازگشت به اشتراک</a>
+    </div>
+</section>
+
+<section class="panel-card" style="max-width:620px;margin:0 auto;">
+    {% if error_msg %}
+    <div class="settings-alert is-error">{{ error_msg }}</div>
+    {% endif %}
+
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-bottom:14px;margin-bottom:18px;border-bottom:1px solid var(--border-subtle);">
+        <div>
+            <div style="font-size:12px;color:var(--text-muted);">بابت</div>
+            <div style="font-size:16px;font-weight:800;color:var(--heading);">{{ item_label }}</div>
+            {% if payment.discount_amount > 0 %}
+            <div style="font-size:12px;color:var(--gold);margin-top:2px;">تخفیف اعمال‌شده: {{ payment.discount_amount|toman }} تومان</div>
+            {% endif %}
+        </div>
+        <div style="text-align:left;">
+            <div style="font-size:12px;color:var(--text-muted);">مبلغ نهایی</div>
+            <div style="font-size:22px;font-weight:900;color:var(--gold);">{{ payment.amount|toman }} <span style="font-size:13px;font-weight:600;">تومان</span></div>
+        </div>
+    </div>
+
+    {% if card_settings.card_number %}
+    <div style="background:linear-gradient(135deg, rgba(139,38,62,0.22), rgba(212,175,55,0.1));border:1.5px solid rgba(212,175,55,0.4);border-radius:18px;padding:20px;margin-bottom:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+            <span style="font-size:12.5px;color:var(--text-muted);font-weight:700;">شماره کارت مقصد</span>
+            {% if card_settings.bank_name %}
+            <span class="sub-banner-pill">{{ card_settings.bank_name }}</span>
+            {% endif %}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+            <div id="dest-card-num" dir="ltr" data-no-fa="1" style="font-size:21px;font-weight:900;letter-spacing:1.5px;color:var(--heading);">
+                {{ card_settings.formatted_card_number }}
+            </div>
+            <button type="button" id="copy-card-btn" class="btn btn-gold" style="padding:7px 14px;font-size:12.5px;" onclick="copyDestCard()">کپی شماره کارت</button>
+        </div>
+        {% if card_settings.card_holder_name %}
+        <div style="font-size:13.5px;color:var(--text-muted);">به نام: <strong style="color:var(--heading);">{{ card_settings.card_holder_name }}</strong></div>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="settings-alert is-warning">شماره کارت مقصد هنوز از پنل مدیریت کل تنظیم نشده است. لطفاً با پشتیبانی تماس بگیرید.</div>
+    {% endif %}
+
+    <form method="post" action="{% url 'atelier:card_payment_submit' payment.authority %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="m-group">
+            <label class="m-label">کد پیگیری بانکی یا ۴ رقم آخر کارت مبدا</label>
+            <input type="text"
+                   name="receipt_note"
+                   class="m-input"
+                   value="{{ payment.receipt_note }}"
+                   placeholder="مثلاً کد پیگیری ۹۸۴۱۲۳ یا ۴ رقم آخر کارت: ۴۸۲۱"
+                   required>
+        </div>
+
+        <div class="m-group">
+            <label class="m-label">تصویر فیش یا اسکرین‌شات واریز (اختیاری - حداکثر ۵ مگابایت)</label>
+            <input type="file" name="receipt_image" class="m-input" accept="image/jpeg,image/png,image/webp">
+        </div>
+
+        <button type="submit" class="btn btn-gold" style="width:100%;margin-top:6px;">
+            ثبت اطلاعات واریز و ارسال برای تایید
+        </button>
+        <div style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:10px;">
+            بلافاصله پس از ثبت، پیامک اطلاع‌رسانی برای پشتیبانی ارسال می‌شود و اشتراک شما فعال خواهد شد.
+        </div>
+    </form>
+</section>
+
+<script>
+function copyDestCard() {
+    const raw = "{{ card_settings.card_number|escapejs }}";
+    if (!raw) return;
+    navigator.clipboard.writeText(raw).then(() => {
+        const btn = document.getElementById('copy-card-btn');
+        if (btn) {
+            btn.textContent = 'کپی شد ✓';
+            setTimeout(() => { btn.textContent = 'کپی شماره کارت'; }, 2200);
+        }
+    });
+}
+</script>
+{% endblock %}

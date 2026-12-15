@@ -10,11 +10,11 @@
 
 <section class="hq-kpi-grid">
     <div class="hq-kpi-card">
-        <div class="hq-kpi-top"><span>درگاه پرداخت فعال</span></div>
+        <div class="hq-kpi-top"><span>روش پرداخت فعال</span></div>
         <div class="hq-kpi-val" style="font-size:18px;">
-            {% if gateway_name == 'zarinpal' %}زرین‌پال (آنلاین){% else %}Sandbox (آزمایشی){% endif %}
+            {% if gateway_name == 'zarinpal' %}زرین‌پال (آنلاین){% elif gateway_name == 'card_to_card' %}کارت‌به‌کارت مستقیم{% else %}Sandbox (آزمایشی){% endif %}
         </div>
-        <div class="hq-kpi-sub">تنظیم‌پذیر با PAYMENT_GATEWAY و ZARINPAL_MERCHANT_ID</div>
+        <div class="hq-kpi-sub">با ثبت شماره کارت در پایین، کارت‌به‌کارت خودکار فعال می‌شود</div>
     </div>
     <div class="hq-kpi-card">
         <div class="hq-kpi-top"><span>سرویس پیامک فعال</span></div>
@@ -26,6 +26,45 @@
         <div class="hq-kpi-val" style="font-size:18px;">{% if debug_mode %}روشن (توسعه){% else %}خاموش (محصول){% endif %}</div>
         <div class="hq-kpi-sub">پیشنهاد: در سرور اصلی حتماً خاموش باشد</div>
     </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">تنظیمات پرداخت کارت‌به‌کارت و پیامک اطلاع‌رسانی مدیر</h2>
+    </div>
+    <form hx-post="{% url 'atelier:hq_save_card_settings' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-target="#hq-stage"
+          hx-swap="innerHTML">
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">شماره کارت ۱۶ رقمی مقصد</label>
+                <input type="text" name="card_number" class="m-input" dir="ltr" data-no-fa="1" value="{{ card_settings.card_number }}" placeholder="6037997500001111" maxlength="24">
+            </div>
+            <div class="m-group">
+                <label class="m-label">نام صاحب حساب</label>
+                <input type="text" name="card_holder_name" class="m-input" value="{{ card_settings.card_holder_name }}" placeholder="مثلاً محمدحسین خادمی">
+            </div>
+        </div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">نام بانک</label>
+                <input type="text" name="bank_name" class="m-input" value="{{ card_settings.bank_name }}" placeholder="مثلاً بانک ملی">
+            </div>
+            <div class="m-group">
+                <label class="m-label">شماره موبایل مدیر (برای پیامک واریز جدید)</label>
+                <input type="tel" name="admin_notify_phone" class="m-input" dir="ltr" data-no-fa="1" value="{{ card_settings.admin_notify_phone }}" placeholder="09123456789">
+            </div>
+        </div>
+        <button type="submit" class="btn btn-gold">ذخیره تنظیمات کارت‌به‌کارت</button>
+    </form>
 </section>
 
 <section class="hq-panel">

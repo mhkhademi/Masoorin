@@ -28,8 +28,17 @@
 
 {% if payment_status == "ok" %}
 <div class="settings-alert is-success">پرداخت با موفقیت انجام شد و اشتراک مزون شما فعال/تمدید گردید.</div>
+{% elif payment_status == "review" %}
+<div class="settings-alert is-success">اطلاعات واریز کارت‌به‌کارت ثبت شد و پیامک اطلاع‌رسانی برای پشتیبانی ارسال گردید. اشتراک شما پس از تایید فیش فعال می‌شود.</div>
 {% elif payment_status == "error" %}
 <div class="settings-alert is-error">{{ payment_msg|default:"پرداخت انجام نشد." }}</div>
+{% endif %}
+
+{% if waiting_review_payment and payment_status != "review" %}
+<div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+    <span>فیش پرداخت به مبلغ <strong>{{ waiting_review_payment.amount|toman }} تومان</strong> (پیگیری: {{ waiting_review_payment.receipt_note|default:"ثبت‌شده" }}) در صف تایید پشتیبانی است.</span>
+    <a href="{% url 'atelier:card_payment_page' waiting_review_payment.authority %}" class="btn btn-outline" style="padding:5px 12px;font-size:12px;">ویرایش فیش</a>
+</div>
 {% endif %}
 
 <section class="panel-card" style="margin-bottom:20px;padding:16px 20px;">
@@ -58,8 +67,10 @@
             <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
                 {% if gateway_name == "zarinpal" %}
                 درگاه پرداخت آنلاین زرین‌پال فعال است
+                {% elif gateway_name == "card_to_card" %}
+                پرداخت مستقیم کارت‌به‌کارت فعال است — پس از ثبت فیش واریزی، اشتراک شما بلافاصله فعال می‌شود
                 {% else %}
-                حالت آزمایشی (Sandbox) فعال است — پس از تنظیم مرچنت‌کد زرین‌پال به‌صورت آنی به شاپرک متصل می‌شود
+                حالت آزمایشی (Sandbox) فعال است — پس از تنظیم شماره کارت یا درگاه، پرداخت واقعی فعال می‌شود
                 {% endif %}
             </div>
         </div>
@@ -204,9 +215,15 @@
                 {% endif %}
             </div>
             <div>{{ pay.amount|toman }} تومان</div>
-            <div class="sub-history-ref">{{ pay.ref_id|default:pay.authority|default:"—" }}</div>
+            <div class="sub-history-ref">{{ pay.ref_id|default:pay.receipt_note|default:pay.authority|default:"—" }}</div>
             <div>
+                {% if pay.status == 'waiting_review' %}
+                <a href="{% url 'atelier:card_payment_page' pay.authority %}" class="customer-dir-badge" style="border-color:var(--gold);color:var(--gold);text-decoration:none;">{{ pay.get_status_display }}</a>
+                {% elif pay.status == 'pending' and pay.gateway == 'card_to_card' %}
+                <a href="{% url 'atelier:card_payment_page' pay.authority %}" class="customer-dir-badge" style="text-decoration:none;">ثبت فیش واریز ←</a>
+                {% else %}
                 <span class="customer-dir-badge {% if pay.status == 'paid' %}is-active{% endif %}">{{ pay.get_status_display }}</span>
+                {% endif %}
             </div>
         </div>
         {% endfor %}

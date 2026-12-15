@@ -1,5 +1,7 @@
 import csv
+import os
 import random
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
@@ -33,12 +35,14 @@ from .models import (
     Measurement,
     OTPCode,
     Order,
+    PlatformSettings,
     PromoCode,
     SubscriptionPayment,
 )
 from .sms import (
     is_valid_iran_mobile,
     normalize_phone,
+    send_admin_payment_alert_sms,
     send_delivery_ready_sms,
     send_fitting_sms,
     send_otp_sms,
@@ -1517,6 +1521,8 @@ def subscription_page(request):
             "sms_packs": list(SMS_PACKS.values()),
             "upsell_banner": upsell_banner,
             "payments": payments,
+            "waiting_review_payment": payments.filter(status=SubscriptionPayment.Status.WAITING_REVIEW).first(),
+            "card_settings": PlatformSettings.get_solo(),
             "gateway_name": get_active_gateway_name(),
             "payment_status": request.GET.get("status", ""),
             "payment_msg": request.GET.get("msg", ""),
@@ -1640,6 +1646,11 @@ def subscription_checkout(request):
         gateway=gateway,
     )
 
+    if gateway == "card_to_card":
+        payment.authority = f"C2C-{secrets.token_hex(6).upper()}"
+        payment.save(update_fields=["authority"])
+        return redirect("atelier:card_payment_page", authority=payment.authority)
+
     callback_url = request.build_absolute_uri(reverse("atelier:subscription_callback"))
     ok, authority, redirect_url, err_msg = request_gateway_payment(payment.amount, desc, callback_url)
     if not ok:
@@ -1650,6 +1661,95 @@ def subscription_checkout(request):
     payment.authority = authority
     payment.save(update_fields=["authority"])
     return redirect(redirect_url)
+
+
+def _payment_item_label(payment: SubscriptionPayment) -> str:
+    if payment.sms_pack_count > 0:
+        return f"بسته {payment.sms_pack_count} پیامک دائمی"
+    return f"{payment.get_plan_display()} ({payment.get_billing_cycle_display()})"
+
+
+@login_required
+def card_payment_page(request, authority):
+    """Display destination bank card and receipt submission form for card-to-card checkout."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return redirect("atelier:dashboard")
+
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    if payment.status == SubscriptionPayment.Status.PAID:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+
+    return render(
+        request,
+        "atelier/card_payment.html",
+        {
+            "atelier": atelier,
+            "payment": payment,
+            "item_label": _payment_item_label(payment),
+            "card_settings": PlatformSettings.get_solo(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def card_payment_submit(request, authority):
+    """Save card-to-card receipt details, mark waiting_review, and SMS notify admin."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    if payment.status == SubscriptionPayment.Status.PAID:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+
+    receipt_note = request.POST.get("receipt_note", "").strip()
+    if len(receipt_note) < 3:
+        return render(
+            request,
+            "atelier/card_payment.html",
+            {
+                "atelier": atelier,
+                "payment": payment,
+                "item_label": _payment_item_label(payment),
+                "card_settings": PlatformSettings.get_solo(),
+                "error_msg": "لطفاً کد پیگیری یا ۴ رقم آخر کارت مبدا را وارد کنید.",
+            },
+        )
+
+    receipt_file = request.FILES.get("receipt_image")
+    if receipt_file:
+        ext = os.path.splitext(receipt_file.name)[1].lower()
+        if ext not in {".jpg", ".jpeg", ".png", ".webp"} or receipt_file.size > 5 * 1024 * 1024:
+            return render(
+                request,
+                "atelier/card_payment.html",
+                {
+                    "atelier": atelier,
+                    "payment": payment,
+                    "item_label": _payment_item_label(payment),
+                    "card_settings": PlatformSettings.get_solo(),
+                    "error_msg": "فرمت تصویر فیش باید JPG، PNG یا WebP و حداکثر ۵ مگابایت باشد.",
+                },
+            )
+        payment.receipt_image = receipt_file
+
+    payment.receipt_note = receipt_note[:120]
+    payment.status = SubscriptionPayment.Status.WAITING_REVIEW
+    payment.save(update_fields=["receipt_note", "receipt_image", "status"])
+
+    card_settings = PlatformSettings.get_solo()
+    if card_settings.admin_notify_phone:
+        send_admin_payment_alert_sms(
+            card_settings.admin_notify_phone,
+            atelier.name,
+            _payment_item_label(payment),
+            payment.amount,
+            payment.receipt_note,
+        )
+
+    return redirect(f"{reverse('atelier:subscription_page')}?status=review")
 
 
 @login_required

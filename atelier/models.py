@@ -637,6 +637,7 @@ class SubscriptionPayment(models.Model):
 
     class Status(models.TextChoices):
         PENDING = "pending", "در انتظار پرداخت"
+        WAITING_REVIEW = "waiting_review", "در انتظار تایید فیش"
         PAID = "paid", "پرداخت شده"
         FAILED = "failed", "ناموفق"
 
@@ -677,6 +678,18 @@ class SubscriptionPayment(models.Model):
         max_length=80, blank=True, db_index=True, verbose_name="شناسه تراکنش"
     )
     ref_id = models.CharField(max_length=60, blank=True, verbose_name="کد پیگیری")
+    receipt_note = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        verbose_name="کد پیگیری / ۴ رقم آخر کارت",
+    )
+    receipt_image = models.FileField(
+        upload_to="receipts/",
+        null=True,
+        blank=True,
+        verbose_name="تصویر فیش واریزی",
+    )
     status = models.CharField(
         max_length=15,
         choices=Status.choices,
@@ -693,6 +706,42 @@ class SubscriptionPayment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.atelier.name} - {self.get_plan_display()} ({self.get_status_display()})"
+
+
+class PlatformSettings(models.Model):
+    """Singleton platform-level settings (card-to-card destination & admin SMS alert)."""
+
+    card_number = models.CharField(
+        max_length=24, blank=True, default="", verbose_name="شماره کارت مقصد"
+    )
+    card_holder_name = models.CharField(
+        max_length=120, blank=True, default="", verbose_name="نام صاحب حساب"
+    )
+    bank_name = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="نام بانک"
+    )
+    admin_notify_phone = models.CharField(
+        max_length=15,
+        blank=True,
+        default="",
+        verbose_name="شماره موبایل مدیر برای پیامک واریزی",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "تنظیمات پلتفرم"
+        verbose_name_plural = "تنظیمات پلتفرم"
+
+    @classmethod
+    def get_solo(cls) -> "PlatformSettings":
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def formatted_card_number(self) -> str:
+        digits = "".join(ch for ch in (self.card_number or "") if ch.isdigit())
+        if len(digits) == 16:
+            return f"{digits[:4]}-{digits[4:8]}-{digits[8:12]}-{digits[12:16]}"
+        return self.card_number or ""
 
 
 class AtelierMember(models.Model):

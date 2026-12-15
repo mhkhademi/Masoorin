@@ -22,11 +22,12 @@ from .models import (
     MarketingContactList,
     OTPCode,
     Order,
+    PlatformSettings,
     PromoCode,
     SubscriptionPayment,
 )
-from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms
-from .templatetags.jalali_tags import parse_jalali_or_iso
+from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms, send_subscription_sms
+from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
 
 
 def _parse_int(raw_val, default=0):
@@ -324,6 +325,7 @@ def _build_system_context():
         "gateway_name": get_active_gateway_name(),
         "sms_provider": getattr(settings, "SMS_PROVIDER", "") or "dev-console",
         "debug_mode": settings.DEBUG,
+        "card_settings": PlatformSettings.get_solo(),
     }
 
 
@@ -701,6 +703,9 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
     if payment.sms_pack_count > 0:
         atelier.extra_sms_balance += payment.sms_pack_count
         atelier.save(update_fields=["extra_sms_balance"])
+        sms_plan_label = f"بسته {payment.sms_pack_count} پیامک دائمی"
+        sms_cycle_label = "بدون انقضا"
+        sms_expires_label = "دائمی (بدون انقضا)"
     else:
         days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
         if payment.is_upgrade:
@@ -710,9 +715,12 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
             atelier.subscription_ends_at = base + timedelta(days=days)
         atelier.plan = payment.plan
         atelier.save(update_fields=["plan", "subscription_ends_at"])
+        sms_plan_label = payment.get_plan_display()
+        sms_cycle_label = payment.get_billing_cycle_display()
+        sms_expires_label = to_jalali(atelier.subscription_ends_at)
 
     payment.status = SubscriptionPayment.Status.PAID
-    payment.ref_id = ref_id or payment.ref_id or f"MANUAL-{secrets.token_hex(3).upper()}"
+    payment.ref_id = ref_id or payment.ref_id or payment.receipt_note or f"MANUAL-{secrets.token_hex(3).upper()}"
     payment.paid_at = now
     payment.save(update_fields=["status", "ref_id", "paid_at"])
 
@@ -721,11 +729,21 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
         promo.used_count += 1
         promo.save(update_fields=["used_count"])
 
+    send_subscription_sms(
+        atelier.phone,
+        atelier.name,
+        sms_plan_label,
+        sms_cycle_label,
+        payment.amount,
+        sms_expires_label,
+        payment.ref_id,
+    )
+
 
 @_superuser_required
 @require_POST
 def hq_payment_approve(request, payment_id):
-    """Manually approve a pending/failed payment (e.g. card-to-card receipt)."""
+    """Manually approve a pending/waiting_review/failed payment (e.g. card-to-card receipt)."""
     with transaction.atomic():
         payment = get_object_or_404(
             SubscriptionPayment.objects.select_for_update(), id=payment_id
@@ -734,6 +752,41 @@ def hq_payment_approve(request, payment_id):
             ref_id = request.POST.get("ref_id", "").strip()
             _apply_paid_payment(payment, ref_id)
     return _render_hq_tab(request, "payments", {"hq_flash": "پرداخت تایید و اشتراک/بسته مزون فعال شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_payment_reject(request, payment_id):
+    """Reject a submitted card-to-card receipt."""
+    payment = get_object_or_404(SubscriptionPayment, id=payment_id)
+    if payment.status != SubscriptionPayment.Status.PAID:
+        payment.status = SubscriptionPayment.Status.FAILED
+        payment.save(update_fields=["status"])
+    return _render_hq_tab(request, "payments", {"hq_flash": "فیش پرداخت رد شد و وضعیت به ناموفق تغییر یافت."})
+
+
+@_superuser_required
+@require_POST
+def hq_save_card_settings(request):
+    """Save destination bank card and admin SMS notification phone from HQ."""
+    card_raw = normalize_phone(request.POST.get("card_number", "")).replace("-", "").replace(" ", "")
+    card_digits = "".join(ch for ch in card_raw if ch.isdigit())
+    holder = request.POST.get("card_holder_name", "").strip()
+    bank = request.POST.get("bank_name", "").strip()
+    admin_phone = normalize_phone(request.POST.get("admin_notify_phone", ""))
+
+    if card_digits and len(card_digits) != 16:
+        return _render_hq_tab(request, "system", {"hq_error": "شماره کارت باید دقیقاً ۱۶ رقم باشد."})
+    if admin_phone and not is_valid_iran_mobile(admin_phone):
+        return _render_hq_tab(request, "system", {"hq_error": "شماره موبایل مدیر معتبر نیست (مثال: 09123456789)."})
+
+    cfg = PlatformSettings.get_solo()
+    cfg.card_number = card_digits
+    cfg.card_holder_name = holder
+    cfg.bank_name = bank
+    cfg.admin_notify_phone = admin_phone
+    cfg.save(update_fields=["card_number", "card_holder_name", "bank_name", "admin_notify_phone", "updated_at"])
+    return _render_hq_tab(request, "system", {"hq_flash": "تنظیمات کارت‌به‌کارت و شماره اطلاع‌رسانی مدیر ذخیره شد."})
 
 
 @_superuser_required

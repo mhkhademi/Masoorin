@@ -161,10 +161,20 @@ def calculate_plan_checkout(atelier, target_plan_key: str, billing_cycle: str) -
 
 
 def get_active_gateway_name() -> str:
-    """Return 'zarinpal' when merchant ID is configured, otherwise 'sandbox'."""
+    """Return 'zarinpal', 'card_to_card', or 'sandbox'."""
     merchant_id = getattr(settings, "ZARINPAL_MERCHANT_ID", "").strip()
-    if getattr(settings, "PAYMENT_GATEWAY", "") == "zarinpal" and merchant_id:
+    gw = getattr(settings, "PAYMENT_GATEWAY", "").strip().lower()
+    if gw == "zarinpal" and merchant_id:
         return "zarinpal"
+    if gw == "card_to_card":
+        return "card_to_card"
+    try:
+        from .models import PlatformSettings
+
+        if PlatformSettings.get_solo().card_number.strip():
+            return "card_to_card"
+    except Exception:
+        pass
     return "sandbox"
 
 
