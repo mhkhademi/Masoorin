@@ -2071,3 +2071,48 @@ class RateLimitAndErrorPagesTests(TestCase):
             self.client.post(reverse("atelier:login_submit"), {"phone": "09120001111", "password": "wrong"})
         blocked = self.client.post(reverse("atelier:login_submit"), {"phone": "09120001111", "password": "wrong"})
         self.assertIn("تلاش‌های ناموفق زیاد بوده است", blocked.content.decode("utf-8"))
+
+
+class PWATests(TestCase):
+    def test_manifest_sw_pwa_start_and_vip_exclusion(self):
+        man = self.client.get(reverse("atelier:manifest_json"))
+        self.assertEqual(man.status_code, 200)
+        self.assertIn("application/manifest+json", man["Content-Type"])
+        data = man.json()
+        self.assertEqual(data["start_url"], "/pwa-start/")
+        self.assertEqual(data["display"], "standalone")
+        self.assertEqual(len(data["icons"]), 2)
+
+        sw = self.client.get(reverse("atelier:service_worker"))
+        self.assertEqual(sw.status_code, 200)
+        self.assertIn("javascript", sw["Content-Type"])
+        self.assertIn("masoorin-pwa-v1", sw.content.decode("utf-8"))
+
+        robots = self.client.get(reverse("atelier:robots_txt"))
+        self.assertIn("Disallow: /pwa-start/", robots.content.decode("utf-8"))
+
+        # Anonymous user on /pwa-start/ -> landing
+        r_anon = self.client.get(reverse("atelier:pwa_start"))
+        self.assertEqual(r_anon.status_code, 302)
+        self.assertEqual(r_anon["Location"], reverse("atelier:landing"))
+
+        # Landing includes PWA manifest & SW
+        land_html = self.client.get(reverse("atelier:landing")).content.decode("utf-8")
+        self.assertIn('rel="manifest"', land_html)
+        self.assertIn("serviceWorker.register", land_html)
+
+        # Authenticated user on /pwa-start/ -> dashboard
+        owner = User.objects.create_user(username="09120007777", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون PWA", phone="09120007777")
+        cust = Customer.objects.create(atelier=atelier, full_name="مشتری", phone="09120006666")
+        order = Order.objects.create(atelier=atelier, customer=cust, garment_type="مانتو")
+
+        self.client.force_login(owner)
+        r_auth = self.client.get(reverse("atelier:pwa_start"))
+        self.assertEqual(r_auth.status_code, 302)
+        self.assertEqual(r_auth["Location"], reverse("atelier:dashboard"))
+
+        # VIP customer tracking portal must NOT include PWA manifest or SW
+        track_html = self.client.get(reverse("atelier:track_order", args=[order.tracking_code])).content.decode("utf-8")
+        self.assertNotIn('rel="manifest"', track_html)
+        self.assertNotIn("serviceWorker.register", track_html)

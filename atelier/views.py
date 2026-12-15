@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -76,6 +77,7 @@ def robots_txt(request):
         "Disallow: /admin/",
         "Disallow: /track/",
         "Disallow: /auth/",
+        "Disallow: /pwa-start/",
         f"Sitemap: {sitemap_url}",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
@@ -109,6 +111,104 @@ def custom_404(request, exception=None):
 def custom_500(request):
     """Render branded Persian 500 page without touching DB/session context."""
     return render(request, "500.html", status=500)
+
+
+def pwa_start(request):
+    """Route installed PWA launches to dashboard when signed in, else landing."""
+    if request.user.is_authenticated:
+        return redirect("atelier:dashboard")
+    return redirect("atelier:landing")
+
+
+def manifest_json(request):
+    """Serve Web App Manifest for installing Masoorin as a standalone PWA."""
+    payload = {
+        "name": "ماسورین | مدیریت هوشمند مزون و خیاطی",
+        "short_name": "ماسورین",
+        "description": "نرم‌افزار ابری و موبایلی مدیریت مزون، اندازه‌های مشتری، نوبت پرو و پیامک خودکار",
+        "start_url": reverse("atelier:pwa_start"),
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "dir": "rtl",
+        "lang": "fa-IR",
+        "background_color": "#140b0f",
+        "theme_color": "#5b1627",
+        "icons": [
+            {
+                "src": static("images/icon-192.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": static("images/logo.png"),
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+        ],
+    }
+    return JsonResponse(payload, content_type="application/manifest+json; charset=utf-8")
+
+
+def service_worker(request):
+    """Serve root-scoped Service Worker for Masoorin PWA."""
+    js = """const CACHE_NAME = 'masoorin-pwa-v1';
+const STATIC_PREFIX = '/static/';
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/track/') || url.pathname.startsWith('/hq/') || url.pathname.startsWith('/admin/')) {
+    return;
+  }
+
+  if (url.pathname.startsWith(STATIC_PREFIX)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkFetch = fetch(req).then((res) => {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          }).catch(() => cached);
+          return cached || networkFetch;
+        })
+      )
+    );
+    return;
+  }
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req).catch(() =>
+        new Response(
+          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>body{font-family:Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.8;opacity:.85;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 20px;font-weight:700;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
+          { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        )
+      )
+    );
+  }
+});
+"""
+    resp = HttpResponse(js, content_type="application/javascript; charset=utf-8")
+    resp["Cache-Control"] = "no-cache"
+    return resp
 
 
 def _check_otp_send_limit(request, purpose: str, phone: str) -> str | None:
