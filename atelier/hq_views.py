@@ -1,9 +1,11 @@
+import io
 import json
 import secrets
 from datetime import datetime, time, timedelta
 from functools import wraps
 
 from django.conf import settings
+from django.core.management import call_command
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
@@ -61,6 +63,9 @@ def _hq_shell_badges():
         "hq_total_ateliers": Atelier.objects.count(),
         "hq_pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
         "hq_active_promos": PromoCode.objects.filter(is_active=True).count(),
+        "hq_waiting_payments": SubscriptionPayment.objects.filter(
+            status=SubscriptionPayment.Status.WAITING_REVIEW
+        ).count(),
     }
 
 
@@ -794,6 +799,51 @@ def hq_save_card_settings(request):
     cfg.admin_notify_phone = admin_phone
     cfg.save(update_fields=["card_number", "card_holder_name", "bank_name", "admin_notify_phone", "updated_at"])
     return _render_hq_tab(request, "system", {"hq_flash": "تنظیمات کارت‌به‌کارت و شماره اطلاع‌رسانی مدیر ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_test_sms(request):
+    """Send a single test SMS from HQ System tab to verify provider connectivity."""
+    phone = normalize_phone(request.POST.get("phone", ""))
+    if not is_valid_iran_mobile(phone):
+        return _render_hq_tab(request, "system", {"hq_error": "شماره موبایل معتبر نیست (مثال: 09123456789)."})
+
+    ok, detail = send_marketing_sms(phone, "این یک پیامک تست از پنل مدیریت کل ماسورین است.")
+    if ok:
+        mode_note = " (حالت کنسول توسعه)" if detail == "dev" else ""
+        return _render_hq_tab(request, "system", {"hq_flash": f"پیامک تست به {phone} ارسال شد{mode_note}."})
+    return _render_hq_tab(request, "system", {"hq_error": f"خطا در ارسال پیامک تست: {detail}"})
+
+
+@_superuser_required
+@require_POST
+def hq_run_reminders(request):
+    """Preview (dry-run) or execute fitting/expiry reminder management commands from HQ."""
+    kind = request.POST.get("kind", "").strip()
+    is_dry = request.POST.get("dry_run") == "1"
+    buf = io.StringIO()
+
+    if kind == "fitting":
+        base_url = request.build_absolute_uri("/").rstrip("/")
+        call_command("send_fitting_reminders", dry_run=is_dry, base_url=base_url, stdout=buf)
+        label = "یادآور نوبت پرو فردا"
+    elif kind == "expiry":
+        call_command("send_expiry_reminders", dry_run=is_dry, stdout=buf)
+        label = "یادآور انقضای اشتراک"
+    else:
+        return _render_hq_tab(request, "system", {"hq_error": "نوع یادآور معتبر نیست."})
+
+    output = buf.getvalue().strip() or "اجرا شد."
+    mode_label = "پیش‌نمایش صف (بدون ارسال)" if is_dry else "اجرای واقعی"
+    return _render_hq_tab(
+        request,
+        "system",
+        {
+            "hq_flash": f"{label} ({mode_label}) انجام شد.",
+            "reminder_output": output,
+        },
+    )
 
 
 @_superuser_required

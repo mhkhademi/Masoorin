@@ -67,6 +67,69 @@
     </form>
 </section>
 
+<div class="hq-split-2">
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">تست اتصال سرویس پیامکی</h2>
+        </div>
+        <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
+            برای اطمینان از صحت تنظیمات API در سرور، یک پیامک تستی به شماره دلخواه بفرستید.
+        </p>
+        <form hx-post="{% url 'atelier:hq_test_sms' %}"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#hq-stage"
+              hx-swap="innerHTML show:none"
+              style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="tel" name="phone" class="m-input" dir="ltr" data-no-fa="1" style="flex:1;min-width:170px;" value="{{ card_settings.admin_notify_phone }}" placeholder="09123456789" required>
+            <button type="submit" class="btn btn-outline">ارسال پیامک تست</button>
+        </form>
+    </section>
+
+    <section class="hq-panel">
+        <div class="hq-panel-head">
+            <h2 class="hq-panel-title">پایش و اجرای یادآورهای خودکار</h2>
+        </div>
+        <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
+            این یادآورها روی سرور روزانه خودکار اجرا می‌شوند؛ در صورت نیاز می‌توانید صف امروز را پیش‌نمایش یا اجرا کنید (ارسال تکراری انجام نمی‌شود).
+        </p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--border-subtle);border-radius:10px;">
+                <span style="font-size:13px;font-weight:700;">یادآوری نوبت پرو فردا</span>
+                <div style="display:flex;gap:6px;">
+                    <form hx-post="{% url 'atelier:hq_run_reminders' %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+                        <input type="hidden" name="kind" value="fitting">
+                        <input type="hidden" name="dry_run" value="1">
+                        <button type="submit" class="hq-mini-btn">پیش‌نمایش صف</button>
+                    </form>
+                    <form hx-post="{% url 'atelier:hq_run_reminders' %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+                        <input type="hidden" name="kind" value="fitting">
+                        <input type="hidden" name="dry_run" value="0">
+                        <button type="submit" class="hq-mini-btn is-primary">اجرای امروز</button>
+                    </form>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--border-subtle);border-radius:10px;">
+                <span style="font-size:13px;font-weight:700;">یادآوری انقضای اشتراک (۲ روز مانده)</span>
+                <div style="display:flex;gap:6px;">
+                    <form hx-post="{% url 'atelier:hq_run_reminders' %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+                        <input type="hidden" name="kind" value="expiry">
+                        <input type="hidden" name="dry_run" value="1">
+                        <button type="submit" class="hq-mini-btn">پیش‌نمایش صف</button>
+                    </form>
+                    <form hx-post="{% url 'atelier:hq_run_reminders' %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
+                        <input type="hidden" name="kind" value="expiry">
+                        <input type="hidden" name="dry_run" value="0">
+                        <button type="submit" class="hq-mini-btn is-primary">اجرای امروز</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% if reminder_output %}
+        <pre dir="ltr" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-deep);border:1px solid var(--border);font-size:12px;overflow-x:auto;white-space:pre-wrap;">{{ reminder_output }}</pre>
+        {% endif %}
+    </section>
+</div>
+
 <section class="hq-panel">
     <div class="hq-panel-head">
         <h2 class="hq-panel-title">آخرین کدهای تایید (OTP) ارسالی</h2>

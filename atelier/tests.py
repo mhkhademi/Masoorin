@@ -2287,3 +2287,41 @@ class CustomerOrderFrictionTests(TestCase):
         self.assertEqual(r_ord.status_code, 302)
         self.assertEqual(r_ord["Location"], profile_url)
         self.assertTrue(Order.objects.filter(atelier=atelier, customer=cust, garment_type="مانتو کتی").exists())
+
+
+class HQSystemControlsTests(TestCase):
+    def test_waiting_payment_badge_test_sms_and_reminder_runner(self):
+        from django.test import override_settings
+        from .models import SubscriptionPayment
+
+        admin_user = User.objects.create_superuser(username="admin_sys", password="pw", email="")
+        owner = User.objects.create_user(username="09124445566", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون سیستم", phone="09124445566")
+        SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.PRO,
+            amount=790000,
+            gateway="card_to_card",
+            status=SubscriptionPayment.Status.WAITING_REVIEW,
+            receipt_note="123456",
+        )
+
+        self.client.force_login(admin_user)
+        r_ov = self.client.get(reverse("atelier:hq_home"))
+        self.assertEqual(r_ov.status_code, 200)
+        ov_html = r_ov.content.decode("utf-8")
+        self.assertIn("فیش کارت‌به‌کارت", ov_html)
+        self.assertIn("hq-nav-badge is-alert", ov_html)
+
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            r_sms = self.client.post(reverse("atelier:hq_test_sms"), {"phone": "09124445566"})
+            self.assertEqual(r_sms.status_code, 200)
+            self.assertIn("پیامک تست به 09124445566 ارسال شد", r_sms.content.decode("utf-8"))
+
+        r_fit = self.client.post(reverse("atelier:hq_run_reminders"), {"kind": "fitting", "dry_run": "1"})
+        self.assertEqual(r_fit.status_code, 200)
+        self.assertIn("یادآور نوبت پرو فردا", r_fit.content.decode("utf-8"))
+
+        r_exp = self.client.post(reverse("atelier:hq_run_reminders"), {"kind": "expiry", "dry_run": "1"})
+        self.assertEqual(r_exp.status_code, 200)
+        self.assertIn("یادآور انقضای اشتراک", r_exp.content.decode("utf-8"))
