@@ -92,6 +92,7 @@ function copyDestCard() {
     const raw = "{{ card_settings.card_number|escapejs }}";
     if (!raw) return;
     navigator.clipboard.writeText(raw).then(() => {
+        if (window.showMasoorinToast) showMasoorinToast('شماره کارت کپی شد ✓');
         const btn = document.getElementById('copy-card-btn');
         if (btn) {
             btn.textContent = 'کپی شد ✓';

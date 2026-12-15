@@ -334,6 +334,7 @@ function copyCampaignLink() {
     const btn = document.getElementById('mkt-copy-btn');
     if (!prev || !navigator.clipboard) return;
     navigator.clipboard.writeText(prev.textContent.trim()).then(() => {
+        if (window.showMasoorinToast) showMasoorinToast('لینک کمپین در حافظه کپی شد ✓');
         if (btn) {
             btn.textContent = 'کپی شد ✓';
             setTimeout(() => { btn.textContent = 'کپی لینک'; }, 2000);

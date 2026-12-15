@@ -252,7 +252,20 @@
                 navigator.serviceWorker.register("{% url 'atelier:service_worker' %}").catch(function() {});
             });
         }
+
+        let _masoorinToastTimer = null;
+        window.showMasoorinToast = function(msg) {
+            const toast = document.getElementById('masoorin-toast');
+            if (!toast || !msg) return;
+            toast.textContent = msg;
+            toast.classList.add('show');
+            clearTimeout(_masoorinToastTimer);
+            _masoorinToastTimer = setTimeout(function() {
+                toast.classList.remove('show');
+            }, 2400);
+        };
     </script>
+    <div id="masoorin-toast" class="masoorin-toast" aria-live="polite"></div>
 
     {% if request.user.is_authenticated and request.path|slice:":10" == "/dashboard" %}
     <div id="mobile-more-sheet" class="mobile-more-backdrop" onclick="if(event.target===this) toggleMobileMoreSheet(true)">
