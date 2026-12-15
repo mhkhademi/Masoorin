@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 from django.contrib import messages
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
@@ -1023,6 +1023,73 @@ def orders_export_csv(request):
     return response
 
 
+@login_required
+def customers_export_csv(request):
+    """Export filtered atelier customers and latest measurements as UTF-8 BOM CSV."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse("خروجی اکسل فقط برای مالک مزون مجاز است.", status=403)
+    if not atelier.can_export_excel:
+        return HttpResponse("خروجی اکسل ویژه پلن ویژه است.", status=403)
+
+    q = request.GET.get("q", "").strip()
+    filter_type = request.GET.get("filter", "").strip()
+    qs = (
+        Customer.objects.filter(atelier=atelier)
+        .prefetch_related("measurements")
+        .annotate(orders_count=Count("orders", distinct=True))
+        .order_by("-created_at")
+    )
+    if q:
+        qs = qs.filter(Q(full_name__icontains=q) | Q(phone__icontains=q) | Q(notes__icontains=q))
+    if filter_type == "active":
+        qs = qs.filter(orders__status__in=Order.ACTIVE_STATUSES).distinct()
+    elif filter_type == "measured":
+        qs = qs.filter(measurements__isnull=False).distinct()
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    response["Content-Disposition"] = 'attachment; filename="masoorin-customers.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "کد مشتری",
+            "نام مشتری",
+            "شماره موبایل",
+            "تعداد سفارش",
+            "دور سینه (cm)",
+            "دور کمر (cm)",
+            "دور باسن (cm)",
+            "سرشانه (cm)",
+            "قد آستین (cm)",
+            "قد لباس (cm)",
+            "یادداشت",
+            "تاریخ عضویت",
+        ]
+    )
+    for c in qs:
+        m = c.measurements.all()[0] if c.measurements.all() else None
+        writer.writerow(
+            [
+                c.public_id,
+                c.full_name,
+                c.phone,
+                c.orders_count,
+                m.bust if m and m.bust is not None else "",
+                m.waist if m and m.waist is not None else "",
+                m.hip if m and m.hip is not None else "",
+                m.shoulder if m and m.shoulder is not None else "",
+                m.sleeve_length if m and m.sleeve_length is not None else "",
+                m.garment_length if m and m.garment_length is not None else "",
+                c.notes or "",
+                to_jalali(c.created_at),
+            ]
+        )
+    return response
+
+
 _JALALI_MONTH_NAMES = [
     "",
     "فروردین",
@@ -1257,6 +1324,39 @@ def atelier_settings(request):
             "role_choices": AtelierMember.Role.choices,
         },
     )
+
+
+@login_required
+@require_POST
+def change_password(request):
+    """Allow an atelier owner to change their account password while staying signed in."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "دسترسی به این بخش مجاز نیست.")
+        return redirect("atelier:dashboard")
+
+    current_pw = request.POST.get("current_password", "")
+    new_pw = request.POST.get("new_password", "")
+    confirm_pw = request.POST.get("confirm_password", "")
+
+    if not request.user.check_password(current_pw):
+        messages.error(request, "رمز عبور فعلی اشتباه است.")
+        return redirect("atelier:atelier_settings")
+    if len(new_pw) < 6:
+        messages.error(request, "رمز عبور جدید باید حداقل ۶ کاراکتر باشد.")
+        return redirect("atelier:atelier_settings")
+    if new_pw != confirm_pw:
+        messages.error(request, "رمز عبور جدید و تکرار آن مطابقت ندارند.")
+        return redirect("atelier:atelier_settings")
+    if new_pw == current_pw:
+        messages.error(request, "رمز عبور جدید نباید با رمز عبور فعلی یکسان باشد.")
+        return redirect("atelier:atelier_settings")
+
+    request.user.set_password(new_pw)
+    request.user.save(update_fields=["password"])
+    update_session_auth_hash(request, request.user)
+    messages.success(request, "رمز عبور با موفقیت تغییر یافت.")
+    return redirect("atelier:atelier_settings")
 
 
 @login_required

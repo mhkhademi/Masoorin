@@ -2116,3 +2116,55 @@ class PWATests(TestCase):
         track_html = self.client.get(reverse("atelier:track_order", args=[order.tracking_code])).content.decode("utf-8")
         self.assertNotIn('rel="manifest"', track_html)
         self.assertNotIn("serviceWorker.register", track_html)
+
+
+class AccountAndExportTests(TestCase):
+    def test_change_password_and_customers_csv_export(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Measurement
+
+        owner = User.objects.create_user(username="09128889900", password="oldpassword1")
+        atelier = Atelier.objects.create(
+            owner=owner,
+            name="مزون پگاه",
+            phone="09128889900",
+            plan=Atelier.Plan.STARTER,
+            subscription_ends_at=timezone.now() + timedelta(days=10),
+        )
+        cust = Customer.objects.create(atelier=atelier, full_name="زهرا نوری", phone="09121110022")
+        Measurement.objects.create(customer=cust, bust=94, waist=76)
+
+        self.client.force_login(owner)
+
+        # Starter plan cannot export customers CSV
+        r_forbidden = self.client.get(reverse("atelier:customers_export"))
+        self.assertEqual(r_forbidden.status_code, 403)
+
+        # Business plan can export customers CSV with BOM & measurements
+        atelier.plan = Atelier.Plan.BUSINESS
+        atelier.save(update_fields=["plan"])
+        r_csv = self.client.get(reverse("atelier:customers_export"))
+        self.assertEqual(r_csv.status_code, 200)
+        csv_text = r_csv.content.decode("utf-8-sig")
+        self.assertIn("زهرا نوری", csv_text)
+        self.assertIn("09121110022", csv_text)
+        self.assertIn("94", csv_text)
+
+        # Wrong current password does not change password
+        self.client.post(
+            reverse("atelier:change_password"),
+            {"current_password": "wrong", "new_password": "newpassword1", "confirm_password": "newpassword1"},
+        )
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("oldpassword1"))
+
+        # Valid change updates password and keeps user authenticated
+        r_ok = self.client.post(
+            reverse("atelier:change_password"),
+            {"current_password": "oldpassword1", "new_password": "newpassword1", "confirm_password": "newpassword1"},
+        )
+        self.assertEqual(r_ok.status_code, 302)
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("newpassword1"))
+        self.assertIn("_auth_user_id", self.client.session)
