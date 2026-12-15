@@ -2239,3 +2239,51 @@ class CardToCardPaymentTests(TestCase):
         self.assertEqual(pay.status, SubscriptionPayment.Status.PAID)
         self.assertEqual(pay.ref_id, "پیگیری 987654")
         self.assertEqual(atelier.plan, Atelier.Plan.PRO)
+
+
+class CustomerOrderFrictionTests(TestCase):
+    def test_save_customer_and_open_order_plus_direct_order_from_profile(self):
+        owner = User.objects.create_user(username="09125550101", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون جریان کار", phone="09125550101")
+        self.client.force_login(owner)
+
+        # 1. Save customer with next_action=create_order -> redirects to dashboard?open_order_for=...
+        r_cust = self.client.post(
+            reverse("atelier:create_customer"),
+            {
+                "full_name": "الهام رضایی",
+                "phone": "09125550202",
+                "bust": "92",
+                "next_action": "create_order",
+            },
+        )
+        self.assertEqual(r_cust.status_code, 302)
+        cust = Customer.objects.get(atelier=atelier, phone="09125550202")
+        self.assertIn(f"open_order_for={cust.public_id}", r_cust["Location"])
+
+        r_dash = self.client.get(r_cust["Location"])
+        self.assertEqual(r_dash.status_code, 200)
+        dash_html = r_dash.content.decode("utf-8")
+        self.assertIn(f'value="{cust.id}"', dash_html)
+        self.assertIn("openModal('modal-order')", dash_html)
+
+        # 2. Returning customer profile has direct "+ ثبت سفارش جدید" modal & returns to profile
+        profile_url = reverse("atelier:customer_detail", args=[cust.public_id])
+        r_prof = self.client.get(profile_url)
+        self.assertEqual(r_prof.status_code, 200)
+        prof_html = r_prof.content.decode("utf-8")
+        self.assertIn("openNewOrderForCustomer()", prof_html)
+        self.assertIn("ثبت سفارش جدید برای الهام رضایی", prof_html)
+
+        r_ord = self.client.post(
+            reverse("atelier:create_order"),
+            {
+                "customer_id": cust.id,
+                "garment_type": "مانتو کتی",
+                "total_price": "3,200,000",
+                "next_url": profile_url,
+            },
+        )
+        self.assertEqual(r_ord.status_code, 302)
+        self.assertEqual(r_ord["Location"], profile_url)
+        self.assertTrue(Order.objects.filter(atelier=atelier, customer=cust, garment_type="مانتو کتی").exists())

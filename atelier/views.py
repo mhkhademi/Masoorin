@@ -926,11 +926,18 @@ def dashboard(request):
             if b.matches_atelier(atelier):
                 active_banner = b
                 break
+    open_order_for = request.GET.get("open_order_for", "").strip()
+    preselect_customer = (
+        Customer.objects.filter(atelier=atelier, public_id=open_order_for).first()
+        if (atelier and open_order_for)
+        else None
+    )
     context = {
         "atelier": atelier,
         "is_atelier_owner": _is_atelier_owner(request.user, atelier),
         "member_role_label": member.get_role_display() if member else "",
         "active_banner": active_banner,
+        "preselect_customer": preselect_customer,
         **stats,
         "orders": stats["active_qs"][:4],
         "status_choices": Order.Status.choices,
@@ -1898,8 +1905,12 @@ def create_customer(request):
     }
     if any(measure_fields.values()) or notes:
         Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
-    messages.success(request, f"پرونده مشتری «{customer.full_name}» ثبت شد.")
 
+    if request.POST.get("next_action") == "create_order":
+        messages.success(request, f"پرونده «{customer.full_name}» ثبت شد؛ حالا جزئیات سفارش را وارد کنید.")
+        return redirect(f"{reverse('atelier:dashboard')}?open_order_for={customer.public_id}")
+
+    messages.success(request, f"پرونده مشتری «{customer.full_name}» ثبت شد.")
     return redirect("atelier:dashboard")
 
 
@@ -1971,7 +1982,11 @@ def create_order(request):
             notes=notes,
             model_image=model_image,
         )
+        messages.success(request, f"سفارش «{garment_type}» برای {customer.full_name} ثبت شد.")
 
+    next_url = request.POST.get("next_url", "").strip()
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
     return redirect("atelier:dashboard")
 
 

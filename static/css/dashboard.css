@@ -2113,6 +2113,19 @@ textarea.m-input {
     gap: 8px;
     align-items: center;
 }
+.modal-submit-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.modal-submit-row .btn-gold {
+    flex: 1.5;
+    min-width: 190px;
+}
+.modal-submit-row .btn-outline {
+    flex: 1;
+    min-width: 130px;
+}
 
 /* Orders Filter Button & Collapsible Drawer */
 .orders-filter-btn {
