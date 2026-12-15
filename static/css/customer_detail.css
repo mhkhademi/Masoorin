@@ -298,11 +298,30 @@
     color: var(--gold-text);
 }
 
+.profile-identity-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
 @media (max-width: 900px) {
     .profile-grid, .mannequin-split {
         grid-template-columns: 1fr;
     }
     .m-stage {
         order: -1;
+    }
+}
+
+@media (max-width: 600px) {
+    .profile-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 18px 16px;
+    }
+    .profile-identity-grid {
+        grid-template-columns: 1fr;
     }
 }

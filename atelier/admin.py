@@ -1,8 +1,13 @@
 from django.contrib import admin
 from .models import (
     Atelier,
+    AtelierMember,
     ConsultationRequest,
     Customer,
+    MarketingBanner,
+    MarketingCampaign,
+    MarketingContact,
+    MarketingContactList,
     Measurement,
     Order,
     PromoCode,
@@ -12,29 +17,36 @@ from .models import (
 
 @admin.register(Atelier)
 class AtelierAdmin(admin.ModelAdmin):
-    list_display = ("name", "owner", "phone", "is_active", "created_at")
-    search_fields = ("name", "phone")
-    list_filter = ("is_active",)
+    list_display = ("public_id", "name", "owner", "phone", "plan", "is_active", "created_at")
+    search_fields = ("public_id", "name", "phone", "owner__username")
+    list_filter = ("is_active", "plan", "province")
+
+
+@admin.register(AtelierMember)
+class AtelierMemberAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "phone", "role", "atelier", "is_active", "created_at")
+    search_fields = ("full_name", "phone", "atelier__name", "atelier__public_id")
+    list_filter = ("role", "is_active")
 
 
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
-    list_display = ("full_name", "phone", "atelier", "created_at")
-    search_fields = ("full_name", "phone")
+    list_display = ("public_id", "full_name", "phone", "atelier", "created_at")
+    search_fields = ("public_id", "full_name", "phone", "atelier__public_id")
     list_filter = ("atelier",)
 
 
 @admin.register(Measurement)
 class MeasurementAdmin(admin.ModelAdmin):
     list_display = ("customer", "bust", "waist", "hip", "shoulder", "recorded_at")
-    search_fields = ("customer__full_name", "customer__phone")
+    search_fields = ("customer__full_name", "customer__phone", "customer__public_id")
 
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("garment_type", "customer", "status", "fitting_date", "delivery_date", "total_price")
+    list_display = ("tracking_code", "garment_type", "customer", "atelier", "status", "fitting_date", "delivery_date", "total_price")
     list_filter = ("status", "atelier", "fitting_date")
-    search_fields = ("garment_type", "customer__full_name", "customer__phone")
+    search_fields = ("tracking_code", "garment_type", "customer__full_name", "customer__phone", "customer__public_id")
 
 
 @admin.register(ConsultationRequest)
@@ -64,5 +76,31 @@ class PromoCodeAdmin(admin.ModelAdmin):
 class SubscriptionPaymentAdmin(admin.ModelAdmin):
     list_display = ("atelier", "plan", "sms_pack_count", "amount", "discount_amount", "status", "created_at")
     list_filter = ("status", "plan", "gateway")
-    search_fields = ("atelier__name", "authority", "ref_id")
+    search_fields = ("atelier__name", "atelier__public_id", "authority", "ref_id")
+
+
+@admin.register(MarketingContactList)
+class MarketingContactListAdmin(admin.ModelAdmin):
+    list_display = ("name", "description", "created_at")
+    search_fields = ("name",)
+
+
+@admin.register(MarketingContact)
+class MarketingContactAdmin(admin.ModelAdmin):
+    list_display = ("phone", "full_name", "contact_list", "created_at")
+    search_fields = ("phone", "full_name", "contact_list__name")
+    list_filter = ("contact_list",)
+
+
+@admin.register(MarketingCampaign)
+class MarketingCampaignAdmin(admin.ModelAdmin):
+    list_display = ("title", "target_label", "total_recipients", "sent_count", "failed_count", "created_at")
+    search_fields = ("title", "target_label")
+
+
+@admin.register(MarketingBanner)
+class MarketingBannerAdmin(admin.ModelAdmin):
+    list_display = ("title", "target_audience", "is_active", "created_at")
+    list_filter = ("is_active", "target_audience")
+    search_fields = ("title", "message")
 

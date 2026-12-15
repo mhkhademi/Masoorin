@@ -1,0 +1,166 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">پشتیبانی سریع و رهگیری کدها</div>
+        <h1 class="hq-hero-title">جست‌وجوی سفارش، مشتری و مزون</h1>
+        <div class="hq-hero-sub">کد سفارش (M-)، کد مشتری (C-)، کد مزون (A-)، شماره موبایل یا نام را وارد کنید.</div>
+    </div>
+</section>
+
+<section class="hq-panel">
+    <form hx-get="{% url 'atelier:hq_home' %}"
+          hx-target="#hq-stage"
+          hx-swap="innerHTML"
+          hx-push-url="true"
+          style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <input type="hidden" name="tab" value="support">
+        <div class="search-box" style="flex:1;min-width:240px;">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="q"
+                   value="{{ support_q }}"
+                   class="search-input"
+                   placeholder="مثلاً: M-D25839 یا C-1A2B3C4D یا A-9F8E7D6C یا 0912..."
+                   autofocus>
+        </div>
+        <button type="submit" class="btn btn-gold">جست‌وجو</button>
+    </form>
+</section>
+
+{% if not searched %}
+<section class="hq-panel">
+    <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">
+        حداقل ۲ کاراکتر وارد کنید تا نتیجه مطابق نمایش داده شود.
+    </div>
+</section>
+{% else %}
+
+{% if support_scope == 'all' or support_scope == 'order' %}
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">سفارش‌ها ({{ support_orders|length }})</h2>
+    </div>
+    {% if support_orders %}
+    <div class="hq-cards-stack">
+        {% for o in support_orders %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span dir="ltr">{{ o.tracking_code }}</span>
+                        <span>· {{ o.garment_type }}</span>
+                        <span class="hq-pill {% if o.status == 'delivered' %}is-green{% else %}is-gold{% endif %}">{{ o.get_status_display }}</span>
+                    </div>
+                    <div class="hq-entity-sub">
+                        مشتری: <strong>{{ o.customer.full_name }}</strong> (<span dir="ltr">{{ o.customer.phone }}</span> · <span dir="ltr">{{ o.customer.public_id }}</span>)
+                        · مزون:
+                        <a href="{% url 'atelier:hq_atelier_detail' o.atelier.public_id %}"
+                           hx-get="{% url 'atelier:hq_atelier_detail' o.atelier.public_id %}"
+                           hx-target="#hq-stage"
+                           hx-swap="innerHTML"
+                           hx-push-url="true"
+                           style="color:var(--gold);font-weight:700;text-decoration:none;">{{ o.atelier.name }}</a>
+                        (<span dir="ltr">{{ o.atelier.public_id }}</span>)
+                    </div>
+                    <div class="hq-entity-sub" style="margin-top:4px;">
+                        مبلغ کل: <strong>{{ o.total_price|toman }}</strong> تومان
+                        · پرداختی: <strong>{{ o.deposit|toman }}</strong> تومان
+                        · مانده: <strong>{{ o.remaining_balance|toman }}</strong> تومان
+                        {% if o.fitting_date %}· نوبت پرو: {{ o.fitting_date|to_jalali }}{% endif %}
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" class="hq-mini-btn">پرتال VIP ↗</a>
+                    <a href="/admin/atelier/order/{{ o.id }}/change/" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">سفارشی مطابق «{{ support_q }}» یافت نشد.</div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if support_scope == 'all' or support_scope == 'customer' %}
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">مشتری‌ها ({{ support_customers|length }})</h2>
+    </div>
+    {% if support_customers %}
+    <div class="hq-cards-stack">
+        {% for c in support_customers %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span>{{ c.full_name }}</span>
+                        <span class="hq-pill is-gold" dir="ltr">{{ c.public_id }}</span>
+                    </div>
+                    <div class="hq-entity-sub">
+                        موبایل: <span dir="ltr">{{ c.phone }}</span>
+                        · مزون:
+                        <a href="{% url 'atelier:hq_atelier_detail' c.atelier.public_id %}"
+                           hx-get="{% url 'atelier:hq_atelier_detail' c.atelier.public_id %}"
+                           hx-target="#hq-stage"
+                           hx-swap="innerHTML"
+                           hx-push-url="true"
+                           style="color:var(--gold);font-weight:700;text-decoration:none;">{{ c.atelier.name }}</a>
+                        · {{ c.orders_count }} سفارش
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <a href="/admin/atelier/customer/{{ c.id }}/change/" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">مشتری مطابق «{{ support_q }}» یافت نشد.</div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if support_scope == 'all' or support_scope == 'atelier' %}
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">مزون‌ها ({{ support_ateliers|length }})</h2>
+    </div>
+    {% if support_ateliers %}
+    <div class="hq-cards-stack">
+        {% for a in support_ateliers %}
+        <article class="hq-entity-card">
+            <div class="hq-entity-top">
+                <div>
+                    <div class="hq-entity-title">
+                        <span>{{ a.name }}</span>
+                        <span class="hq-pill is-gold" dir="ltr">{{ a.public_id }}</span>
+                        <span class="hq-pill {% if a.has_active_subscription %}is-green{% else %}is-danger{% endif %}">{{ a.get_plan_display }}</span>
+                    </div>
+                    <div class="hq-entity-sub">
+                        موبایل: <span dir="ltr">{{ a.phone }}</span>
+                        · مالک: {{ a.owner.first_name|default:a.owner.username }}
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <a href="{% url 'atelier:hq_atelier_detail' a.public_id %}"
+                       hx-get="{% url 'atelier:hq_atelier_detail' a.public_id %}"
+                       hx-target="#hq-stage"
+                       hx-swap="innerHTML"
+                       hx-push-url="true"
+                       class="hq-mini-btn">جزئیات مزون</a>
+                    <a href="/admin/atelier/atelier/{{ a.id }}/change/" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">مزونی مطابق «{{ support_q }}» یافت نشد.</div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% endif %}

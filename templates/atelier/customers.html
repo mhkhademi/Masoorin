@@ -20,6 +20,12 @@
     </div>
 </section>
 
+{% if messages %}
+    {% for message in messages %}
+    <div class="settings-alert {% if 'error' in message.tags %}is-error{% else %}is-success{% endif %}">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+
 <section class="panel-card">
     <div class="panel-toolbar">
         <div class="search-box">

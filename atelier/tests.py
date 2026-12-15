@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from .models import (
     Atelier,
+    ConsultationRequest,
     Customer,
     Measurement,
     Order,
@@ -820,3 +821,1190 @@ class OrderPaymentAndOOBTests(TestCase):
         )
         self.assertFalse(reuse_resp.json()["ok"])
         self.assertIn("قبلاً", reuse_resp.json()["error"])
+
+    def test_renewal_extends_existing_days_and_callback_replay_is_idempotent(self):
+        now = timezone.now()
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = now + timedelta(days=10)
+        self.atelier.save(update_fields=["plan", "subscription_ends_at"])
+
+        promo = PromoCode.objects.create(
+            code="CAP1M",
+            discount_percent=25,
+            max_discount_amount=1_000_000,
+            applies_to=PromoCode.AppliesTo.ALL,
+        )
+
+        # Renew Starter monthly -> 10 + 30 = 40 days, no proration credit
+        renew_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.STARTER, "billing_cycle": "monthly"},
+        )
+        self.assertEqual(renew_resp.status_code, 302)
+        renew_pay = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertFalse(renew_pay.is_upgrade)
+        self.assertEqual(renew_pay.amount, 490_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(renew_resp["Location"])
+            # Replay same callback -> must NOT extend another 30 days
+            self.client.get(renew_resp["Location"])
+
+        self.atelier.refresh_from_db()
+        self.assertGreaterEqual(self.atelier.days_remaining, 39)
+        self.assertLessEqual(self.atelier.days_remaining, 41)
+
+        # Upgrade Starter -> Pro Yearly (7,500,000 - credit) with capped promo (1,000,000 max)
+        up_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "yearly", "promo_code": "CAP1M"},
+        )
+        self.assertEqual(up_resp.status_code, 302)
+        up_pay = SubscriptionPayment.objects.filter(atelier=self.atelier, plan=Atelier.Plan.PRO).first()
+        self.assertEqual(up_pay.discount_amount, 1_000_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(up_resp["Location"])
+            # Replay callback -> promo.used_count must stay 1
+            self.client.get(up_resp["Location"])
+
+        promo.refresh_from_db()
+        self.assertEqual(promo.used_count, 1)
+        self.atelier.refresh_from_db()
+        self.assertGreaterEqual(self.atelier.days_remaining, 364)
+
+    def test_last_day_upgrade_prevents_gaming_and_combines_fixed_promo_with_1000_floor(self):
+        now = timezone.now()
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.subscription_ends_at = now + timedelta(hours=12)  # 1 day remaining
+        self.atelier.extra_sms_balance = 25
+        self.atelier.save(update_fields=["plan", "subscription_ends_at", "extra_sms_balance"])
+        SubscriptionPayment.objects.create(
+            atelier=self.atelier,
+            plan=Atelier.Plan.STARTER,
+            billing_cycle="monthly",
+            amount=490_000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=now - timedelta(days=29),
+        )
+
+        # Without promo: 790,000 - int(490,000/30 * 1 = 16,333) = 773,667
+        resp1 = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly"},
+        )
+        pay1 = SubscriptionPayment.objects.get(atelier=self.atelier, plan=Atelier.Plan.PRO)
+        self.assertEqual(pay1.amount, 773_667)
+        pay1.delete()
+
+        # Huge fixed promo clamps final amount to 1,000 Toman floor
+        PromoCode.objects.create(code="GIFT10M", discount_amount=10_000_000)
+        resp2 = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": "GIFT10M"},
+        )
+        self.assertEqual(resp2.status_code, 302)
+        pay2 = SubscriptionPayment.objects.get(atelier=self.atelier, plan=Atelier.Plan.PRO)
+        self.assertEqual(pay2.amount, 1_000)
+
+        with patch("atelier.views.send_subscription_sms", return_value=(True, "ok")):
+            self.client.get(resp2["Location"])
+
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.plan, Atelier.Plan.PRO)
+        self.assertEqual(self.atelier.extra_sms_balance, 25)  # Preserved after upgrade
+
+    def test_expired_inactive_maxed_and_scoped_promo_codes_rejected(self):
+        now = timezone.now()
+        PromoCode.objects.create(code="OLD", discount_percent=10, expires_at=now - timedelta(days=1))
+        PromoCode.objects.create(code="OFF", discount_percent=10, is_active=False)
+        PromoCode.objects.create(code="FULL", discount_percent=10, max_uses=1, used_count=1)
+        PromoCode.objects.create(code="PACKONLY", discount_amount=19_000, applies_to=PromoCode.AppliesTo.SMS_PACK)
+
+        for bad_code in ("OLD", "OFF", "FULL", "NOPE"):
+            v = self.client.post(reverse("atelier:validate_promo_code"), {"code": bad_code}).json()
+            self.assertFalse(v["ok"], msg=f"{bad_code} should fail")
+            self.client.post(
+                reverse("atelier:subscription_checkout"),
+                {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": bad_code},
+            )
+        self.assertEqual(SubscriptionPayment.objects.filter(atelier=self.atelier).count(), 0)
+
+        # PACKONLY rejected on plan, accepted on pack_50 (69,000 - 19,000 = 50,000)
+        self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly", "promo_code": "PACKONLY"},
+        )
+        self.assertEqual(SubscriptionPayment.objects.filter(atelier=self.atelier).count(), 0)
+
+        pack_resp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"sms_pack": "pack_50", "promo_code": "PACKONLY"},
+        )
+        self.assertEqual(pack_resp.status_code, 302)
+        pack_pay = SubscriptionPayment.objects.get(atelier=self.atelier)
+        self.assertEqual(pack_pay.amount, 50_000)
+        self.assertEqual(pack_pay.discount_amount, 19_000)
+
+
+class FounderHQTests(TestCase):
+    """Tests for the Founder Superadmin Command Center (/hq/)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(username="atelier_owner", password="secret")
+        self.superadmin = User.objects.create_superuser(
+            username="founder", email="founder@masoorin.ir", password="secret"
+        )
+        self.atelier = Atelier.objects.create(
+            name="مزون الماس",
+            owner=self.owner,
+            phone="09123334455",
+        )
+
+    def test_hq_blocks_anonymous_and_regular_atelier_owners(self):
+        hq_url = reverse("atelier:hq_home")
+        anon = self.client.get(hq_url)
+        self.assertEqual(anon.status_code, 302)
+
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(hq_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse("atelier:hq_atelier_update", args=[self.atelier.public_id]),
+                {"quick_action": "toggle_active"},
+            ).status_code,
+            403,
+        )
+
+    def test_hq_all_tabs_render_for_superadmin(self):
+        self.client.force_login(self.superadmin)
+        for tab in ("overview", "ateliers", "payments", "promos", "consultations", "system"):
+            resp = self.client.get(reverse("atelier:hq_home"), {"tab": tab})
+            self.assertEqual(resp.status_code, 200)
+
+    def test_hq_atelier_management_and_impersonation(self):
+        self.client.force_login(self.superadmin)
+
+        # Toggle suspend -> blocks atelier subscription
+        self.client.post(
+            reverse("atelier:hq_atelier_update", args=[self.atelier.public_id]),
+            {"quick_action": "toggle_active"},
+        )
+        self.atelier.refresh_from_db()
+        self.assertFalse(self.atelier.is_active)
+        self.assertFalse(self.atelier.has_active_subscription)
+
+        # Full update with Persian digits
+        self.client.post(
+            reverse("atelier:hq_atelier_update", args=[self.atelier.public_id]),
+            {
+                "name": "مزون الماس VIP",
+                "phone": "09123334455",
+                "plan": Atelier.Plan.PRO,
+                "extra_sms_balance": "۱۲۰",
+                "add_days": "۳۰",
+                "is_active": "1",
+            },
+        )
+        self.atelier.refresh_from_db()
+        self.assertTrue(self.atelier.is_active)
+        self.assertEqual(self.atelier.name, "مزون الماس VIP")
+        self.assertEqual(self.atelier.plan, Atelier.Plan.PRO)
+        self.assertEqual(self.atelier.extra_sms_balance, 120)
+        self.assertGreaterEqual(self.atelier.days_remaining, 29)
+
+        # View dedicated read-only HQ atelier detail page (no private customer PII exposed)
+        cust = Customer.objects.create(atelier=self.atelier, full_name="مشتری محرمانه", phone="09120001122")
+        Order.objects.create(atelier=self.atelier, customer=cust, garment_type="کت", total_price=3_400_000, deposit=1_000_000)
+        detail_url = reverse("atelier:hq_atelier_detail", args=[self.atelier.public_id])
+        self.assertTrue(self.atelier.public_id.startswith("A-"))
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        detail_html = detail_resp.content.decode("utf-8")
+        self.assertIn("مزون الماس VIP", detail_html)
+        self.assertIn("1 مشتری", detail_html)
+        self.assertIn("3,400,000", detail_html)
+        self.assertNotIn("مشتری محرمانه", detail_html)
+        self.assertNotIn("09120001122", detail_html)
+
+        # Regular atelier owner cannot access HQ atelier detail page
+        self.client.force_login(self.owner)
+        self.assertEqual(
+            self.client.get(detail_url).status_code,
+            403,
+        )
+
+    def test_hq_manual_payment_promo_and_consultations_crud(self):
+        self.client.force_login(self.superadmin)
+
+        # Manual card-to-card payment for pack_50
+        self.client.post(
+            reverse("atelier:hq_payment_create_manual"),
+            {"atelier_id": self.atelier.id, "target": "pack_50", "ref_id": "CARD-99"},
+        )
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.extra_sms_balance, 50)
+        self.assertTrue(SubscriptionPayment.objects.filter(ref_id="CARD-99", status="paid").exists())
+
+        # Create, toggle, delete promo with Persian digits
+        self.client.post(
+            reverse("atelier:hq_promo_create"),
+            {"code": "VIP30", "discount_percent": "۳۰", "max_uses": "۱۰"},
+        )
+        promo = PromoCode.objects.get(code="VIP30")
+        self.assertEqual(promo.discount_percent, 30)
+        self.assertEqual(promo.max_uses, 10)
+        self.client.post(reverse("atelier:hq_promo_toggle", args=[promo.id]))
+        promo.refresh_from_db()
+        self.assertFalse(promo.is_active)
+        self.client.post(reverse("atelier:hq_promo_delete", args=[promo.id]))
+        self.assertFalse(PromoCode.objects.filter(code="VIP30").exists())
+
+        # Consultation toggle & delete
+        lead = ConsultationRequest.objects.create(phone="09127778899")
+        self.client.post(reverse("atelier:hq_consultation_toggle", args=[lead.id]))
+        lead.refresh_from_db()
+        self.assertTrue(lead.is_contacted)
+        self.client.post(reverse("atelier:hq_consultation_delete", args=[lead.id]))
+        self.assertFalse(ConsultationRequest.objects.filter(id=lead.id).exists())
+
+    def test_province_saved_on_registration_and_rendered_on_hq_iran_map(self):
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون الوند",
+                    "owner_name": "مینا کریمی",
+                    "phone": "09181112233",
+                    "province": Atelier.Province.HAMEDAN,
+                    "password": "password123",
+                },
+            )
+            from .models import OTPCode
+
+            otp = OTPCode.objects.get(phone="09181112233")
+            self.client.post(reverse("atelier:register_verify_otp"), {"code": otp.code})
+        created_at = Atelier.objects.get(phone="09181112233")
+        self.assertEqual(created_at.province, Atelier.Province.HAMEDAN)
+
+        self.client.force_login(self.superadmin)
+        at_html = self.client.get(reverse("atelier:hq_home"), {"tab": "ateliers"}).content.decode("utf-8")
+        self.assertIn("نقشه پراکندگی مزون‌ها در ایران", at_html)
+        self.assertIn("همدان", at_html)
+
+        filt_html = self.client.get(
+            reverse("atelier:hq_home"), {"tab": "ateliers", "province": Atelier.Province.HAMEDAN}
+        ).content.decode("utf-8")
+        self.assertIn("مزون الوند", filt_html)
+        self.assertNotIn("مزون الماس", filt_html)
+
+        search_html = self.client.get(
+            reverse("atelier:hq_atelier_search"), {"q": "الوند"}
+        ).content.decode("utf-8")
+        self.assertIn("مزون الوند", search_html)
+        self.assertNotIn("مزون الماس", search_html)
+
+
+class CustomerPhoneRulesTests(TestCase):
+    def setUp(self):
+        self.owner1 = User.objects.create_user(username="09121111111", password="p1")
+        self.atelier1 = Atelier.objects.create(
+            owner=self.owner1, name="مزون یک", phone="09121111111", plan=Atelier.Plan.PRO
+        )
+        self.owner2 = User.objects.create_user(username="09122222222", password="p2")
+        self.atelier2 = Atelier.objects.create(
+            owner=self.owner2, name="مزون دو", phone="09122222222", plan=Atelier.Plan.PRO
+        )
+
+    def test_same_customer_allowed_across_ateliers_but_unique_per_atelier_and_no_self(self):
+        from django.core.exceptions import ValidationError
+        from django.db import IntegrityError
+
+        self.client.force_login(self.owner1)
+        # 1. Owner cannot register their own phone as a customer of their own atelier
+        resp_self = self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "خودم", "phone": "۰۹۱۲۱۱۱۱۱۱۱"},
+            follow=True,
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier1).count(), 0)
+        self.assertIn("شماره موبایل خود مزون", resp_self.content.decode("utf-8"))
+
+        # Model clean() also rejects owner's own phone
+        with self.assertRaises(ValidationError):
+            Customer(atelier=self.atelier1, full_name="خودم", phone="09121111111").full_clean()
+
+        # 2. Registering a valid customer works, and duplicate in same atelier is blocked
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "سارا", "phone": "09129998877"},
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier1, phone="09129998877").count(), 1)
+
+        resp_dup = self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "سارا تکراری", "phone": "۰۹۱۲۹۹۹۸۸۷۷"},
+            follow=True,
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier1, phone="09129998877").count(), 1)
+        self.assertIn("قبلاً در مزون شما ثبت شده است", resp_dup.content.decode("utf-8"))
+
+        # DB UniqueConstraint also enforces uniqueness per atelier
+        from django.db import transaction
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Customer.objects.create(atelier=self.atelier1, full_name="تکراری", phone="09129998877")
+
+        # 3. Same customer phone AND owner1's phone CAN be registered as customers of atelier2
+        self.client.force_login(self.owner2)
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "سارا در مزون دو", "phone": "09129998877"},
+        )
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "مدیر مزون یک", "phone": "09121111111"},
+        )
+        self.assertEqual(Customer.objects.filter(atelier=self.atelier2).count(), 2)
+
+
+class MultiUserTeamTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09120000001", password="ownerpass", first_name="مدیر")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون ویژه",
+            phone="09120000001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+
+    def test_multi_user_requires_business_plan_enforces_5_user_limit_and_permissions(self):
+        from .models import AtelierMember
+
+        self.client.force_login(self.owner)
+        # Blocked on PRO plan
+        resp_pro = self.client.post(
+            reverse("atelier:team_member_add"),
+            {"full_name": "زهرا", "phone": "09121110001", "role": "tailor", "password": "pass123"},
+            follow=True,
+        )
+        self.assertEqual(AtelierMember.objects.count(), 0)
+        self.assertIn("فقط در پلن ویژه", resp_pro.content.decode("utf-8"))
+
+        # Upgrade to BUSINESS
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+
+        # Add 4 active staff members (total 5 users including owner)
+        for i in range(1, 5):
+            self.client.post(
+                reverse("atelier:team_member_add"),
+                {
+                    "full_name": f"همکار {i}",
+                    "phone": f"0912111000{i}",
+                    "role": AtelierMember.Role.TAILOR,
+                    "password": "pass123",
+                },
+            )
+        self.assertEqual(self.atelier.total_users_count, 5)
+
+        # Adding 5th staff member (6th user) is blocked
+        resp_limit = self.client.post(
+            reverse("atelier:team_member_add"),
+            {"full_name": "نفر ششم", "phone": "09121110009", "role": "cutter", "password": "pass123"},
+            follow=True,
+        )
+        self.assertEqual(AtelierMember.objects.count(), 4)
+        self.assertIn("تکمیل شده است", resp_limit.content.decode("utf-8"))
+
+        # Staff member #1 logs in via mobile + password
+        self.client.logout()
+        login_resp = self.client.post(
+            reverse("atelier:login_submit"),
+            {"phone": "09121110001", "password": "pass123"},
+        )
+        self.assertEqual(login_resp.headers.get("HX-Redirect"), "/dashboard/")
+
+        # Staff member can access dashboard & see their role, and create a customer
+        dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("مزون ویژه", dash_html)
+        self.assertIn("خیاط", dash_html)
+        self.client.post(
+            reverse("atelier:create_customer"),
+            {"full_name": "مشتری همکار", "phone": "09128887766"},
+        )
+        self.assertTrue(Customer.objects.filter(atelier=self.atelier, phone="09128887766").exists())
+
+        # Staff member cannot access settings, subscription, or checkout
+        self.assertRedirects(self.client.get(reverse("atelier:atelier_settings")), reverse("atelier:dashboard"))
+        self.assertRedirects(self.client.get(reverse("atelier:subscription_page")), reverse("atelier:dashboard"))
+        self.assertEqual(
+            self.client.post(reverse("atelier:subscription_checkout"), {"plan": "pro"}).status_code,
+            403,
+        )
+
+        # Owner disables member #1 -> member loses atelier access, freeing 1 slot
+        self.client.force_login(self.owner)
+        m1 = AtelierMember.objects.get(phone="09121110001")
+        self.client.post(reverse("atelier:team_member_toggle", args=[m1.id]))
+        m1.refresh_from_db()
+        self.assertFalse(m1.is_active)
+        self.assertEqual(self.atelier.total_users_count, 4)
+
+        self.client.force_login(m1.user)
+        staff_dash = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertNotIn("مشتری همکار", staff_dash)
+
+        # Owner can delete a member
+        self.client.force_login(self.owner)
+        self.client.post(reverse("atelier:team_member_delete", args=[m1.id]))
+        self.assertFalse(AtelierMember.objects.filter(id=m1.id).exists())
+
+
+class FittingReminderTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09125550001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون یادآور",
+            phone="09125550001",
+            plan=Atelier.Plan.PRO,
+            closed_weekdays="",
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.customer = Customer.objects.create(
+            atelier=self.atelier, full_name="نرگس", phone="09125559999"
+        )
+
+    def test_24h_reminder_sends_once_and_skips_same_day_booking_or_invite(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        today = timezone.localdate()
+        tomorrow = today + timedelta(days=1)
+
+        # 1. Eligible order (booked 3 days ago for tomorrow)
+        eligible = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.customer,
+            garment_type="مانتو مجلسی",
+            status=Order.Status.READY_FOR_FITTING,
+            fitting_date=tomorrow,
+            fitting_time_slot=Order.FittingSlot.S16_18,
+            fitting_booked_at=timezone.now() - timedelta(days=3),
+        )
+
+        # 2. Customer booked tomorrow TODAY via public tracking link -> must be skipped
+        booked_today_order = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.customer,
+            garment_type="کت و دامن",
+            status=Order.Status.READY_FOR_FITTING,
+        )
+        self.client.post(
+            reverse("atelier:track_order", args=[booked_today_order.tracking_code]),
+            {"fitting_date": tomorrow.isoformat(), "fitting_time_slot": Order.FittingSlot.S10_12},
+        )
+        booked_today_order.refresh_from_db()
+        self.assertIsNotNone(booked_today_order.fitting_booked_at)
+
+        # 3. Fitting invite SMS sent TODAY -> must be skipped
+        invited_today_order = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.customer,
+            garment_type="پیراهن شب",
+            status=Order.Status.READY_FOR_FITTING,
+            fitting_date=tomorrow,
+            last_fitting_sms_sent_at=timezone.now(),
+        )
+
+        out = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_fitting_reminders", stdout=out)
+        output = out.getvalue()
+        self.assertIn("sent=1", output)
+        self.assertIn("skipped_recent=2", output)
+
+        eligible.refresh_from_db()
+        booked_today_order.refresh_from_db()
+        invited_today_order.refresh_from_db()
+        self.atelier.refresh_from_db()
+
+        self.assertIsNotNone(eligible.fitting_reminder_sent_at)
+        self.assertIsNone(booked_today_order.fitting_reminder_sent_at)
+        self.assertIsNone(invited_today_order.fitting_reminder_sent_at)
+        self.assertEqual(self.atelier.current_sms_used, 1)
+
+        # Running again does not resend
+        out2 = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_fitting_reminders", stdout=out2)
+        self.assertIn("sent=0", out2.getvalue())
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.current_sms_used, 1)
+
+
+class CustomerEditAndExportTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09126660001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون صادرات",
+            phone="09126660001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.c1 = Customer.objects.create(atelier=self.atelier, full_name="مریم اول", phone="09126661111")
+        self.c2 = Customer.objects.create(atelier=self.atelier, full_name="مریم دوم", phone="09126662222")
+        self.o1 = Order.objects.create(
+            atelier=self.atelier, customer=self.c1, garment_type="کت مجلسی", total_price=2_000_000, deposit=500_000
+        )
+
+    def test_customer_profile_edit_validation_and_business_csv_export(self):
+        self.client.force_login(self.owner)
+        url = reverse("atelier:customer_detail", args=[self.c1.public_id])
+
+        # Reject duplicate phone of c2
+        resp_dup = self.client.post(
+            url, {"full_name": "مریم ویرایش", "phone": "۰۹۱۲۶۶۶۲۲۲۲"}, follow=True
+        )
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.phone, "09126661111")
+        self.assertIn("مشتری دیگری با این شماره", resp_dup.content.decode("utf-8"))
+
+        # Reject owner's own phone
+        resp_own = self.client.post(
+            url, {"full_name": "مریم ویرایش", "phone": "09126660001"}, follow=True
+        )
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.phone, "09126661111")
+        self.assertIn("شماره موبایل خود مزون", resp_own.content.decode("utf-8"))
+
+        # Valid edit updates name and phone
+        self.client.post(url, {"full_name": "مریم بهار", "phone": "09126663333", "bust": "94"})
+        self.c1.refresh_from_db()
+        self.assertEqual(self.c1.full_name, "مریم بهار")
+        self.assertEqual(self.c1.phone, "09126663333")
+
+        # CSV export blocked on PRO, allowed on BUSINESS
+        export_url = reverse("atelier:orders_export")
+        self.assertEqual(self.client.get(export_url).status_code, 403)
+
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+        csv_resp = self.client.get(export_url)
+        self.assertEqual(csv_resp.status_code, 200)
+        csv_text = csv_resp.content.decode("utf-8-sig")
+        self.assertIn(self.o1.tracking_code, csv_text)
+        self.assertIn("مریم بهار", csv_text)
+        self.assertIn("1500000", csv_text)
+
+
+class AtelierFinanceTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09127770001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون مالی",
+            phone="09127770001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="سارا مالی", phone="09127771111")
+        Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو",
+            total_price=3_200_000,
+            deposit=1_200_000,
+        )
+
+    def test_atelier_finance_view_and_permissions(self):
+        from .models import AtelierMember
+
+        self.client.force_login(self.owner)
+        fin_url = reverse("atelier:atelier_finance")
+
+        # PRO owner sees totals and unpaid orders
+        html = self.client.get(fin_url).content.decode("utf-8")
+        self.assertIn("3,200,000", html)
+        self.assertIn("1,200,000", html)
+        self.assertIn("2,000,000", html)
+        self.assertIn("سارا مالی", html)
+
+        # STARTER owner sees upgrade prompt instead
+        self.atelier.plan = Atelier.Plan.STARTER
+        self.atelier.save(update_fields=["plan"])
+        starter_html = self.client.get(fin_url).content.decode("utf-8")
+        self.assertIn("ارتقا و مشاهده پلن‌ها", starter_html)
+        self.assertNotIn("سفارش‌های تسویه‌نشده", starter_html)
+
+        # BUSINESS staff member cannot access finance report
+        self.atelier.plan = Atelier.Plan.BUSINESS
+        self.atelier.save(update_fields=["plan"])
+        staff_user = User.objects.create_user(username="09127772222", password="p2")
+        AtelierMember.objects.create(
+            atelier=self.atelier, user=staff_user, full_name="خیاط", phone="09127772222"
+        )
+        self.client.force_login(staff_user)
+        self.assertRedirects(self.client.get(fin_url), reverse("atelier:dashboard"))
+
+
+class OrderStageSafetyTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09128880001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون ایمن",
+            phone="09128880001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="لیلا", phone="09128881111")
+        self.order = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="پیراهن",
+            status=Order.Status.CUTTING,
+        )
+
+    def test_tap_to_confirm_markup_and_prev_status_rollback_without_sms(self):
+        self.client.force_login(self.owner)
+        orders_html = self.client.get(reverse("atelier:orders_page")).content.decode("utf-8")
+        self.assertIn('hx-trigger="confirmed"', orders_html)
+        self.assertIn("confirmNextStage(this)", orders_html)
+        self.assertIn("بازگشت به ثبت شده", orders_html)
+
+        # Rollback from CUTTING to REGISTERED does not consume SMS
+        self.client.post(
+            reverse("atelier:update_order_status", args=[self.order.tracking_code]),
+            {"status": Order.Status.REGISTERED},
+        )
+        self.order.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.REGISTERED)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+
+class SearchAndHistoryTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(username="hqroot", password="pw", email="")
+        self.owner = User.objects.create_user(username="09129990001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون جستجو",
+            phone="09129990001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="نسترن", phone="09129991111")
+        self.order = Order.objects.create(
+            atelier=self.atelier, customer=self.cust, garment_type="مانتو کتی"
+        )
+
+    def test_search_by_codes_and_measurement_history(self):
+        self.client.force_login(self.owner)
+        # Search orders by tracking_code
+        orders_html = self.client.get(
+            reverse("atelier:orders_page"), {"q": self.order.tracking_code}
+        ).content.decode("utf-8")
+        self.assertIn(self.order.tracking_code, orders_html)
+        self.assertIn("مانتو کتی", orders_html)
+
+        # Save two measurements and verify history appears on customer_detail
+        detail_url = reverse("atelier:customer_detail", args=[self.cust.public_id])
+        self.client.post(detail_url, {"full_name": "نسترن", "phone": "09129991111", "bust": "90"})
+        self.client.post(detail_url, {"full_name": "نسترن", "phone": "09129991111", "bust": "94"})
+        detail_html = self.client.get(detail_url).content.decode("utf-8")
+        self.assertIn("تاریخچه تغییرات اندازه (2)", detail_html)
+        self.assertIn(self.cust.public_id, detail_html)
+
+        # Admin & HQ search by tracking_code and public_id
+        self.client.force_login(self.superadmin)
+        admin_order = self.client.get("/admin/atelier/order/", {"q": self.order.tracking_code})
+        self.assertContains(admin_order, self.order.tracking_code)
+        admin_cust = self.client.get("/admin/atelier/customer/", {"q": self.cust.public_id})
+        self.assertContains(admin_cust, self.cust.public_id)
+        admin_atelier = self.client.get("/admin/atelier/atelier/", {"q": self.atelier.public_id})
+        self.assertContains(admin_atelier, self.atelier.public_id)
+
+        hq_search = self.client.get(reverse("atelier:hq_atelier_search"), {"q": self.atelier.public_id})
+        self.assertContains(hq_search, "مزون جستجو")
+
+        # HQ Support tab lookup by order tracking_code, customer public_id, and atelier public_id
+        sup_order = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.order.tracking_code})
+        self.assertContains(sup_order, self.order.tracking_code)
+        self.assertContains(sup_order, f"/admin/atelier/order/{self.order.id}/change/")
+
+        # Also works when digits are typed/converted to Persian digits, and only shows Orders section for M-
+        fa_code = self.order.tracking_code.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+        sup_fa = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": fa_code})
+        self.assertContains(sup_fa, self.order.tracking_code)
+        self.assertNotContains(sup_fa, "مشتری مطابق")
+        self.assertNotContains(sup_fa, "مزونی مطابق")
+
+        sup_cust = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.cust.public_id})
+        self.assertContains(sup_cust, self.cust.public_id)
+
+        sup_atelier = self.client.get(reverse("atelier:hq_home"), {"tab": "support", "q": self.atelier.public_id})
+        self.assertContains(sup_atelier, "مزون جستجو")
+
+
+class CustomerDeleteAndExpiryReminderTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09124440001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون یادآوری اشتراک",
+            phone="09124440001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=2),
+        )
+        self.c_with_order = Customer.objects.create(
+            atelier=self.atelier, full_name="با سفارش", phone="09124441111"
+        )
+        self.c_empty = Customer.objects.create(
+            atelier=self.atelier, full_name="بدون سفارش", phone="09124442222"
+        )
+        Order.objects.create(atelier=self.atelier, customer=self.c_with_order, garment_type="مانتو")
+
+    def test_safe_customer_delete_and_expiry_reminder_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        self.client.force_login(self.owner)
+        # Cannot delete customer with existing order
+        resp_block = self.client.post(
+            reverse("atelier:delete_customer", args=[self.c_with_order.public_id]),
+            follow=True,
+        )
+        self.assertTrue(Customer.objects.filter(id=self.c_with_order.id).exists())
+        self.assertIn("امکان حذف پرونده وجود ندارد", resp_block.content.decode("utf-8"))
+
+        # Can delete customer with zero orders
+        resp_ok = self.client.post(
+            reverse("atelier:delete_customer", args=[self.c_empty.public_id]),
+            follow=True,
+        )
+        self.assertFalse(Customer.objects.filter(id=self.c_empty.id).exists())
+        self.assertIn("حذف شد", resp_ok.content.decode("utf-8"))
+
+        # Expiry reminder sends once within 3 days and does not consume atelier SMS quota
+        out = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_expiry_reminders", stdout=out)
+        self.assertIn("sent=1", out.getvalue())
+
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.expiry_reminder_sent_for, self.atelier.active_until)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+        # Second run skips already sent
+        out2 = StringIO()
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            call_command("send_expiry_reminders", stdout=out2)
+        self.assertIn("sent=0", out2.getvalue())
+        self.assertIn("skipped_already_sent=1", out2.getvalue())
+
+
+class OrderWorkflowBranchingTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09123330001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون چرخه",
+            phone="09123330001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="مژگان", phone="09123331111")
+
+    def test_post_fitting_branches_and_delivery_sms(self):
+        self.client.force_login(self.owner)
+
+        # Case A: Fitting -> Immediate Delivery (no SMS sent!)
+        o_direct = Order.objects.create(
+            atelier=self.atelier, customer=self.cust, garment_type="کت", status=Order.Status.READY_FOR_FITTING
+        )
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:update_order_status", args=[o_direct.tracking_code]),
+                {"status": Order.Status.DELIVERED},
+            )
+        o_direct.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(o_direct.status, Order.Status.DELIVERED)
+        self.assertIsNone(o_direct.last_delivery_sms_sent_at)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+        # Case B: Fitting -> Alteration (no SMS) -> Ready for Delivery (sends delivery SMS) -> Resend
+        o_alt = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو مجلسی",
+            status=Order.Status.READY_FOR_FITTING,
+            total_price=3_000_000,
+            deposit=1_000_000,
+        )
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:update_order_status", args=[o_alt.tracking_code]),
+                {"status": Order.Status.ALTERATION},
+            )
+        o_alt.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(o_alt.status, Order.Status.ALTERATION)
+        self.assertEqual(self.atelier.current_sms_used, 0)
+
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:update_order_status", args=[o_alt.tracking_code]),
+                {"status": Order.Status.READY_FOR_DELIVERY},
+            )
+        o_alt.refresh_from_db()
+        self.atelier.refresh_from_db()
+        self.assertEqual(o_alt.status, Order.Status.READY_FOR_DELIVERY)
+        self.assertIsNotNone(o_alt.last_delivery_sms_sent_at)
+        self.assertEqual(self.atelier.current_sms_used, 1)
+
+        # 1-click resend delivery SMS
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            resend_resp = self.client.post(
+                reverse("atelier:send_delivery_sms", args=[o_alt.tracking_code])
+            )
+        self.assertContains(resend_resp, "مجدداً ارسال شد")
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.current_sms_used, 2)
+
+
+class SecurityHardeningTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09121230001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون امن",
+            phone="09121230001",
+            plan=Atelier.Plan.BUSINESS,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+
+    def test_measurement_parsing_resilience_and_staff_restrictions(self):
+        from decimal import Decimal
+        from .models import AtelierMember
+
+        self.client.force_login(self.owner)
+        # Persian digits & invalid measurement values must not 500
+        resp = self.client.post(
+            reverse("atelier:create_customer"),
+            {
+                "full_name": "مهسا",
+                "phone": "09121234567",
+                "bust": "۹۴٫۵",
+                "waist": "abc",
+                "hip": "999999",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        cust = Customer.objects.get(atelier=self.atelier, phone="09121234567")
+        m = cust.measurements.first()
+        self.assertEqual(m.bust, Decimal("94.5"))
+        self.assertIsNone(m.waist)
+        self.assertIsNone(m.hip)
+
+        # Staff member cannot export CSV or probe promo codes
+        staff = User.objects.create_user(username="09121230002", password="p2")
+        AtelierMember.objects.create(
+            atelier=self.atelier, user=staff, full_name="خیاط", phone="09121230002"
+        )
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(reverse("atelier:orders_export")).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse("atelier:validate_promo_code"), {"code": "VIP"}).status_code,
+            403,
+        )
+
+
+class MarketingCampaignTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(username="hqmkt", password="pw", email="")
+        self.owner1 = User.objects.create_user(username="09121000001", password="p1")
+        self.owner2 = User.objects.create_user(username="09121000002", password="p2")
+        Atelier.objects.create(owner=self.owner1, name="مزون یک", phone="09121000001", plan=Atelier.Plan.TRIAL)
+        Atelier.objects.create(
+            owner=self.owner2,
+            name="مزون دو",
+            phone="09121000002",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=20),
+        )
+
+    def test_marketing_banks_bulk_import_and_campaign_send(self):
+        from .models import MarketingCampaign, MarketingContactList
+
+        # Non-superuser cannot access marketing endpoints
+        self.client.force_login(self.owner1)
+        self.assertEqual(self.client.get(reverse("atelier:hq_home"), {"tab": "marketing"}).status_code, 403)
+
+        self.client.force_login(self.superadmin)
+        # 1. Create custom bank & bulk import (with duplicates, Persian digits, name, invalid)
+        self.client.post(reverse("atelier:hq_marketing_list_create"), {"name": "مزون‌های همدان"})
+        lst = MarketingContactList.objects.get(name="مزون‌های همدان")
+        imp_resp = self.client.post(
+            reverse("atelier:hq_marketing_import"),
+            {
+                "list_id": lst.id,
+                "raw_numbers": "09181112233\nسارا,۰۹۱۸۴۴۴۵۵۶۶\n09181112233\ninvalid123",
+            },
+        )
+        self.assertContains(imp_resp, "2 شماره جدید، 1 تکراری، 1 نامعتبر")
+        self.assertEqual(lst.contacts.count(), 2)
+
+        # 2. Send campaign to built-in all_ateliers bank
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            camp1 = self.client.post(
+                reverse("atelier:hq_marketing_send"),
+                {
+                    "title": "تخفیف پاییزه مزون‌ها",
+                    "target": "all_ateliers",
+                    "message": "کد تخفیف VIP30 فعال شد.",
+                },
+            )
+        self.assertContains(camp1, "موفق: 2")
+        c_obj = MarketingCampaign.objects.get(title="تخفیف پاییزه مزون‌ها")
+        self.assertEqual(c_obj.total_recipients, 2)
+        self.assertEqual(c_obj.sent_count, 2)
+
+        # 3. Send campaign to custom list
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            camp2 = self.client.post(
+                reverse("atelier:hq_marketing_send"),
+                {
+                    "title": "کمپین همدان",
+                    "target": f"list:{lst.id}",
+                    "message": "دعوت به تست رایگان ماسورین",
+                },
+            )
+        self.assertContains(camp2, "موفق: 2")
+        self.assertEqual(MarketingCampaign.objects.count(), 2)
+
+    def test_campaign_attribution_referral_and_inapp_banner(self):
+        from .models import MarketingBanner, OTPCode
+
+        ref_atelier = Atelier.objects.get(phone="09121000001")
+
+        # 1. Visit landing with ?ref=hamedan-bouali and submit consultation
+        self.client.get(reverse("atelier:landing"), {"ref": "hamedan-bouali"})
+        self.client.post(reverse("atelier:consultation"), {"phone": "09187778899"})
+        lead = ConsultationRequest.objects.get(phone="09187778899")
+        self.assertEqual(lead.acquisition_source, "hamedan-bouali")
+
+        # 2. Register a new atelier via referral ?ref=<ref_atelier.public_id>
+        self.client.get(reverse("atelier:register"), {"ref": ref_atelier.public_id})
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون معرفی‌شده",
+                    "owner_name": "مهناز",
+                    "phone": "09182223344",
+                    "password": "password123",
+                },
+            )
+            otp = OTPCode.objects.get(phone="09182223344")
+            self.client.post(reverse("atelier:register_verify_otp"), {"code": otp.code})
+
+        new_at = Atelier.objects.get(phone="09182223344")
+        self.assertEqual(new_at.acquisition_source, ref_atelier.public_id)
+        self.assertEqual(new_at.referred_by, ref_atelier)
+
+        # 3. Superuser creates a trial-only in-app banner and views Marketing Center
+        self.client.force_login(self.superadmin)
+        self.client.post(
+            reverse("atelier:hq_marketing_banner_create"),
+            {
+                "title": "تخفیف ویژه آزمایشی",
+                "message": "فقط امروز با کد VIP30 ارتقا دهید.",
+                "target_audience": MarketingBanner.TargetAudience.TRIAL,
+                "cta_label": "مشاهده پلن‌ها",
+                "cta_url": "/dashboard/subscription/",
+            },
+        )
+        mkt_html = self.client.get(reverse("atelier:hq_home"), {"tab": "marketing"}).content.decode("utf-8")
+        self.assertIn("hamedan-bouali", mkt_html)
+        self.assertIn("مزون یک", mkt_html)
+        self.assertIn("تخفیف ویژه آزمایشی", mkt_html)
+
+        # Trial atelier sees banner on dashboard; PRO atelier does not
+        self.client.force_login(self.owner1)
+        self.assertIn("تخفیف ویژه آزمایشی", self.client.get(reverse("atelier:dashboard")).content.decode("utf-8"))
+        self.client.force_login(self.owner2)
+        self.assertNotIn("تخفیف ویژه آزمایشی", self.client.get(reverse("atelier:dashboard")).content.decode("utf-8"))
+
+
+class SEOAndCrawlTests(TestCase):
+    def test_robots_sitemap_meta_tags_and_json_ld(self):
+        robots = self.client.get(reverse("atelier:robots_txt"))
+        self.assertEqual(robots.status_code, 200)
+        self.assertIn("Disallow: /dashboard/", robots.content.decode("utf-8"))
+        self.assertIn("Disallow: /hq/", robots.content.decode("utf-8"))
+        self.assertIn("Disallow: /auth/", robots.content.decode("utf-8"))
+        self.assertIn("Sitemap:", robots.content.decode("utf-8"))
+
+        sitemap = self.client.get(reverse("atelier:sitemap_xml"))
+        self.assertEqual(sitemap.status_code, 200)
+        self.assertIn("<urlset", sitemap.content.decode("utf-8"))
+        self.assertIn("/register/", sitemap.content.decode("utf-8"))
+
+        # Landing page has clean canonical (without ?ref=), index/follow, OG, and JSON-LD
+        land_html = self.client.get(reverse("atelier:landing"), {"ref": "seo-test"}).content.decode("utf-8")
+        self.assertIn('<meta name="robots" content="index, follow">', land_html)
+        self.assertIn('<meta property="og:title"', land_html)
+        self.assertIn('<meta property="og:image"', land_html)
+        self.assertIn('<meta name="twitter:image"', land_html)
+        self.assertIn('"@type": "Organization"', land_html)
+        self.assertIn('"@type": "WebSite"', land_html)
+        self.assertIn("SoftwareApplication", land_html)
+        self.assertIn("FAQPage", land_html)
+        self.assertIn("<main>", land_html)
+        self.assertIn("</main>", land_html)
+        self.assertNotIn("<h4>", land_html)
+        self.assertNotIn("?ref=seo-test", land_html)
+
+        # Login & Register pages have unique titles and exactly one <h1>
+        login_html = self.client.get(reverse("atelier:login")).content.decode("utf-8")
+        reg_html = self.client.get(reverse("atelier:register")).content.decode("utf-8")
+        self.assertEqual(login_html.count("<h1>"), 1)
+        self.assertEqual(reg_html.count("<h1>"), 1)
+        self.assertIn("ورود به پنل مزون", login_html)
+        self.assertIn("ثبت‌نام رایگان مزون", reg_html)
+
+        # Private pages have noindex
+        owner = User.objects.create_user(username="09120009999", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون سئو", phone="09120009999")
+        cust = Customer.objects.create(atelier=atelier, full_name="مشتری", phone="09120008888")
+        order = Order.objects.create(atelier=atelier, customer=cust, garment_type="کت")
+
+        track_html = self.client.get(reverse("atelier:track_order", args=[order.tracking_code])).content.decode("utf-8")
+        self.assertIn("noindex, nofollow", track_html)
+
+        self.client.force_login(owner)
+        dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
+        self.assertIn("noindex, nofollow", dash_html)
+        self.assertIn("mobile-bottom-nav", dash_html)
+        self.assertIn("mobile-more-sheet", dash_html)
+
+
+class OrdersFilterDrawerTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09123210001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون فیلتر",
+            phone="09123210001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.cust = Customer.objects.create(atelier=self.atelier, full_name="زهرا", phone="09123211111")
+        today = timezone.localdate()
+        self.o_near = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو نزدیک",
+            fitting_date=today + timedelta(days=2),
+        )
+        self.o_far = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.cust,
+            garment_type="مانتو دور",
+            fitting_date=today + timedelta(days=20),
+        )
+
+    def test_orders_page_filter_drawer_counts_and_date_range(self):
+        self.client.force_login(self.owner)
+        today = timezone.localdate()
+
+        page_html = self.client.get(reverse("atelier:orders_page")).content.decode("utf-8")
+        self.assertIn("همه مراحل (2)", page_html)
+        self.assertIn("فیلترها", page_html)
+
+        # Filter by fitting_date range -> only o_near matches
+        filtered = self.client.get(
+            reverse("atelier:orders_page"),
+            {
+                "date_field": "fitting",
+                "date_from": (today + timedelta(days=1)).isoformat(),
+                "date_to": (today + timedelta(days=5)).isoformat(),
+            },
+        ).content.decode("utf-8")
+        self.assertIn("مانتو نزدیک", filtered)
+        self.assertNotIn("مانتو دور", filtered)
+
+
+class SmsIrDispatchTests(TestCase):
+    def test_smsir_all_templates_payloads(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        from .sms import (
+            send_delivery_ready_sms,
+            send_expiry_reminder_sms,
+            send_fitting_sms,
+            send_marketing_sms,
+            send_otp_sms,
+            send_subscription_sms,
+        )
+
+        captured = []
+
+        def fake_urlopen(req, timeout=10):
+            captured.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+            resp = MagicMock()
+            resp.read.return_value = json.dumps({"status": 1, "message": "ok"}).encode("utf-8")
+            resp.__enter__.return_value = resp
+            return resp
+
+        with override_settings(
+            SMS_PROVIDER="smsir",
+            SMSIR_API_KEY="test-key",
+            SMSIR_TEMPLATE_ID="101",
+            SMSIR_FITTING_TEMPLATE_ID="102",
+            SMSIR_FITTING_REMINDER_TEMPLATE_ID="103",
+            SMSIR_SUB_TEMPLATE_ID="104",
+            SMSIR_EXPIRY_TEMPLATE_ID="105",
+            SMSIR_DELIVERY_TEMPLATE_ID="106",
+            SMSIR_LINE_NUMBER="30007732",
+        ), patch("atelier.sms.urllib.request.urlopen", side_effect=fake_urlopen):
+            self.assertTrue(send_otp_sms("09121112233", "54321")[0])
+            self.assertTrue(
+                send_fitting_sms(
+                    "09121112233", "سارا", "مزون تست", "مانتو", tracking_url="https://masoorin.ir/track/M-1/"
+                )[0]
+            )
+            self.assertTrue(
+                send_fitting_sms(
+                    "09121112233",
+                    "سارا",
+                    "مزون تست",
+                    "مانتو",
+                    fitting_date_jalali="1405/09/25",
+                    fitting_slot_display="۱۶:۰۰ تا ۱۸:۰۰",
+                    tracking_url="https://masoorin.ir/track/M-1/",
+                    is_reminder=True,
+                )[0]
+            )
+            self.assertTrue(send_subscription_sms("09121112233", "مزون تست", "پلن حرفه‌ای", "ماهانه", 790000, "1405/10/20", "REF-1")[0])
+            self.assertTrue(send_expiry_reminder_sms("09121112233", "مزون تست", 2, is_trial=False)[0])
+            self.assertTrue(send_delivery_ready_sms("09121112233", "سارا", "مزون تست", "مانتو", 500000, "https://masoorin.ir/track/M-1/")[0])
+            self.assertTrue(send_marketing_sms("09121112233", "کد تخفیف VIP30")[0])
+
+        self.assertEqual(len(captured), 7)
+        # Verify fitting invite sends Link (not Date)
+        invite_params = {p["name"]: p["value"] for p in captured[1][1]["parameters"]}
+        self.assertEqual(invite_params["Link"], "https://masoorin.ir/track/M-1/")
+        self.assertNotIn("Date", invite_params)
+        # Verify 24h reminder sends Date + Link
+        rem_params = {p["name"]: p["value"] for p in captured[2][1]["parameters"]}
+        self.assertIn("1405/09/25", rem_params["Date"])
+        self.assertEqual(rem_params["Link"], "https://masoorin.ir/track/M-1/")
+        # Verify bulk marketing hits /v1/send/bulk
+        self.assertEqual(captured[6][0], "https://api.sms.ir/v1/send/bulk")

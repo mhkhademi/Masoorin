@@ -1,8 +1,10 @@
 import secrets
 from datetime import timedelta
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+from .sms import normalize_phone
 
 
 class Atelier(models.Model):
@@ -14,6 +16,39 @@ class Atelier(models.Model):
         PRO = "pro", "پلن حرفه‌ای"
         BUSINESS = "business", "پلن ویژه"
 
+    class Province(models.TextChoices):
+        TEHRAN = "tehran", "تهران"
+        HAMEDAN = "hamedan", "همدان"
+        ISFAHAN = "isfahan", "اصفهان"
+        FARS = "fars", "فارس"
+        KHORASAN_RAZAVI = "khorasan_razavi", "خراسان رضوی"
+        EAST_AZERBAIJAN = "east_azerbaijan", "آذربایجان شرقی"
+        WEST_AZERBAIJAN = "west_azerbaijan", "آذربایجان غربی"
+        ALBORZ = "alborz", "البرز"
+        MAZANDARAN = "mazandaran", "مازندران"
+        GILAN = "gilan", "گیلان"
+        KHUZESTAN = "khuzestan", "خوزستان"
+        KERMANSHAH = "kermanshah", "کرمانشاه"
+        KURDISTAN = "kurdistan", "کردستان"
+        LORESTAN = "lorestan", "لرستان"
+        MARKAZI = "markazi", "مرکزی"
+        QOM = "qom", "قم"
+        QAZVIN = "qazvin", "قزوین"
+        ZANJAN = "zanjan", "زنجان"
+        ARDABIL = "ardabil", "اردبیل"
+        GOLESTAN = "golestan", "گلستان"
+        SEMNAN = "semnan", "سمنان"
+        YAZD = "yazd", "یزد"
+        KERMAN = "kerman", "کرمان"
+        HORMOZGAN = "hormozgan", "هرمزگان"
+        BUSHEHR = "bushehr", "بوشهر"
+        SISTAN = "sistan_baluchestan", "سیستان و بلوچستان"
+        ILAM = "ilam", "ایلام"
+        CHAHARMAHAL = "chaharmahal", "چهارمحال و بختیاری"
+        KOHGILUYEH = "kohgiluyeh", "کهگیلویه و بویراحمد"
+        NORTH_KHORASAN = "north_khorasan", "خراسان شمالی"
+        SOUTH_KHORASAN = "south_khorasan", "خراسان جنوبی"
+
     name = models.CharField(max_length=120, verbose_name="نام مزون")
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -22,6 +57,22 @@ class Atelier(models.Model):
         verbose_name="مالک",
     )
     phone = models.CharField(max_length=15, verbose_name="شماره تماس")
+    public_id = models.CharField(
+        max_length=12,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="شناسه عمومی مزون",
+    )
+    province = models.CharField(
+        max_length=32,
+        choices=Province.choices,
+        blank=True,
+        default="",
+        db_index=True,
+        verbose_name="استان",
+    )
     address = models.TextField(blank=True, verbose_name="آدرس")
     closed_weekdays = models.CharField(
         max_length=20,
@@ -34,6 +85,15 @@ class Atelier(models.Model):
         default="10-12,12-14,16-18,18-20",
         blank=True,
         verbose_name="بازه‌های ساعت کاری پرو",
+    )
+    auto_fitting_reminder = models.BooleanField(
+        default=True,
+        verbose_name="یادآوری خودکار ۲۴ ساعته پرو",
+    )
+    expiry_reminder_sent_for = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="آخرین یادآوری انقضای اشتراک",
     )
     plan = models.CharField(
         max_length=20,
@@ -56,6 +116,17 @@ class Atelier(models.Model):
     extra_sms_balance = models.PositiveIntegerField(
         default=0, verbose_name="موجودی بسته پیامک دائمی"
     )
+    acquisition_source = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
+    )
+    referred_by = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="referrals",
+        verbose_name="معرف",
+    )
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
@@ -71,6 +142,12 @@ class Atelier(models.Model):
         verbose_name_plural = "مزون‌ها"
 
     def save(self, *args, **kwargs):
+        if not self.public_id:
+            while True:
+                code = f"A-{secrets.token_hex(4).upper()}"
+                if not Atelier.objects.filter(public_id=code).exists():
+                    self.public_id = code
+                    break
         if not self.pk and not self.trial_ends_at:
             self.trial_ends_at = timezone.now() + timedelta(days=14)
         super().save(*args, **kwargs)
@@ -88,7 +165,7 @@ class Atelier(models.Model):
 
     @property
     def has_active_subscription(self) -> bool:
-        return self.active_until >= timezone.now()
+        return bool(self.is_active and self.active_until >= timezone.now())
 
     @property
     def days_remaining(self) -> int:
@@ -123,6 +200,22 @@ class Atelier(models.Model):
             self.Plan.PRO,
             self.Plan.BUSINESS,
         }
+
+    @property
+    def can_use_multi_user(self) -> bool:
+        return self.has_active_subscription and self.plan == self.Plan.BUSINESS
+
+    @property
+    def can_export_excel(self) -> bool:
+        return self.has_active_subscription and self.plan == self.Plan.BUSINESS
+
+    @property
+    def max_users_limit(self) -> int:
+        return 5 if self.plan == self.Plan.BUSINESS else 1
+
+    @property
+    def total_users_count(self) -> int:
+        return 1 + self.members.filter(is_active=True).count()
 
     def consume_sms_quota(self) -> bool:
         """Consume 1 SMS from monthly plan quota first, then permanent extra_sms_balance."""
@@ -196,8 +289,34 @@ class Customer(models.Model):
         verbose_name = "مشتری"
         verbose_name_plural = "مشتری‌ها"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["atelier", "phone"],
+                name="uniq_customer_phone_per_atelier",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
+        if self.atelier_id and self.phone:
+            owner_phones = {
+                normalize_phone(p)
+                for p in (
+                    self.atelier.phone,
+                    getattr(self.atelier.owner, "username", ""),
+                )
+                if p
+            }
+            if self.phone in owner_phones:
+                raise ValidationError(
+                    {"phone": "شماره موبایل مدیر یا خود مزون را نمی‌توانید به‌عنوان مشتری همین مزون ثبت کنید."}
+                )
 
     def save(self, *args, **kwargs):
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
         if not self.public_id:
             while True:
                 code = f"C-{secrets.token_hex(4).upper()}"
@@ -254,8 +373,11 @@ class Order(models.Model):
 
     class Status(models.TextChoices):
         REGISTERED = "registered", "ثبت شده"
-        CUTTING = "cutting", "برش و دوخت"
+        CUTTING = "cutting", "در حال برش"
+        SEWING = "sewing", "در حال دوخت"
         READY_FOR_FITTING = "fitting", "آماده پرو"
+        ALTERATION = "alteration", "اصلاح پس از پرو"
+        READY_FOR_DELIVERY = "ready_delivery", "آماده تحویل"
         DELIVERED = "delivered", "تحویل شده"
 
     class FittingSlot(models.TextChoices):
@@ -307,6 +429,15 @@ class Order(models.Model):
     last_fitting_sms_sent_at = models.DateTimeField(
         null=True, blank=True, verbose_name="آخرین پیامک پرو"
     )
+    fitting_booked_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="زمان رزرو پرو توسط مشتری"
+    )
+    fitting_reminder_sent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="زمان ارسال یادآوری ۲۴ ساعته پرو"
+    )
+    last_delivery_sms_sent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="آخرین پیامک آماده تحویل"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
     class Meta:
@@ -332,21 +463,27 @@ class Order(models.Model):
         steps = {
             self.Status.REGISTERED: 1,
             self.Status.CUTTING: 2,
-            self.Status.READY_FOR_FITTING: 3,
-            self.Status.DELIVERED: 4,
+            self.Status.SEWING: 3,
+            self.Status.READY_FOR_FITTING: 4,
+            self.Status.ALTERATION: 4,
+            self.Status.READY_FOR_DELIVERY: 5,
+            self.Status.DELIVERED: 6,
         }
         return steps.get(self.status, 1)
 
     @property
     def progress_percent(self) -> int:
-        return {1: 25, 2: 55, 3: 80, 4: 100}.get(self.progress_step, 25)
+        return {1: 15, 2: 35, 3: 55, 4: 75, 5: 90, 6: 100}.get(self.progress_step, 15)
 
     @property
     def next_status(self) -> str | None:
         transitions = {
             self.Status.REGISTERED: self.Status.CUTTING,
-            self.Status.CUTTING: self.Status.READY_FOR_FITTING,
-            self.Status.READY_FOR_FITTING: self.Status.DELIVERED,
+            self.Status.CUTTING: self.Status.SEWING,
+            self.Status.SEWING: self.Status.READY_FOR_FITTING,
+            self.Status.READY_FOR_FITTING: self.Status.READY_FOR_DELIVERY,
+            self.Status.ALTERATION: self.Status.READY_FOR_DELIVERY,
+            self.Status.READY_FOR_DELIVERY: self.Status.DELIVERED,
         }
         return transitions.get(self.status)
 
@@ -354,6 +491,23 @@ class Order(models.Model):
     def next_status_label(self) -> str | None:
         nxt = self.next_status
         return dict(self.Status.choices).get(nxt) if nxt else None
+
+    @property
+    def prev_status(self) -> str | None:
+        transitions = {
+            self.Status.CUTTING: self.Status.REGISTERED,
+            self.Status.SEWING: self.Status.CUTTING,
+            self.Status.READY_FOR_FITTING: self.Status.SEWING,
+            self.Status.ALTERATION: self.Status.READY_FOR_FITTING,
+            self.Status.READY_FOR_DELIVERY: self.Status.READY_FOR_FITTING,
+            self.Status.DELIVERED: self.Status.READY_FOR_DELIVERY,
+        }
+        return transitions.get(self.status)
+
+    @property
+    def prev_status_label(self) -> str | None:
+        prv = self.prev_status
+        return dict(self.Status.choices).get(prv) if prv else None
 
     def __str__(self) -> str:
         return f"{self.garment_type} - {self.customer.full_name}"
@@ -363,6 +517,9 @@ class ConsultationRequest(models.Model):
     """Stores phone numbers submitted for free consultation callbacks."""
 
     phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    acquisition_source = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
+    )
     is_contacted = models.BooleanField(default=False, verbose_name="تماس گرفته شد")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
 
@@ -536,5 +693,179 @@ class SubscriptionPayment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.atelier.name} - {self.get_plan_display()} ({self.get_status_display()})"
+
+
+class AtelierMember(models.Model):
+    """Staff member granted access to a Business-plan atelier."""
+
+    class Role(models.TextChoices):
+        TAILOR = "tailor", "خیاط"
+        CUTTER = "cutter", "برش‌کار"
+        SECRETARY = "secretary", "منشی"
+        MANAGER = "manager", "مدیر داخلی"
+
+    atelier = models.ForeignKey(
+        Atelier,
+        on_delete=models.CASCADE,
+        related_name="members",
+        verbose_name="مزون",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="atelier_memberships",
+        verbose_name="کاربر",
+    )
+    full_name = models.CharField(max_length=120, verbose_name="نام و نام خانوادگی")
+    phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+        default=Role.TAILOR,
+        verbose_name="نقش در کارگاه",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ افزودن")
+
+    class Meta:
+        verbose_name = "همکار مزون"
+        verbose_name_plural = "همکاران مزون"
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["atelier", "phone"],
+                name="uniq_member_phone_per_atelier",
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.get_role_display()} - {self.atelier.name})"
+
+
+class MarketingContactList(models.Model):
+    """Custom phone-number bank for HQ marketing SMS campaigns."""
+
+    name = models.CharField(max_length=120, verbose_name="نام بانک شماره")
+    description = models.CharField(max_length=255, blank=True, verbose_name="توضیحات")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+
+    class Meta:
+        verbose_name = "بانک شماره بازاریابی"
+        verbose_name_plural = "بانک‌های شماره بازاریابی"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class MarketingContact(models.Model):
+    """Individual phone contact stored inside a MarketingContactList."""
+
+    contact_list = models.ForeignKey(
+        MarketingContactList,
+        on_delete=models.CASCADE,
+        related_name="contacts",
+        verbose_name="بانک شماره",
+    )
+    phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
+    full_name = models.CharField(max_length=120, blank=True, verbose_name="نام")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ثبت")
+
+    class Meta:
+        verbose_name = "مخاطب بازاریابی"
+        verbose_name_plural = "مخاطبین بازاریابی"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["contact_list", "phone"],
+                name="uniq_marketing_phone_per_list",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.phone} ({self.contact_list.name})"
+
+
+class MarketingCampaign(models.Model):
+    """Log of an SMS marketing campaign sent from Founder HQ."""
+
+    title = models.CharField(max_length=140, verbose_name="عنوان کمپین")
+    target_key = models.CharField(max_length=40, verbose_name="مخاطبان هدف")
+    target_label = models.CharField(max_length=140, verbose_name="نام گروه هدف")
+    contact_list = models.ForeignKey(
+        MarketingContactList,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="campaigns",
+        verbose_name="بانک شماره",
+    )
+    message = models.TextField(verbose_name="متن پیامک")
+    total_recipients = models.PositiveIntegerField(default=0, verbose_name="تعداد گیرندگان")
+    sent_count = models.PositiveIntegerField(default=0, verbose_name="ارسال موفق")
+    failed_count = models.PositiveIntegerField(default=0, verbose_name="ناموفق")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ارسال")
+
+    class Meta:
+        verbose_name = "کمپین پیامکی"
+        verbose_name_plural = "کمپین‌های پیامکی"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.sent_count}/{self.total_recipients})"
+
+
+class MarketingBanner(models.Model):
+    """In-app promotional or announcement banner displayed on atelier dashboards."""
+
+    class TargetAudience(models.TextChoices):
+        ALL = "all", "همه مزون‌ها"
+        TRIAL = "trial", "فقط دوره آزمایشی"
+        PAID = "paid", "فقط اشتراک‌های پولی"
+        EXPIRED = "expired", "فقط اشتراک‌های منقضی"
+
+    title = models.CharField(max_length=120, verbose_name="عنوان بنر")
+    message = models.CharField(max_length=280, verbose_name="متن پیام")
+    target_audience = models.CharField(
+        max_length=15,
+        choices=TargetAudience.choices,
+        default=TargetAudience.ALL,
+        verbose_name="مخاطبان نمایش",
+    )
+    cta_label = models.CharField(max_length=50, blank=True, verbose_name="متن دکمه (اختیاری)")
+    cta_url = models.CharField(max_length=200, blank=True, verbose_name="لینک دکمه (اختیاری)")
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+
+    class Meta:
+        verbose_name = "بنر داخل پنل"
+        verbose_name_plural = "بنرهای داخل پنل"
+        ordering = ["-created_at"]
+
+    def matches_atelier(self, atelier: Atelier) -> bool:
+        if not self.is_active or not atelier:
+            return False
+        if self.target_audience == self.TargetAudience.ALL:
+            return True
+        if self.target_audience == self.TargetAudience.TRIAL:
+            return atelier.plan == Atelier.Plan.TRIAL and atelier.has_active_subscription
+        if self.target_audience == self.TargetAudience.PAID:
+            return atelier.plan != Atelier.Plan.TRIAL and atelier.has_active_subscription
+        if self.target_audience == self.TargetAudience.EXPIRED:
+            return not atelier.has_active_subscription
+        return False
+
+    def __str__(self) -> str:
+        return self.title
+
+
+
 
 

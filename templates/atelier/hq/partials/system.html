@@ -1,0 +1,59 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">پایش زیرساخت و احراز هویت</div>
+        <h1 class="hq-hero-title">وضعیت سیستم و لاگ OTP</h1>
+        <div class="hq-hero-sub">بررسی وضعیت درگاه پرداخت، سرویس پیامکی و کدهای تایید اخیر کاربران</div>
+    </div>
+    <a href="/admin/" target="_blank" class="btn btn-outline">ورود به Django Admin ↗</a>
+</section>
+
+<section class="hq-kpi-grid">
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>درگاه پرداخت فعال</span></div>
+        <div class="hq-kpi-val" style="font-size:18px;">
+            {% if gateway_name == 'zarinpal' %}زرین‌پال (آنلاین){% else %}Sandbox (آزمایشی){% endif %}
+        </div>
+        <div class="hq-kpi-sub">تنظیم‌پذیر با PAYMENT_GATEWAY و ZARINPAL_MERCHANT_ID</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>سرویس پیامک فعال</span></div>
+        <div class="hq-kpi-val" style="font-size:18px;" data-no-fa="1">{{ sms_provider }}</div>
+        <div class="hq-kpi-sub">ملی‌پیامک / SMS.ir / کاوه‌نگار یا کنسول توسعه</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>حالت Debug سرور</span></div>
+        <div class="hq-kpi-val" style="font-size:18px;">{% if debug_mode %}روشن (توسعه){% else %}خاموش (محصول){% endif %}</div>
+        <div class="hq-kpi-sub">پیشنهاد: در سرور اصلی حتماً خاموش باشد</div>
+    </div>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">آخرین کدهای تایید (OTP) ارسالی</h2>
+    </div>
+    {% if otp_logs %}
+    <div class="hq-cards-stack">
+        {% for otp in otp_logs %}
+        <article class="hq-entity-card" style="padding:12px 16px;">
+            <div class="hq-entity-top" style="align-items:center;">
+                <div class="hq-actions-row">
+                    <strong dir="ltr" style="color:var(--heading);">{{ otp.phone }}</strong>
+                    <span class="hq-pill is-gold" dir="ltr">کد: {{ otp.code }}</span>
+                    <span class="hq-pill">{{ otp.get_purpose_display }}</span>
+                    <span class="hq-pill {% if otp.is_used %}is-green{% elif not otp.is_valid %}is-danger{% endif %}">
+                        {% if otp.is_used %}استفاده شده{% elif otp.is_valid %}معتبر{% else %}منقضی / قفل{% endif %}
+                    </span>
+                </div>
+                <div style="font-size:11.5px;color:var(--text-muted);">
+                    تلاش: {{ otp.attempts }} از ۵ · تاریخ: {{ otp.created_at|to_jalali }}
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">هنوز کد OTP ثبت نشده است.</div>
+    {% endif %}
+</section>
+<script>if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));</script>

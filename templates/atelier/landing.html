@@ -1,13 +1,103 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}ماسورین | دستیار هوشمند مدیریت مزون و خیاطی{% endblock %}
+{% block title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی (اندازه، پرو و پیامک){% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/landing.css' %}">
 {% endblock %}
 
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization",
+      "name": "ماسورین",
+      "alternateName": "Masoorin",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/logo.png' %}",
+        "width": 512,
+        "height": 512
+      },
+      "description": "پلتفرم هوشمند مدیریت مزون و خیاطی سفارشی‌دوز؛ ثبت دیجیتال اندازه‌ها، تقویم نوبت پرو و تحویل، و ارسال پیامک خودکار به مشتری.",
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "customer support",
+        "availableLanguage": ["Persian"]
+      }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "{{ request.scheme }}://{{ request.get_host }}/#website",
+      "name": "ماسورین",
+      "alternateName": "Masoorin",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "inLanguage": "fa-IR",
+      "publisher": {
+        "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "ماسورین",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web, Android, iOS",
+      "inLanguage": "fa-IR",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "image": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.png' %}",
+      "publisher": {
+        "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization"
+      },
+      "description": "نرم‌افزار موبایلی و ابری مدیریت مزون و خیاطی برای ثبت دیجیتال اندازه‌ها، تقویم نوبت پرو و تحویل، ثبت بیعانه و ارسال پیامک خودکار به مشتری.",
+      "offers": {
+        "@type": "AggregateOffer",
+        "priceCurrency": "IRR",
+        "lowPrice": "4900000",
+        "highPrice": "14900000",
+        "offerCount": "3"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "آیا مشتری باید اپلیکیشن یا برنامه‌ای نصب کند؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "خیر. مشتری فقط یک پیامک اطلاع‌رسانی دریافت می‌کند و بدون نیاز به نصب هیچ برنامه‌ای، نوبت پرو و وضعیت لباسش را می‌بیند."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "اگر گوشی‌ام خراب یا گم شود، اطلاعات مشتریان پاک می‌شود؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "خیر. تمام اندازه‌ها و سفارش‌ها روی سرور امن ذخیره می‌شوند و با ورود از گوشی جدید بلافاصله در دسترس هستند."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "آیا می‌توانم بعد از ۱۴ روز رایگان بدون هیچ هزینه‌ای منصرف شوم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "بله. در دوره آزمایشی هیچ مبلغی دریافت نمی‌شود و تنها در صورتی که از کارکرد سیستم راضی بودید اشتراک ماهانه را فعال می‌کنید."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
 {% block full_content %}
+<main>
 <section class="hero">
     <div class="hero-inner">
         <div class="hero-top">
@@ -363,6 +453,7 @@
         <div id="consult-result"></div>
     </div>
 </section>
+</main>
 
 <footer class="site-footer">
     <div class="footer-inner">
@@ -388,7 +479,7 @@
         </div>
 
         <div class="footer-col">
-            <h4>دسترسی سریع</h4>
+            <h3>دسترسی سریع</h3>
             <ul class="footer-links">
                 <li><a href="#benefits">امکانات کلیدی</a></li>
                 <li><a href="#compare">قبل و بعد از ماسورین</a></li>
@@ -398,7 +489,7 @@
         </div>
 
         <div class="footer-col">
-            <h4>پشتیبانی و ارتباط</h4>
+            <h3>پشتیبانی و ارتباط</h3>
             <ul class="footer-links">
                 <li>پاسخگویی: شنبه تا پنج‌شنبه (۹ تا ۱۸)</li>
                 <li>همدان و سراسر ایران</li>

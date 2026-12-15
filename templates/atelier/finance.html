@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}گزارش مالی مزون | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">عملکرد مالی و مطالبات کارگاه</div>
+        <h1 class="cockpit-title">گزارش مالی {{ atelier.name }}</h1>
+        <div class="cockpit-sub">نمای کلی درآمد سفارش‌ها، دریافتی‌های ثبت‌شده، طلب از مشتریان و روند ۶ ماه اخیر</div>
+    </div>
+    <div class="cockpit-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        {% if atelier.can_export_excel %}
+        <a href="{% url 'atelier:orders_export' %}" class="btn btn-gold">خروجی اکسل (CSV)</a>
+        {% endif %}
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+    </div>
+</section>
+
+{% if not atelier.can_use_payment_tracking %}
+<section class="panel-card" style="max-width:720px;margin:0 auto;text-align:center;padding:32px 24px;">
+    <h2 class="panel-head-title" style="margin-bottom:10px;">گزارش مالی و مدیریت تسویه‌حساب</h2>
+    <p style="font-size:14px;color:var(--text-muted);margin-bottom:18px;">
+        ثبت بیعانه، پیگیری مانده‌حساب مشتریان و گزارش مالی ماهانه ویژه <strong>پلن حرفه‌ای</strong> و <strong>پلن ویژه</strong> است.
+    </p>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold">ارتقا و مشاهده پلن‌ها ←</a>
+</section>
+{% else %}
+<section class="stats-grid" style="margin-bottom:20px;">
+    <div class="stat-card">
+        <div class="stat-label">ارزش کل سفارش‌ها ({{ total_orders_count }} سفارش)</div>
+        <div class="stat-value">{{ total_orders_value|toman }} <span style="font-size:13px;font-weight:500;">تومان</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">جمع دریافتی و بیعانه‌ها</div>
+        <div class="stat-value" style="color:var(--gold);">{{ total_collected|toman }} <span style="font-size:13px;font-weight:500;">تومان</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">مانده طلب از مشتریان</div>
+        <div class="stat-value">{{ total_remaining|toman }} <span style="font-size:13px;font-weight:500;">تومان</span></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">فروش {{ this_month.label }} ({{ this_month.count }} سفارش)</div>
+        <div class="stat-value">{{ this_month.value|toman }} <span style="font-size:13px;font-weight:500;">تومان</span></div>
+    </div>
+</section>
+
+<div class="cockpit-grid">
+    <section class="panel-card">
+        <div class="panel-head-row">
+            <h2 class="panel-head-title">سفارش‌های تسویه‌نشده (مانده‌حساب مشتریان)</h2>
+            <a href="{% url 'atelier:orders_page' %}" class="panel-link">مدیریت در صفحه سفارش‌ها ←</a>
+        </div>
+        {% if unpaid_orders %}
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            {% for o in unpaid_orders %}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border-subtle);border-radius:12px;">
+                <div>
+                    <div style="font-weight:700;font-size:14px;">
+                        <a href="{% url 'atelier:customer_detail' o.customer.public_id %}" style="color:inherit;text-decoration:none;">{{ o.customer.full_name }}</a>
+                        <span style="font-size:12px;color:var(--text-muted);font-weight:500;">· {{ o.garment_type }}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                        کد <span dir="ltr">{{ o.tracking_code }}</span> · کل: {{ o.total_price|toman }} · پرداخت‌شده: {{ o.deposit|toman }} تومان
+                    </div>
+                </div>
+                <div style="text-align:left;">
+                    <div style="font-weight:700;font-size:14px;color:var(--gold);">مانده: {{ o.remaining_balance|toman }} تومان</div>
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">{{ o.get_status_display }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div style="font-size:13px;color:var(--text-muted);padding:16px 0;">تمام سفارش‌های ثبت‌شده تسویه شده‌اند.</div>
+        {% endif %}
+    </section>
+
+    <aside class="panel-card">
+        <div class="panel-head-row">
+            <h2 class="panel-head-title">عملکرد ۶ ماه اخیر</h2>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            {% for m in monthly_breakdown %}
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;">
+                <div>
+                    <div style="font-weight:700;font-size:13px;">{{ m.label }}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">{{ m.count }} سفارش</div>
+                </div>
+                <div style="text-align:left;">
+                    <div style="font-weight:700;font-size:13px;">{{ m.value|toman }} تومان</div>
+                    <div style="font-size:11px;color:var(--text-muted);">دریافتی: {{ m.collected|toman }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </aside>
+</div>
+{% endif %}
+{% endblock %}

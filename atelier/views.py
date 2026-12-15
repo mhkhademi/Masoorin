@@ -1,6 +1,9 @@
+import csv
 import random
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
+from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -21,8 +24,10 @@ from .gateways import (
 )
 from .models import (
     Atelier,
+    AtelierMember,
     ConsultationRequest,
     Customer,
+    MarketingBanner,
     Measurement,
     OTPCode,
     Order,
@@ -32,18 +37,67 @@ from .models import (
 from .sms import (
     is_valid_iran_mobile,
     normalize_phone,
+    send_delivery_ready_sms,
     send_fitting_sms,
     send_otp_sms,
     send_subscription_sms,
 )
-from .templatetags.jalali_tags import parse_jalali_or_iso, to_jalali
+from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
 
 User = get_user_model()
 
 
+def _capture_acq_source(request):
+    raw = (
+        request.GET.get("ref")
+        or request.GET.get("utm_source")
+        or request.GET.get("source")
+        or ""
+    ).strip()[:60]
+    if raw:
+        request.session["acq_source"] = raw
+
+
 def landing(request):
     """Render the public landing page for Masoorin."""
+    _capture_acq_source(request)
     return render(request, "atelier/landing.html")
+
+
+def robots_txt(request):
+    """Serve robots.txt instructing search engines on public vs private routes."""
+    sitemap_url = request.build_absolute_uri(reverse("atelier:sitemap_xml"))
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /dashboard/",
+        "Disallow: /hq/",
+        "Disallow: /admin/",
+        "Disallow: /track/",
+        "Disallow: /auth/",
+        f"Sitemap: {sitemap_url}",
+    ]
+    return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
+
+
+def sitemap_xml(request):
+    """Serve dynamic XML sitemap for public indexable Masoorin pages."""
+    urls = [
+        (request.build_absolute_uri(reverse("atelier:landing")), "weekly", "1.0"),
+        (request.build_absolute_uri(reverse("atelier:register")), "monthly", "0.8"),
+        (request.build_absolute_uri(reverse("atelier:login")), "monthly", "0.5"),
+    ]
+    items = "\n".join(
+        f"  <url>\n    <loc>{loc}</loc>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
+        for loc, freq, prio in urls
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{items}\n"
+        "</urlset>\n"
+    )
+    return HttpResponse(xml, content_type="application/xml; charset=utf-8")
 
 
 @require_POST
@@ -55,7 +109,10 @@ def request_consultation(request):
             '<div class="consult-msg consult-error">لطفاً یک شماره موبایل معتبر وارد کنید (مثلاً 09123456789).</div>'
         )
 
-    ConsultationRequest.objects.create(phone=phone)
+    ConsultationRequest.objects.create(
+        phone=phone,
+        acquisition_source=request.session.get("acq_source", ""),
+    )
     return HttpResponse(
         '<div class="consult-msg consult-success">شماره شما ثبت شد. همکاران ما در اسرع وقت با شما تماس می‌گیرند.</div>'
     )
@@ -63,12 +120,17 @@ def request_consultation(request):
 
 def auth_page(request, default_tab="login"):
     """Render unified Login, Register, and Forgot Password page."""
+    _capture_acq_source(request)
     if request.user.is_authenticated:
         return redirect("atelier:dashboard")
     tab = request.GET.get("tab", default_tab)
     if tab not in ("login", "register", "forgot"):
         tab = "login"
-    return render(request, "atelier/auth.html", {"initial_tab": tab})
+    return render(
+        request,
+        "atelier/auth.html",
+        {"initial_tab": tab, "provinces": Atelier.Province.choices},
+    )
 
 
 @require_POST
@@ -107,6 +169,9 @@ def register_send_otp(request):
     atelier_name = request.POST.get("atelier_name", "").strip()
     owner_name = request.POST.get("owner_name", "").strip()
     phone = normalize_phone(request.POST.get("phone", ""))
+    province = request.POST.get("province", "").strip()
+    if province not in Atelier.Province.values:
+        province = ""
     password = request.POST.get("password", "")
 
     if len(atelier_name) < 2 or len(owner_name) < 2:
@@ -138,6 +203,7 @@ def register_send_otp(request):
         "atelier_name": atelier_name,
         "owner_name": owner_name,
         "phone": phone,
+        "province": province,
         "password": password,
     }
     return render(
@@ -182,10 +248,17 @@ def register_verify_otp(request):
             password=pending["password"],
             first_name=pending["owner_name"],
         )
+        acq_source = request.session.get("acq_source", "")
+        referrer = None
+        if acq_source.upper().startswith("A-"):
+            referrer = Atelier.objects.filter(public_id=acq_source.upper()).first()
         Atelier.objects.create(
             name=pending["atelier_name"],
             owner=user,
             phone=phone,
+            province=pending.get("province", ""),
+            acquisition_source=acq_source,
+            referred_by=referrer,
         )
 
     request.session.pop("pending_register", None)
@@ -373,15 +446,39 @@ def track_order(request, tracking_code):
             else:
                 order.fitting_date = chosen_date
                 order.fitting_time_slot = slot
-                order.save(update_fields=["fitting_date", "fitting_time_slot"])
+                order.fitting_booked_at = timezone.now()
+                order.fitting_reminder_sent_at = None
+                order.save(
+                    update_fields=[
+                        "fitting_date",
+                        "fitting_time_slot",
+                        "fitting_booked_at",
+                        "fitting_reminder_sent_at",
+                    ]
+                )
                 return redirect(f"{reverse('atelier:track_order', args=[order.tracking_code])}?booked=1")
 
+    fitting_desc = (
+        "در حال اصلاح و تکمیل نهایی پس از پرو"
+        if order.status == Order.Status.ALTERATION
+        else "لباس آماده پرو در مزون است"
+    )
     steps = [
         {"num": 1, "label": "ثبت سفارش", "desc": "اندازه‌ها و جزئیات مدل ثبت شد"},
         {"num": 2, "label": "برش و دوخت", "desc": "لباس در حال برش و دوخت تخصصی است"},
-        {"num": 3, "label": "آماده پرو", "desc": "لباس آماده پرو در مزون است"},
-        {"num": 4, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
+        {"num": 3, "label": "پرو و تکمیل", "desc": fitting_desc},
+        {"num": 4, "label": "آماده تحویل", "desc": "لباس آماده تحویل در مزون است"},
+        {"num": 5, "label": "تحویل شده", "desc": "سفارش با موفقیت تحویل داده شد"},
     ]
+    track_step = {
+        Order.Status.REGISTERED: 1,
+        Order.Status.CUTTING: 2,
+        Order.Status.SEWING: 2,
+        Order.Status.READY_FOR_FITTING: 3,
+        Order.Status.ALTERATION: 3,
+        Order.Status.READY_FOR_DELIVERY: 4,
+        Order.Status.DELIVERED: 5,
+    }.get(order.status, 1)
     can_book_fitting = (
         order.status == Order.Status.READY_FOR_FITTING
         and not (order.fitting_date and order.fitting_time_slot)
@@ -394,6 +491,7 @@ def track_order(request, tracking_code):
         {
             "order": order,
             "steps": steps,
+            "track_step": track_step,
             "fitting_days": fitting_days,
             "booking_error": booking_error,
             "booking_success": request.GET.get("booked") == "1",
@@ -401,31 +499,109 @@ def track_order(request, tracking_code):
     )
 
 
-def _get_user_atelier(user):
+def _is_atelier_owner(user, atelier) -> bool:
+    return bool(atelier and user.is_authenticated and (atelier.owner_id == user.id or user.is_superuser))
+
+
+def _get_user_member(user, atelier):
+    if not atelier or not user.is_authenticated or atelier.owner_id == user.id:
+        return None
+    return (
+        AtelierMember.objects.filter(
+            Q(user=user) | Q(phone=user.username),
+            atelier=atelier,
+            is_active=True,
+        )
+        .first()
+    )
+
+
+def _get_user_atelier(user, request=None):
     atelier = user.ateliers.first()
+    if not atelier:
+        member = (
+            AtelierMember.objects.select_related("atelier")
+            .filter(
+                Q(user=user) | Q(phone=user.username),
+                is_active=True,
+                atelier__is_active=True,
+                atelier__plan=Atelier.Plan.BUSINESS,
+            )
+            .first()
+        )
+        if member:
+            if member.user_id != user.id:
+                member.user = user
+                member.save(update_fields=["user"])
+            atelier = member.atelier
     if not atelier and user.is_superuser:
         atelier = Atelier.objects.first()
     return atelier
 
 
-def _dashboard_orders_context(atelier, q="", status_filter=""):
-    if not atelier:
-        return {"atelier": None, "orders": [], "status_choices": Order.Status.choices}
-
+def _filter_orders_qs(atelier, q="", status_filter="", date_field="created", date_from="", date_to=""):
     qs = Order.objects.filter(atelier=atelier).select_related("customer")
     if q:
+        code_q = q.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
         qs = qs.filter(
             Q(customer__full_name__icontains=q)
-            | Q(customer__phone__icontains=q)
+            | Q(customer__phone__icontains=normalize_phone(q) or q)
             | Q(garment_type__icontains=q)
+            | Q(tracking_code__icontains=code_q)
         )
     if status_filter in dict(Order.Status.choices):
         qs = qs.filter(status=status_filter)
+
+    d_from = parse_jalali_or_iso(date_from) if date_from else None
+    d_to = parse_jalali_or_iso(date_to) if date_to else None
+    if d_from and d_to and d_to < d_from:
+        d_from, d_to = d_to, d_from
+
+    col = {
+        "fitting": "fitting_date",
+        "delivery": "delivery_date",
+    }.get(date_field, "created_at__date")
+    if d_from:
+        qs = qs.filter(**{f"{col}__gte": d_from})
+    if d_to:
+        qs = qs.filter(**{f"{col}__lte": d_to})
+    return qs
+
+
+def _dashboard_orders_context(atelier, q="", status_filter="", date_field="created", date_from="", date_to=""):
+    if not atelier:
+        return {
+            "atelier": None,
+            "orders": [],
+            "status_choices": Order.Status.choices,
+            "status_choices_with_counts": [],
+            "total_orders_all": 0,
+            "active_filter_count": 0,
+        }
+
+    base_qs = Order.objects.filter(atelier=atelier)
+    counts_map = {
+        row["status"]: row["cnt"]
+        for row in base_qs.values("status").annotate(cnt=Count("id"))
+    }
+    status_choices_with_counts = [
+        (val, label, counts_map.get(val, 0))
+        for val, label in Order.Status.choices
+    ]
+    total_orders_all = sum(counts_map.values())
+
+    qs = _filter_orders_qs(atelier, q, status_filter, date_field, date_from, date_to)
+    active_filter_count = (1 if status_filter in dict(Order.Status.choices) else 0) + (
+        1 if (date_from or date_to) else 0
+    )
 
     return {
         "atelier": atelier,
         "orders": qs[:30],
         "status_choices": Order.Status.choices,
+        "status_choices_with_counts": status_choices_with_counts,
+        "total_orders_all": total_orders_all,
+        "active_filter_count": active_filter_count,
         "fitting_slots": Order.FittingSlot.choices,
     }
 
@@ -519,14 +695,35 @@ def _send_order_fitting_sms(request, atelier, order):
     )
 
 
+def _send_order_delivery_sms(request, atelier, order):
+    """Consume monthly SMS quota and send delivery-ready SMS with remaining balance."""
+    if not atelier.consume_sms_quota():
+        return False, "سهمیه پیامک ماهانه شما به پایان رسیده است. لطفاً پلن خود را ارتقا دهید."
+    tracking_url = request.build_absolute_uri(
+        reverse("atelier:track_order", args=[order.tracking_code])
+    )
+    sender_name = atelier.name if atelier.can_use_custom_sms_name else ""
+    return send_delivery_ready_sms(
+        phone=order.customer.phone,
+        customer_name=order.customer.full_name,
+        atelier_name=sender_name,
+        garment_type=order.garment_type,
+        remaining_balance=order.remaining_balance,
+        tracking_url=tracking_url,
+    )
+
+
 def _render_orders_mutation(request, atelier, extra_ctx=None):
     """Render updated orders list partial, plus OOB cockpit panels when triggered from /dashboard/."""
     current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
     if "/dashboard/orders/" in current_path:
         q = request.POST.get("q", "").strip()
         status_filter = request.POST.get("status_filter", "").strip()
+        date_field = request.POST.get("date_field", "created").strip()
+        date_from = request.POST.get("date_from", "").strip()
+        date_to = request.POST.get("date_to", "").strip()
         ctx = {
-            **_dashboard_orders_context(atelier, q, status_filter),
+            **_dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
             "include_oob": False,
         }
     else:
@@ -546,10 +743,20 @@ def _render_orders_mutation(request, atelier, extra_ctx=None):
 @login_required
 def dashboard(request):
     """Render the focused daily atelier cockpit dashboard (urgent fittings, top 4 active orders, pipeline)."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     stats = _dashboard_cockpit_stats(atelier)
+    member = _get_user_member(request.user, atelier)
+    active_banner = None
+    if atelier:
+        for b in MarketingBanner.objects.filter(is_active=True):
+            if b.matches_atelier(atelier):
+                active_banner = b
+                break
     context = {
         "atelier": atelier,
+        "is_atelier_owner": _is_atelier_owner(request.user, atelier),
+        "member_role_label": member.get_role_display() if member else "",
+        "active_banner": active_banner,
         **stats,
         "orders": stats["active_qs"][:4],
         "status_choices": Order.Status.choices,
@@ -559,16 +766,19 @@ def dashboard(request):
 
 @login_required
 def orders_page(request):
-    """Dedicated full orders list page with search and status filters."""
-    atelier = _get_user_atelier(request.user)
+    """Dedicated full orders list page with search, status, and date-range filters."""
+    atelier = _get_user_atelier(request.user, request)
     q = request.GET.get("q", "").strip()
     status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
+    date_field = (request.GET.get("date_field") or "created").strip()
+    date_from = (request.GET.get("date_from") or "").strip()
+    date_to = (request.GET.get("date_to") or "").strip()
 
     if request.headers.get("HX-Request"):
         return render(
             request,
             "atelier/partials/orders_list.html",
-            _dashboard_orders_context(atelier, q, status_filter),
+            _dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
         )
 
     return render(
@@ -576,8 +786,167 @@ def orders_page(request):
         "atelier/orders.html",
         {
             "atelier": atelier,
+            "is_atelier_owner": _is_atelier_owner(request.user, atelier),
             "active_status": status_filter,
-            **_dashboard_orders_context(atelier, q, status_filter),
+            "date_field": date_field,
+            "date_from": date_from,
+            "date_to": date_to,
+            **_dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
+        },
+    )
+
+
+@login_required
+def orders_export_csv(request):
+    """Export filtered atelier orders as UTF-8 BOM CSV (Excel-compatible) for Business plan."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse("خروجی اکسل فقط برای مالک مزون مجاز است.", status=403)
+    if not atelier.can_export_excel:
+        return HttpResponse("خروجی اکسل ویژه پلن ویژه است.", status=403)
+
+    q = request.GET.get("q", "").strip()
+    status_filter = (request.GET.get("status") or request.GET.get("status_filter") or "").strip()
+    date_field = (request.GET.get("date_field") or "created").strip()
+    date_from = (request.GET.get("date_from") or "").strip()
+    date_to = (request.GET.get("date_to") or "").strip()
+    qs = _filter_orders_qs(atelier, q, status_filter, date_field, date_from, date_to)
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    response["Content-Disposition"] = 'attachment; filename="masoorin-orders.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "کد پیگیری",
+            "نام مشتری",
+            "شماره موبایل",
+            "نوع لباس",
+            "وضعیت",
+            "تاریخ پرو",
+            "ساعت پرو",
+            "تاریخ تحویل",
+            "مبلغ کل (تومان)",
+            "بیعانه (تومان)",
+            "مانده حساب (تومان)",
+            "تاریخ ثبت",
+        ]
+    )
+    for o in qs:
+        writer.writerow(
+            [
+                o.tracking_code,
+                o.customer.full_name,
+                o.customer.phone,
+                o.garment_type,
+                o.get_status_display(),
+                to_jalali(o.fitting_date) if o.fitting_date else "",
+                o.get_fitting_time_slot_display() if o.fitting_time_slot else "",
+                to_jalali(o.delivery_date) if o.delivery_date else "",
+                o.total_price,
+                o.deposit,
+                o.remaining_balance,
+                to_jalali(o.created_at),
+            ]
+        )
+    return response
+
+
+_JALALI_MONTH_NAMES = [
+    "",
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+]
+
+
+@login_required
+def atelier_finance(request):
+    """Dedicated financial report and receivables view for the atelier owner."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "گزارش مالی فقط برای مالک مزون قابل مشاهده است.")
+        return redirect("atelier:dashboard")
+
+    today = timezone.localdate()
+    cur_jy, cur_jm, _ = gregorian_to_jalali(today.year, today.month, today.day)
+
+    all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
+    totals = all_orders.aggregate(
+        total_value=Sum("total_price"),
+        total_collected=Sum("deposit"),
+        total_count=Count("id"),
+    )
+    total_orders_value = totals["total_value"] or 0
+    total_collected = totals["total_collected"] or 0
+    total_remaining = max(total_orders_value - total_collected, 0)
+    total_orders_count = totals["total_count"] or 0
+
+    # Build last 6 Jalali months buckets
+    month_keys = []
+    jy_cursor, jm_cursor = cur_jy, cur_jm
+    for _ in range(6):
+        month_keys.append((jy_cursor, jm_cursor))
+        jm_cursor -= 1
+        if jm_cursor == 0:
+            jm_cursor = 12
+            jy_cursor -= 1
+    buckets = {
+        k: {
+            "label": f"{_JALALI_MONTH_NAMES[k[1]]} {k[0]}",
+            "count": 0,
+            "value": 0,
+            "collected": 0,
+        }
+        for k in month_keys
+    }
+
+    recent_cutoff = today - timedelta(days=200)
+    for created_dt, price, dep in all_orders.filter(created_at__date__gte=recent_cutoff).values_list(
+        "created_at", "total_price", "deposit"
+    ):
+        local_d = timezone.localtime(created_dt).date()
+        o_jy, o_jm, _ = gregorian_to_jalali(local_d.year, local_d.month, local_d.day)
+        key = (o_jy, o_jm)
+        if key in buckets:
+            buckets[key]["count"] += 1
+            buckets[key]["value"] += price or 0
+            buckets[key]["collected"] += dep or 0
+
+    this_month = buckets[(cur_jy, cur_jm)]
+    monthly_breakdown = [buckets[k] for k in month_keys]
+
+    unpaid_orders = (
+        all_orders.filter(total_price__gt=F("deposit"))
+        .annotate(balance=F("total_price") - F("deposit"))
+        .order_by("-balance", "fitting_date")[:30]
+    )
+
+    return render(
+        request,
+        "atelier/finance.html",
+        {
+            "atelier": atelier,
+            "total_orders_value": total_orders_value,
+            "total_collected": total_collected,
+            "total_remaining": total_remaining,
+            "total_orders_count": total_orders_count,
+            "this_month": this_month,
+            "monthly_breakdown": monthly_breakdown,
+            "unpaid_orders": unpaid_orders,
         },
     )
 
@@ -610,7 +979,7 @@ def _dashboard_customers_context(atelier, q="", filter_type=""):
 @login_required
 def customers_page(request):
     """Dedicated full customers directory page with search and filters."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     q = request.GET.get("q", "").strip()
     filter_type = (request.GET.get("filter") or "").strip()
 
@@ -646,8 +1015,11 @@ _PERSIAN_WEEKDAYS_ORDER = [
 @login_required
 def atelier_settings(request):
     """Manage atelier profile (name, phone, address) and fitting calendar hours/closed days."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "دسترسی به تنظیمات مزون فقط برای مالک مزون مجاز است.")
         return redirect("atelier:dashboard")
 
     saved = False
@@ -659,6 +1031,7 @@ def atelier_settings(request):
             return blocked
         name = request.POST.get("name", "").strip()
         phone = normalize_phone(request.POST.get("phone", ""))
+        province = request.POST.get("province", "").strip()
         address = request.POST.get("address", "").strip()
         closed_raw = [
             str(int(d))
@@ -680,16 +1053,21 @@ def atelier_settings(request):
             atelier.name = name
             if phone:
                 atelier.phone = phone
+            if province in Atelier.Province.values or province == "":
+                atelier.province = province
             atelier.address = address
             atelier.closed_weekdays = ",".join(dict.fromkeys(closed_raw))
             atelier.active_fitting_slots = ",".join(dict.fromkeys(slots_raw))
+            atelier.auto_fitting_reminder = "auto_fitting_reminder" in request.POST
             atelier.save(
                 update_fields=[
                     "name",
                     "phone",
+                    "province",
                     "address",
                     "closed_weekdays",
                     "active_fitting_slots",
+                    "auto_fitting_reminder",
                 ]
             )
             saved = True
@@ -699,21 +1077,125 @@ def atelier_settings(request):
         "atelier/settings.html",
         {
             "atelier": atelier,
+            "provinces": Atelier.Province.choices,
             "weekdays": _PERSIAN_WEEKDAYS_ORDER,
             "closed_set": atelier.get_closed_weekday_set(),
             "slot_choices": Order.FittingSlot.choices,
             "active_slots_set": {val for val, _ in atelier.get_active_slot_choices()},
             "saved": saved,
             "error_msg": error_msg,
+            "team_members": atelier.members.all(),
+            "role_choices": AtelierMember.Role.choices,
         },
     )
 
 
 @login_required
+@require_POST
+def team_member_add(request):
+    """Add a staff member (up to 5 total users) to a Business-plan atelier."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "فقط مالک مزون مجاز به مدیریت همکاران است.")
+        return redirect("atelier:dashboard")
+    if not atelier.can_use_multi_user:
+        messages.error(request, "افزودن همکار فقط در پلن ویژه فعال و منقضی‌نشده امکان‌پذیر است.")
+        return redirect("atelier:atelier_settings")
+    if atelier.total_users_count >= atelier.max_users_limit:
+        messages.error(request, f"سقف هم‌زمان {atelier.max_users_limit} کاربر (مالک + ۴ همکار) تکمیل شده است.")
+        return redirect("atelier:atelier_settings")
+
+    full_name = request.POST.get("full_name", "").strip()
+    phone = normalize_phone(request.POST.get("phone", ""))
+    role = request.POST.get("role", AtelierMember.Role.TAILOR).strip()
+    password = request.POST.get("password", "")
+
+    if role not in AtelierMember.Role.values:
+        role = AtelierMember.Role.TAILOR
+    if len(full_name) < 2 or not is_valid_iran_mobile(phone):
+        messages.error(request, "نام همکار و شماره موبایل معتبر را وارد کنید.")
+        return redirect("atelier:atelier_settings")
+
+    owner_phones = {
+        normalize_phone(p)
+        for p in (atelier.phone, getattr(atelier.owner, "username", ""))
+        if p
+    }
+    if phone in owner_phones:
+        messages.error(request, "شماره موبایل مالک مزون از قبل دسترسی کامل دارد.")
+        return redirect("atelier:atelier_settings")
+    if AtelierMember.objects.filter(atelier=atelier, phone=phone).exists():
+        messages.error(request, "این شماره موبایل قبلاً در فهرست همکاران مزون ثبت شده است.")
+        return redirect("atelier:atelier_settings")
+
+    existing_user = User.objects.filter(username=phone).first()
+    if not existing_user and len(password) < 6:
+        messages.error(request, "برای همکار جدید رمز عبور حداقل ۶ کاراکتری تعیین کنید.")
+        return redirect("atelier:atelier_settings")
+
+    with transaction.atomic():
+        if existing_user:
+            member_user = existing_user
+            note_msg = " (این شماره از قبل حساب کاربری داشت و با رمز فعلی خود وارد می‌شود.)"
+        else:
+            member_user = User.objects.create_user(
+                username=phone,
+                password=password,
+                first_name=full_name,
+            )
+            note_msg = ""
+        AtelierMember.objects.create(
+            atelier=atelier,
+            user=member_user,
+            full_name=full_name,
+            phone=phone,
+            role=role,
+            is_active=True,
+        )
+    messages.success(request, f"همکار «{full_name}» با دسترسی فعال اضافه شد.{note_msg}")
+    return redirect("atelier:atelier_settings")
+
+
+@login_required
+@require_POST
+def team_member_toggle(request, member_id):
+    """Enable or disable a team member's access within the 5-user limit."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+    member = get_object_or_404(AtelierMember, id=member_id, atelier=atelier)
+    if not member.is_active and atelier.total_users_count >= atelier.max_users_limit:
+        messages.error(request, f"سقف هم‌زمان {atelier.max_users_limit} کاربر فعال تکمیل شده است.")
+        return redirect("atelier:atelier_settings")
+    member.is_active = not member.is_active
+    member.save(update_fields=["is_active"])
+    state_label = "فعال" if member.is_active else "غیرفعال"
+    messages.success(request, f"دسترسی «{member.full_name}» {state_label} شد.")
+    return redirect("atelier:atelier_settings")
+
+
+@login_required
+@require_POST
+def team_member_delete(request, member_id):
+    """Remove a team member from the atelier."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+    member = get_object_or_404(AtelierMember, id=member_id, atelier=atelier)
+    name = member.full_name
+    member.delete()
+    messages.success(request, f"همکار «{name}» از فهرست مزون حذف شد.")
+    return redirect("atelier:atelier_settings")
+
+
+@login_required
 def subscription_page(request):
     """Display current 14-day trial / subscription status, plans, and payment history."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "مدیریت اشتراک و پرداخت‌ها فقط برای مالک مزون مجاز است.")
         return redirect("atelier:dashboard")
 
     payments = atelier.subscription_payments.all()[:15]
@@ -777,9 +1259,11 @@ def subscription_page(request):
 @require_POST
 def validate_promo_code(request):
     """Validate a promo code via fetch/AJAX and return discount details."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return JsonResponse({"ok": False, "error": "مزون یافت نشد."}, status=400)
+    if not _is_atelier_owner(request.user, atelier):
+        return JsonResponse({"ok": False, "error": "فقط مالک مزون مجاز به بررسی کد تخفیف است."}, status=403)
 
     raw_code = request.POST.get("code", "").strip().upper()
     if not raw_code:
@@ -821,9 +1305,11 @@ def validate_promo_code(request):
 @require_POST
 def subscription_checkout(request):
     """Create a pending SubscriptionPayment (plan or SMS pack) and redirect to gateway."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
 
     pack_key = request.POST.get("sms_pack", "").strip()
     raw_promo = request.POST.get("promo_code", "").strip().upper()
@@ -900,7 +1386,7 @@ def subscription_checkout(request):
 @login_required
 def subscription_callback(request):
     """Verify gateway callback, mark payment paid, and extend atelier subscription."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
 
@@ -975,11 +1461,31 @@ def subscription_callback(request):
     return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
 
 
+def _parse_measurement(raw_value):
+    """Parse a Persian/ASCII decimal measurement in cm (0..999.9) or return None."""
+    if raw_value is None:
+        return None
+    cleaned = (
+        str(raw_value)
+        .translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫،", "01234567890123456789.."))
+        .strip()
+    )
+    if not cleaned:
+        return None
+    try:
+        val = Decimal(cleaned).quantize(Decimal("0.1"))
+    except (InvalidOperation, ValueError):
+        return None
+    if val < Decimal("0") or val > Decimal("999.9"):
+        return None
+    return val
+
+
 @login_required
 @require_POST
 def create_customer(request):
     """Create a customer and optional initial measurements from dashboard modal."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
     blocked = _require_active_subscription(request, atelier)
@@ -990,19 +1496,36 @@ def create_customer(request):
     phone = normalize_phone(request.POST.get("phone", ""))
     notes = request.POST.get("notes", "").strip()
 
-    if full_name and phone:
-        customer = Customer.objects.create(
-            atelier=atelier,
-            full_name=full_name,
-            phone=phone,
-            notes=notes,
-        )
-        measure_fields = {
-            f: request.POST.get(f) or None
-            for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
-        }
-        if any(measure_fields.values()) or notes:
-            Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+    if not full_name or not phone:
+        messages.error(request, "نام و شماره موبایل مشتری الزامی است.")
+        return redirect("atelier:dashboard")
+
+    owner_phones = {
+        normalize_phone(p)
+        for p in (atelier.phone, getattr(atelier.owner, "username", ""))
+        if p
+    }
+    if phone in owner_phones:
+        messages.error(request, "شماره موبایل خود مزون یا مدیر مزون را نمی‌توانید به‌عنوان مشتری همین مزون ثبت کنید.")
+        return redirect("atelier:dashboard")
+
+    if Customer.objects.filter(atelier=atelier, phone=phone).exists():
+        messages.error(request, "مشتری با این شماره موبایل قبلاً در مزون شما ثبت شده است.")
+        return redirect("atelier:dashboard")
+
+    customer = Customer.objects.create(
+        atelier=atelier,
+        full_name=full_name,
+        phone=phone,
+        notes=notes,
+    )
+    measure_fields = {
+        f: _parse_measurement(request.POST.get(f))
+        for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
+    }
+    if any(measure_fields.values()) or notes:
+        Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+    messages.success(request, f"پرونده مشتری «{customer.full_name}» ثبت شد.")
 
     return redirect("atelier:dashboard")
 
@@ -1033,7 +1556,7 @@ def _extract_valid_image(uploaded_file):
 @require_POST
 def create_order(request):
     """Create a new tailoring order from dashboard modal."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
     blocked = _require_active_subscription(request, atelier)
@@ -1083,7 +1606,7 @@ def create_order(request):
 @require_POST
 def edit_order(request, tracking_code):
     """Update an existing order's details, fitting slot, pricing, or notes via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1097,6 +1620,8 @@ def edit_order(request, tracking_code):
     delivery_date = parse_jalali_or_iso(request.POST.get("delivery_date", ""))
     if fitting_date and delivery_date and delivery_date < fitting_date:
         delivery_date = fitting_date
+    if order.fitting_date != fitting_date:
+        order.fitting_reminder_sent_at = None
     order.fitting_date = fitting_date
     order.delivery_date = delivery_date
 
@@ -1139,7 +1664,7 @@ def edit_order(request, tracking_code):
 @require_POST
 def delete_order(request, tracking_code):
     """Delete/cancel an order belonging to the user's atelier via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1151,7 +1676,7 @@ def delete_order(request, tracking_code):
 @login_required
 def order_print(request, tracking_code):
     """Render a clean, print-ready workshop job ticket for an order."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(
         Order.objects.select_related("customer"),
         tracking_code=tracking_code.upper(),
@@ -1169,12 +1694,16 @@ def order_print(request, tracking_code):
 @require_POST
 def update_order_status(request, tracking_code):
     """Advance an order strictly to its next sequential status via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
     new_status = request.POST.get("status", "")
+    is_fitting_branch = (
+        order.status == Order.Status.READY_FOR_FITTING
+        and new_status in {Order.Status.ALTERATION, Order.Status.DELIVERED}
+    )
     if order.next_status and new_status == order.next_status:
         order.status = new_status
         update_fields = ["status"]
@@ -1183,7 +1712,15 @@ def update_order_status(request, tracking_code):
             if ok:
                 order.last_fitting_sms_sent_at = timezone.now()
                 update_fields.append("last_fitting_sms_sent_at")
+        elif new_status == Order.Status.READY_FOR_DELIVERY:
+            ok, _ = _send_order_delivery_sms(request, atelier, order)
+            if ok:
+                order.last_delivery_sms_sent_at = timezone.now()
+                update_fields.append("last_delivery_sms_sent_at")
         order.save(update_fields=update_fields)
+    elif is_fitting_branch or (order.prev_status and new_status == order.prev_status):
+        order.status = new_status
+        order.save(update_fields=["status"])
 
     return _render_orders_mutation(request, atelier)
 
@@ -1192,7 +1729,7 @@ def update_order_status(request, tracking_code):
 @require_POST
 def record_order_payment(request, tracking_code):
     """Record a partial payment or full settlement for an order via HTMX."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1236,7 +1773,7 @@ def record_order_payment(request, tracking_code):
 @require_POST
 def send_fitting_sms_view(request, tracking_code):
     """Send or resend a 1-click fitting invitation SMS when an order is ready for fitting."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -1262,26 +1799,81 @@ def send_fitting_sms_view(request, tracking_code):
 
 
 @login_required
+@require_POST
+def send_delivery_sms_view(request, tracking_code):
+    """Send or resend a 1-click delivery-ready SMS when an order is ready for delivery."""
+    atelier = _get_user_atelier(request.user, request)
+    order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
+
+    if order.status != Order.Status.READY_FOR_DELIVERY:
+        return HttpResponse("")
+
+    ok, msg = _send_order_delivery_sms(request, atelier, order)
+    if ok:
+        order.last_delivery_sms_sent_at = timezone.now()
+        order.save(update_fields=["last_delivery_sms_sent_at"])
+
+    return render(
+        request,
+        "atelier/partials/fitting_sms_button.html",
+        {
+            "order": order,
+            "sms_just_sent": ok,
+            "sms_error": "" if ok else msg,
+        },
+    )
+
+
+@login_required
 def customer_detail(request, public_id):
     """Display and update a single customer's mannequin measurements and order history."""
-    atelier = _get_user_atelier(request.user)
+    atelier = _get_user_atelier(request.user, request)
     customer = get_object_or_404(Customer, public_id=public_id.upper(), atelier=atelier)
 
     if request.method == "POST":
         blocked = _require_active_subscription(request, atelier)
         if blocked:
             return blocked
+
+        full_name = request.POST.get("full_name", customer.full_name).strip()
+        raw_phone = request.POST.get("phone", customer.phone)
+        phone = normalize_phone(raw_phone)
         notes = request.POST.get("notes", "").strip()
+
+        if not full_name or not is_valid_iran_mobile(phone):
+            messages.error(request, "نام مشتری و شماره موبایل معتبر را وارد کنید.")
+            return redirect("atelier:customer_detail", public_id=customer.public_id)
+
+        owner_phones = {
+            normalize_phone(p)
+            for p in (atelier.phone, getattr(atelier.owner, "username", ""))
+            if p
+        }
+        if phone in owner_phones:
+            messages.error(request, "شماره موبایل خود مزون یا مدیر مزون را نمی‌توانید به‌عنوان مشتری همین مزون ثبت کنید.")
+            return redirect("atelier:customer_detail", public_id=customer.public_id)
+
+        if Customer.objects.filter(atelier=atelier, phone=phone).exclude(id=customer.id).exists():
+            messages.error(request, "مشتری دیگری با این شماره موبایل قبلاً در مزون شما ثبت شده است.")
+            return redirect("atelier:customer_detail", public_id=customer.public_id)
+
         measure_fields = {
-            f: request.POST.get(f) or None
+            f: _parse_measurement(request.POST.get(f))
             for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
         }
         Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+        customer.full_name = full_name
+        customer.phone = phone
         customer.notes = notes
-        customer.save(update_fields=["notes"])
+        customer.save(update_fields=["full_name", "phone", "notes"])
+        messages.success(request, "اطلاعات و اندازه‌های مشتری به‌روزرسانی شد.")
         return redirect("atelier:customer_detail", public_id=customer.public_id)
 
-    measurement = customer.measurements.first()
+    measurements_history = list(customer.measurements.all()[:10])
+    measurement = measurements_history[0] if measurements_history else None
     orders = customer.orders.all()
     return render(
         request,
@@ -1290,6 +1882,27 @@ def customer_detail(request, public_id):
             "atelier": atelier,
             "customer": customer,
             "measurement": measurement,
+            "measurements_history": measurements_history,
             "orders": orders,
         },
     )
+
+
+@login_required
+@require_POST
+def delete_customer(request, public_id):
+    """Safely delete a customer only if they have zero orders."""
+    atelier = _get_user_atelier(request.user, request)
+    customer = get_object_or_404(Customer, public_id=public_id.upper(), atelier=atelier)
+    blocked = _require_active_subscription(request, atelier)
+    if blocked:
+        return blocked
+
+    if customer.orders.exists():
+        messages.error(request, "برای این مشتری سفارش ثبت شده است و امکان حذف پرونده وجود ندارد.")
+        return redirect("atelier:customer_detail", public_id=customer.public_id)
+
+    name = customer.full_name
+    customer.delete()
+    messages.success(request, f"پرونده مشتری «{name}» حذف شد.")
+    return redirect("atelier:customers_page")
