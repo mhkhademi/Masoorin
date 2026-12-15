@@ -60,7 +60,7 @@
         {% if unpaid_orders %}
         <div style="display:flex;flex-direction:column;gap:10px;">
             {% for o in unpaid_orders %}
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border-subtle);border-radius:12px;">
+            <div class="finance-row">
                 <div>
                     <div style="font-weight:700;font-size:14px;">
                         <a href="{% url 'atelier:customer_detail' o.customer.public_id %}" style="color:inherit;text-decoration:none;">{{ o.customer.full_name }}</a>
@@ -70,7 +70,7 @@
                         کد <span dir="ltr">{{ o.tracking_code }}</span> · کل: {{ o.total_price|toman }} · پرداخت‌شده: {{ o.deposit|toman }} تومان
                     </div>
                 </div>
-                <div style="text-align:left;">
+                <div class="finance-row-side">
                     <div style="font-weight:700;font-size:14px;color:var(--gold);">مانده: {{ o.remaining_balance|toman }} تومان</div>
                     <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">{{ o.get_status_display }}</div>
                 </div>

@@ -1989,7 +1989,9 @@ textarea.m-input {
         padding: 14px;
     }
     .stat-value {
-        font-size: 21px;
+        font-size: clamp(16px, 4.4vw, 21px);
+        word-break: break-word;
+        overflow-wrap: anywhere;
     }
     .order-card {
         padding: 16px;
@@ -2015,6 +2017,101 @@ textarea.m-input {
     .modal-grid-2, .modal-grid-3 {
         grid-template-columns: 1fr 1fr;
     }
+    .settings-form .modal-grid-2 {
+        grid-template-columns: 1fr;
+    }
+    .customers-toolbar .search-box {
+        width: 100%;
+        flex-basis: 100%;
+    }
+    .filter-pills {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+    .filter-pills::-webkit-scrollbar {
+        display: none;
+    }
+    .filter-pill {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+    .promo-input-wrap {
+        width: 100%;
+    }
+    .promo-input-wrap .m-input {
+        flex: 1;
+        min-width: 0;
+        width: auto !important;
+    }
+    .sub-history-row {
+        grid-template-columns: 1fr auto;
+    }
+    .finance-row-side {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        text-align: right !important;
+        padding-top: 6px;
+        border-top: 1px dashed var(--border-subtle);
+    }
+    .team-member-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+.settings-check-pill {
+    align-items: flex-start;
+}
+.settings-check-box {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+.promo-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.sub-history-ref {
+    font-size: 12px;
+    color: var(--text-muted);
+    direction: ltr;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+.finance-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+}
+.finance-row-side {
+    text-align: left;
+}
+.team-member-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+}
+.team-member-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
 }
 
 /* Orders Filter Button & Collapsible Drawer */

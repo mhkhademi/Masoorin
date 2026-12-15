@@ -324,4 +324,18 @@
     .profile-identity-grid {
         grid-template-columns: 1fr;
     }
+    .profile-header-actions {
+        width: 100%;
+    }
+    .profile-header-actions .btn,
+    .profile-header-actions form {
+        flex: 1;
+        text-align: center;
+    }
+    .profile-header-actions form .btn {
+        width: 100%;
+    }
+    .m-box {
+        min-width: 0;
+    }
 }
