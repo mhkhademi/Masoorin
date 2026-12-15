@@ -76,7 +76,7 @@
         </div>
         <form hx-post="{% url 'atelier:hq_marketing_banner_create' %}"
               hx-target="#hq-stage"
-              hx-swap="innerHTML"
+              hx-swap="innerHTML show:none"
               style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border-subtle);">
             {% csrf_token %}
             <div class="modal-grid-2">
@@ -108,11 +108,11 @@
                         <div class="hq-entity-sub">{{ b.message }}</div>
                     </div>
                     <div style="display:flex;gap:6px;">
-                        <form hx-post="{% url 'atelier:hq_marketing_banner_toggle' b.id %}" hx-target="#hq-stage" hx-swap="innerHTML" style="margin:0;">
+                        <form hx-post="{% url 'atelier:hq_marketing_banner_toggle' b.id %}" hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
                             {% csrf_token %}
                             <button type="submit" class="hq-mini-btn">{% if b.is_active %}توقف{% else %}فعال{% endif %}</button>
                         </form>
-                        <form hx-post="{% url 'atelier:hq_marketing_banner_delete' b.id %}" hx-target="#hq-stage" hx-swap="innerHTML" style="margin:0;">
+                        <form hx-post="{% url 'atelier:hq_marketing_banner_delete' b.id %}" hx-target="#hq-stage" hx-swap="innerHTML show:none" style="margin:0;">
                             {% csrf_token %}
                             <button type="submit" class="hq-mini-btn is-danger">حذف</button>
                         </form>
@@ -133,7 +133,7 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
             <input type="text" id="mkt-ref-code" class="m-input" dir="ltr" style="flex:1;min-width:180px;" placeholder="کد کمپین یا معرف (مثلاً: hamedan-bouali یا A-1E1CC170)" oninput="buildCampaignLink()">
-            <button type="button" class="btn btn-outline" onclick="copyCampaignLink()">کپی لینک</button>
+            <button type="button" id="mkt-copy-btn" class="btn btn-outline" onclick="copyCampaignLink()">کپی لینک</button>
         </div>
         <div id="mkt-ref-preview" class="hq-td-sub" dir="ltr" style="padding:10px 12px;border:1px dashed var(--border-strong);border-radius:10px;word-break:break-all;">
             {{ base_register_url }}?ref=hamedan-bouali
@@ -331,7 +331,13 @@ function buildCampaignLink() {
 }
 function copyCampaignLink() {
     const prev = document.getElementById('mkt-ref-preview');
+    const btn = document.getElementById('mkt-copy-btn');
     if (!prev || !navigator.clipboard) return;
-    navigator.clipboard.writeText(prev.textContent.trim());
+    navigator.clipboard.writeText(prev.textContent.trim()).then(() => {
+        if (btn) {
+            btn.textContent = 'کپی شد ✓';
+            setTimeout(() => { btn.textContent = 'کپی لینک'; }, 2000);
+        }
+    });
 }
 </script>
