@@ -27,6 +27,22 @@
     </div>
 </section>
 
+{% if hq_waiting_payments > 0 %}
+<div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:0;">
+    <span><strong>{{ hq_waiting_payments }} فیش کارت‌به‌کارت</strong> در صف بررسی و تایید شماست.</span>
+    <button type="button"
+            class="btn btn-gold"
+            style="padding:6px 14px;font-size:12.5px;"
+            hx-get="{% url 'atelier:hq_home' %}?tab=payments&status=waiting_review"
+            hx-target="#hq-stage"
+            hx-swap="innerHTML"
+            hx-push-url="true"
+            onclick="setHqNav(document.querySelectorAll('#hq-nav .hq-nav-btn')[2])">
+        بررسی و تایید فیش‌ها ←
+    </button>
+</div>
+{% endif %}
+
 <section class="hq-kpi-grid">
     <div class="hq-kpi-card is-accent">
         <div class="hq-kpi-top">

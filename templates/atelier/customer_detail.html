@@ -4,6 +4,7 @@
 {% block title %}{{ customer.full_name }} | پرونده مشتری{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <link rel="stylesheet" href="{% static 'css/customer_detail.css' %}">
 {% endblock %}
 
@@ -21,6 +22,7 @@
         </div>
     </div>
     <div class="profile-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-gold" onclick="openNewOrderForCustomer()">+ ثبت سفارش جدید</button>
         <a href="tel:{{ customer.phone }}" class="btn btn-outline">تماس با مشتری</a>
         {% if not orders %}
         <form method="post" action="{% url 'atelier:delete_customer' customer.public_id %}" style="margin:0;" onsubmit="return confirm('آیا از حذف پرونده مشتری «{{ customer.full_name }}» مطمئن هستید؟');">
@@ -183,5 +185,12 @@ function focusP(zone, label) {
     const inp = document.querySelector(`input[name="${zone}"]`);
     if (inp) { inp.focus(); hlZone(zone, label, inp.value); }
 }
+function openNewOrderForCustomer() {
+    openModal('modal-order');
+    const garmentInp = document.getElementById('new-order-garment-input');
+    if (garmentInp) garmentInp.focus();
+}
 </script>
+{% include "atelier/partials/new_order_modal.html" with fixed_customer=customer next_url=request.path %}
+<script src="{% static 'js/jalali-picker.js' %}"></script>
 {% endblock %}

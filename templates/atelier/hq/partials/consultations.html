@@ -87,6 +87,14 @@
                     </button>
                 </div>
             </div>
+            <form hx-post="{% url 'atelier:hq_consultation_save_note' item.id %}"
+                  hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                  hx-target="#hq-stage"
+                  hx-swap="innerHTML show:none"
+                  style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-subtle);">
+                <input type="text" name="admin_notes" value="{{ item.admin_notes }}" class="m-input" style="flex:1;min-width:180px;padding:7px 10px;font-size:12.5px;" placeholder="یادداشت پیگیری (مثلاً: پاسخ نداد، فردا زنگ بزنم...)">
+                <button type="submit" class="hq-mini-btn">ذخیره یادداشت</button>
+            </form>
         </article>
         {% endfor %}
     </div>

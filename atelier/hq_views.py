@@ -1,10 +1,14 @@
+import csv
+import io
+import json
 import secrets
 from datetime import datetime, time, timedelta
 from functools import wraps
 
 from django.conf import settings
+from django.core.management import call_command
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Max, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,11 +26,29 @@ from .models import (
     MarketingContactList,
     OTPCode,
     Order,
+    PlatformSettings,
     PromoCode,
     SubscriptionPayment,
 )
-from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms
-from .templatetags.jalali_tags import parse_jalali_or_iso
+from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms, send_subscription_sms
+from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
+
+
+_JALALI_MONTHS = (
+    "",
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+)
 
 
 def _parse_int(raw_val, default=0):
@@ -59,6 +81,9 @@ def _hq_shell_badges():
         "hq_total_ateliers": Atelier.objects.count(),
         "hq_pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
         "hq_active_promos": PromoCode.objects.filter(is_active=True).count(),
+        "hq_waiting_payments": SubscriptionPayment.objects.filter(
+            status=SubscriptionPayment.Status.WAITING_REVIEW
+        ).count(),
     }
 
 
@@ -246,6 +271,33 @@ def _build_payments_context(request):
         pct = round((amt / total_paid) * 100) if total_paid else 0
         rev_sources.append({"label": SUBSCRIPTION_PLANS[pkey]["name"], "amount": amt, "percent": pct})
     pack_pct = round((pack_rev / total_paid) * 100) if total_paid else 0
+
+    # Last 6 Jalali months revenue trend
+    today = timezone.localdate()
+    jy_cur, jm_cur, _ = gregorian_to_jalali(today.year, today.month, today.day)
+    month_keys = []
+    for _ in range(6):
+        month_keys.append((jy_cur, jm_cur))
+        jm_cur -= 1
+        if jm_cur == 0:
+            jm_cur = 12
+            jy_cur -= 1
+    m_buckets = {
+        k: {"label": f"{_JALALI_MONTHS[k[1]]} {k[0]}", "count": 0, "amount": 0}
+        for k in month_keys
+    }
+    for amt, paid_dt in paid_qs.filter(paid_at__isnull=False).values_list("amount", "paid_at"):
+        local_d = timezone.localtime(paid_dt).date()
+        jy, jm, _ = gregorian_to_jalali(local_d.year, local_d.month, local_d.day)
+        if (jy, jm) in m_buckets:
+            m_buckets[(jy, jm)]["count"] += 1
+            m_buckets[(jy, jm)]["amount"] += amt or 0
+    max_month_amt = max((b["amount"] for b in m_buckets.values()), default=0)
+    monthly_revenue = []
+    for k in reversed(month_keys):
+        b = m_buckets[k]
+        b["percent"] = round((b["amount"] / max_month_amt) * 100) if max_month_amt else 0
+        monthly_revenue.append(b)
     rev_sources.append({"label": "بسته‌های پیامکی", "amount": pack_rev, "percent": pack_pct})
 
     return {
@@ -265,6 +317,7 @@ def _build_payments_context(request):
             "failed_count": failed_count,
         },
         "rev_sources": rev_sources,
+        "monthly_revenue": monthly_revenue,
         "recent_ateliers": Atelier.objects.order_by("-created_at")[:15],
         "plans_list": list(SUBSCRIPTION_PLANS.values()),
         "packs_list": list(SMS_PACKS.values()),
@@ -324,6 +377,7 @@ def _build_system_context():
         "gateway_name": get_active_gateway_name(),
         "sms_provider": getattr(settings, "SMS_PROVIDER", "") or "dev-console",
         "debug_mode": settings.DEBUG,
+        "card_settings": PlatformSettings.get_solo(),
     }
 
 
@@ -460,11 +514,16 @@ def _build_marketing_context(request):
     campaigns = list(MarketingCampaign.objects.select_related("contact_list").all()[:20])
     total_custom_contacts = MarketingContact.objects.count()
 
-    # Growth Funnel & Hot Trial Leads
+    # Growth Funnel, Hot Trial Leads & Churn Risk
+    now = timezone.now()
+    seven_days_ago = now - timedelta(days=7)
+    fourteen_days_ago = now - timedelta(days=14)
     ateliers = list(
-        Atelier.objects.annotate(orders_count=Count("orders"), referrals_count=Count("referrals")).order_by(
-            "-created_at"
-        )
+        Atelier.objects.annotate(
+            orders_count=Count("orders"),
+            referrals_count=Count("referrals"),
+            last_order_at=Max("orders__created_at"),
+        ).order_by("-created_at")
     )
     total_consults = ConsultationRequest.objects.count()
     total_ateliers = len(ateliers)
@@ -477,6 +536,21 @@ def _build_marketing_context(request):
         key=lambda a: (a.days_remaining <= 5, a.orders_count),
         reverse=True,
     )[:8]
+
+    churn_risk_ateliers = []
+    for a in ateliers:
+        if not a.is_active:
+            continue
+        reason = ""
+        if a.plan != Atelier.Plan.TRIAL and a.has_active_subscription and a.days_remaining <= 7:
+            reason = f"انقضای اشتراک تا {a.days_remaining} روز دیگر"
+        elif a.has_active_subscription and a.created_at <= seven_days_ago and (
+            a.last_order_at is None or a.last_order_at <= fourteen_days_ago
+        ):
+            reason = "بدون سفارش جدید در ۱۴ روز اخیر"
+        if reason:
+            churn_risk_ateliers.append({"atelier": a, "reason": reason})
+    churn_risk_ateliers = churn_risk_ateliers[:8]
 
     # Channel Attribution (acquisition_source)
     channel_map = {}
@@ -518,6 +592,7 @@ def _build_marketing_context(request):
             "conversion_pct": conversion_pct,
         },
         "hot_trials": hot_trials,
+        "churn_risk_ateliers": churn_risk_ateliers,
         "channels": channels,
         "top_referrers": top_referrers,
         "banners": banners,
@@ -550,7 +625,13 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
 
     partial = f"atelier/hq/partials/{tab}.html"
     if request.headers.get("HX-Request"):
-        return render(request, partial, ctx)
+        resp = render(request, partial, ctx)
+        toast_msg = (extra_ctx or {}).get("hq_error") or (extra_ctx or {}).get("hq_flash")
+        if toast_msg:
+            resp["HX-Trigger"] = json.dumps(
+                {"masoorinToast": {"message": toast_msg, "isError": bool((extra_ctx or {}).get("hq_error"))}}
+            )
+        return resp
     ctx["tab_template"] = partial
     return render(request, "atelier/hq/base_hq.html", ctx)
 
@@ -629,7 +710,10 @@ def hq_atelier_update(request, public_id):
 
         atelier.save()
 
-    return _render_hq_tab(request, "ateliers", {"hq_flash": f"تغییرات مزون «{atelier.name}» ذخیره شد."})
+    flash = f"تغییرات مزون «{atelier.name}» ذخیره شد."
+    if request.POST.get("return_to") == "detail":
+        return hq_atelier_detail(request, atelier.public_id, extra_ctx={"hq_flash": flash})
+    return _render_hq_tab(request, "ateliers", {"hq_flash": flash})
 
 
 @_superuser_required
@@ -653,8 +737,8 @@ def hq_atelier_search(request):
 
 
 @_superuser_required
-def hq_atelier_detail(request, public_id):
-    """Show comprehensive administrative profile, activity metrics, and payments for one atelier."""
+def hq_atelier_detail(request, public_id, extra_ctx=None):
+    """Show comprehensive administrative profile, activity metrics, team, notes, and controls for one atelier."""
     atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
     orders_qs = Order.objects.filter(atelier=atelier)
     orders_agg = orders_qs.aggregate(total_val=Sum("total_price"), total_dep=Sum("deposit"))
@@ -671,11 +755,14 @@ def hq_atelier_detail(request, public_id):
     )
     last_order = orders_qs.order_by("-created_at").first()
     last_sms_order = orders_qs.filter(last_fitting_sms_sent_at__isnull=False).order_by("-last_fitting_sms_sent_at").first()
+    team_members = atelier.members.select_related("user").all()
 
     ctx = {
         "active_tab": "ateliers",
         **_hq_shell_badges(),
         "item": atelier,
+        "plan_choices": Atelier.Plan.choices,
+        "team_members": team_members,
         "customers_count": Customer.objects.filter(atelier=atelier).count(),
         "orders_count": orders_qs.count(),
         "active_orders_count": orders_qs.exclude(status=Order.Status.DELIVERED).count(),
@@ -687,11 +774,53 @@ def hq_atelier_detail(request, public_id):
         "last_order_at": last_order.created_at if last_order else None,
         "last_sms_at": last_sms_order.last_fitting_sms_sent_at if last_sms_order else None,
     }
+    if extra_ctx:
+        ctx.update(extra_ctx)
     partial = "atelier/hq/partials/atelier_detail.html"
     if request.headers.get("HX-Request"):
-        return render(request, partial, ctx)
+        resp = render(request, partial, ctx)
+        toast_msg = (extra_ctx or {}).get("hq_error") or (extra_ctx or {}).get("hq_flash")
+        if toast_msg:
+            resp["HX-Trigger"] = json.dumps(
+                {"masoorinToast": {"message": toast_msg, "isError": bool((extra_ctx or {}).get("hq_error"))}}
+            )
+        return resp
     ctx["tab_template"] = partial
     return render(request, "atelier/hq/base_hq.html", ctx)
+
+
+@_superuser_required
+@require_POST
+def hq_atelier_save_notes(request, public_id):
+    """Save internal founder-only notes for an atelier."""
+    atelier = get_object_or_404(Atelier, public_id=public_id.upper())
+    atelier.admin_notes = request.POST.get("admin_notes", "").strip()
+    atelier.save(update_fields=["admin_notes"])
+    return hq_atelier_detail(request, atelier.public_id, extra_ctx={"hq_flash": "یادداشت خصوصی مدیریت ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_atelier_reset_password(request, public_id):
+    """Set a new temporary password for an atelier owner from HQ support."""
+    atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
+    new_pw = request.POST.get("new_password", "").strip()
+    if len(new_pw) < 6:
+        return hq_atelier_detail(
+            request,
+            atelier.public_id,
+            extra_ctx={"hq_error": "رمز عبور جدید باید حداقل ۶ کاراکتر باشد."},
+        )
+    atelier.owner.set_password(new_pw)
+    atelier.owner.save(update_fields=["password"])
+    return hq_atelier_detail(
+        request,
+        atelier.public_id,
+        extra_ctx={
+            "hq_flash": f"رمز عبور جدید برای مالک «{atelier.name}» ثبت شد.",
+            "new_temp_password": new_pw,
+        },
+    )
 
 
 def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
@@ -701,6 +830,9 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
     if payment.sms_pack_count > 0:
         atelier.extra_sms_balance += payment.sms_pack_count
         atelier.save(update_fields=["extra_sms_balance"])
+        sms_plan_label = f"بسته {payment.sms_pack_count} پیامک دائمی"
+        sms_cycle_label = "بدون انقضا"
+        sms_expires_label = "دائمی (بدون انقضا)"
     else:
         days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
         if payment.is_upgrade:
@@ -710,9 +842,12 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
             atelier.subscription_ends_at = base + timedelta(days=days)
         atelier.plan = payment.plan
         atelier.save(update_fields=["plan", "subscription_ends_at"])
+        sms_plan_label = payment.get_plan_display()
+        sms_cycle_label = payment.get_billing_cycle_display()
+        sms_expires_label = to_jalali(atelier.subscription_ends_at)
 
     payment.status = SubscriptionPayment.Status.PAID
-    payment.ref_id = ref_id or payment.ref_id or f"MANUAL-{secrets.token_hex(3).upper()}"
+    payment.ref_id = ref_id or payment.ref_id or payment.receipt_note or f"MANUAL-{secrets.token_hex(3).upper()}"
     payment.paid_at = now
     payment.save(update_fields=["status", "ref_id", "paid_at"])
 
@@ -721,11 +856,21 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
         promo.used_count += 1
         promo.save(update_fields=["used_count"])
 
+    send_subscription_sms(
+        atelier.phone,
+        atelier.name,
+        sms_plan_label,
+        sms_cycle_label,
+        payment.amount,
+        sms_expires_label,
+        payment.ref_id,
+    )
+
 
 @_superuser_required
 @require_POST
 def hq_payment_approve(request, payment_id):
-    """Manually approve a pending/failed payment (e.g. card-to-card receipt)."""
+    """Manually approve a pending/waiting_review/failed payment (e.g. card-to-card receipt)."""
     with transaction.atomic():
         payment = get_object_or_404(
             SubscriptionPayment.objects.select_for_update(), id=payment_id
@@ -734,6 +879,193 @@ def hq_payment_approve(request, payment_id):
             ref_id = request.POST.get("ref_id", "").strip()
             _apply_paid_payment(payment, ref_id)
     return _render_hq_tab(request, "payments", {"hq_flash": "پرداخت تایید و اشتراک/بسته مزون فعال شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_payment_reject(request, payment_id):
+    """Reject a submitted card-to-card receipt."""
+    payment = get_object_or_404(SubscriptionPayment, id=payment_id)
+    if payment.status != SubscriptionPayment.Status.PAID:
+        payment.status = SubscriptionPayment.Status.FAILED
+        payment.save(update_fields=["status"])
+    return _render_hq_tab(request, "payments", {"hq_flash": "فیش پرداخت رد شد و وضعیت به ناموفق تغییر یافت."})
+
+
+@_superuser_required
+@require_POST
+def hq_save_card_settings(request):
+    """Save destination bank card and admin SMS notification phone from HQ."""
+    card_raw = normalize_phone(request.POST.get("card_number", "")).replace("-", "").replace(" ", "")
+    card_digits = "".join(ch for ch in card_raw if ch.isdigit())
+    holder = request.POST.get("card_holder_name", "").strip()
+    bank = request.POST.get("bank_name", "").strip()
+    admin_phone = normalize_phone(request.POST.get("admin_notify_phone", ""))
+
+    if card_digits and len(card_digits) != 16:
+        return _render_hq_tab(request, "system", {"hq_error": "شماره کارت باید دقیقاً ۱۶ رقم باشد."})
+    if admin_phone and not is_valid_iran_mobile(admin_phone):
+        return _render_hq_tab(request, "system", {"hq_error": "شماره موبایل مدیر معتبر نیست (مثال: 09123456789)."})
+
+    cfg = PlatformSettings.get_solo()
+    cfg.card_number = card_digits
+    cfg.card_holder_name = holder
+    cfg.bank_name = bank
+    cfg.admin_notify_phone = admin_phone
+    cfg.save(update_fields=["card_number", "card_holder_name", "bank_name", "admin_notify_phone", "updated_at"])
+    return _render_hq_tab(request, "system", {"hq_flash": "تنظیمات کارت‌به‌کارت و شماره اطلاع‌رسانی مدیر ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_test_sms(request):
+    """Send a single test SMS from HQ System tab to verify provider connectivity."""
+    phone = normalize_phone(request.POST.get("phone", ""))
+    if not is_valid_iran_mobile(phone):
+        return _render_hq_tab(request, "system", {"hq_error": "شماره موبایل معتبر نیست (مثال: 09123456789)."})
+
+    ok, detail = send_marketing_sms(phone, "این یک پیامک تست از پنل مدیریت کل ماسورین است.")
+    if ok:
+        mode_note = " (حالت کنسول توسعه)" if detail == "dev" else ""
+        return _render_hq_tab(request, "system", {"hq_flash": f"پیامک تست به {phone} ارسال شد{mode_note}."})
+    return _render_hq_tab(request, "system", {"hq_error": f"خطا در ارسال پیامک تست: {detail}"})
+
+
+@_superuser_required
+@require_POST
+def hq_run_reminders(request):
+    """Preview (dry-run) or execute fitting/expiry reminder management commands from HQ."""
+    kind = request.POST.get("kind", "").strip()
+    is_dry = request.POST.get("dry_run") == "1"
+    buf = io.StringIO()
+
+    if kind == "fitting":
+        base_url = request.build_absolute_uri("/").rstrip("/")
+        call_command("send_fitting_reminders", dry_run=is_dry, base_url=base_url, stdout=buf)
+        label = "یادآور نوبت پرو فردا"
+    elif kind == "expiry":
+        call_command("send_expiry_reminders", dry_run=is_dry, stdout=buf)
+        label = "یادآور انقضای اشتراک"
+    else:
+        return _render_hq_tab(request, "system", {"hq_error": "نوع یادآور معتبر نیست."})
+
+    output = buf.getvalue().strip() or "اجرا شد."
+    mode_label = "پیش‌نمایش صف (بدون ارسال)" if is_dry else "اجرای واقعی"
+    return _render_hq_tab(
+        request,
+        "system",
+        {
+            "hq_flash": f"{label} ({mode_label}) انجام شد.",
+            "reminder_output": output,
+        },
+    )
+
+
+@_superuser_required
+@require_POST
+def hq_consultation_save_note(request, req_id):
+    """Save internal follow-up note on a consultation lead."""
+    req_obj = get_object_or_404(ConsultationRequest, id=req_id)
+    req_obj.admin_notes = request.POST.get("admin_notes", "").strip()[:250]
+    req_obj.save(update_fields=["admin_notes"])
+    return _render_hq_tab(request, "consultations", {"hq_flash": "یادداشت پیگیری ذخیره شد."})
+
+
+@_superuser_required
+def hq_export_payments_csv(request):
+    """Export platform SubscriptionPayment records as UTF-8 BOM CSV."""
+    qs = SubscriptionPayment.objects.select_related("atelier", "promo_code").order_by("-created_at")
+    resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    resp["Content-Disposition"] = 'attachment; filename="masoorin-hq-payments.csv"'
+    resp.write("\ufeff")
+    writer = csv.writer(resp)
+    writer.writerow(
+        [
+            "کد مزون",
+            "نام مزون",
+            "موبایل",
+            "عنوان",
+            "دوره",
+            "مبلغ (تومان)",
+            "تخفیف (تومان)",
+            "کد تخفیف",
+            "درگاه",
+            "کد پیگیری",
+            "وضعیت",
+            "تاریخ ثبت",
+        ]
+    )
+    for p in qs:
+        item_title = f"بسته {p.sms_pack_count} پیامک" if p.sms_pack_count > 0 else p.get_plan_display()
+        writer.writerow(
+            [
+                p.atelier.public_id,
+                p.atelier.name,
+                p.atelier.phone,
+                item_title,
+                "بدون انقضا" if p.sms_pack_count > 0 else p.get_billing_cycle_display(),
+                p.amount,
+                p.discount_amount,
+                p.promo_code.code if p.promo_code else "",
+                p.gateway,
+                p.ref_id or p.receipt_note or p.authority,
+                p.get_status_display(),
+                to_jalali(p.created_at),
+            ]
+        )
+    return resp
+
+
+@_superuser_required
+def hq_export_ateliers_csv(request):
+    """Export platform Atelier directory and activity metrics as UTF-8 BOM CSV."""
+    qs = (
+        Atelier.objects.select_related("owner")
+        .annotate(orders_count=Count("orders", distinct=True), customers_count=Count("customers", distinct=True))
+        .order_by("-created_at")
+    )
+    resp = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    resp["Content-Disposition"] = 'attachment; filename="masoorin-hq-ateliers.csv"'
+    resp.write("\ufeff")
+    writer = csv.writer(resp)
+    writer.writerow(
+        [
+            "کد مزون",
+            "نام مزون",
+            "مالک",
+            "موبایل",
+            "استان",
+            "پلن",
+            "فعال",
+            "روز باقی‌مانده",
+            "پیامک ماه",
+            "بسته دائمی",
+            "تعداد سفارش",
+            "تعداد مشتری",
+            "منبع جذب",
+            "تاریخ عضویت",
+        ]
+    )
+    for a in qs:
+        writer.writerow(
+            [
+                a.public_id,
+                a.name,
+                a.owner.first_name or a.owner.username,
+                a.phone,
+                a.get_province_display() if a.province else "",
+                a.get_plan_display(),
+                "بله" if a.is_active else "خیر",
+                a.days_remaining,
+                f"{a.current_sms_used}/{a.sms_quota}",
+                a.extra_sms_balance,
+                a.orders_count,
+                a.customers_count,
+                a.acquisition_source,
+                to_jalali(a.created_at),
+            ]
+        )
+    return resp
 
 
 @_superuser_required

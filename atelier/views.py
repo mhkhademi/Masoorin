@@ -1,18 +1,23 @@
 import csv
+import json
+import os
 import random
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 from django.contrib import messages
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from .ratelimit import check_rate_limit, format_wait_fa, get_client_ip, reset_rate_limit
 from .gateways import (
     SMS_PACKS,
     SUBSCRIPTION_PLANS,
@@ -31,12 +36,14 @@ from .models import (
     Measurement,
     OTPCode,
     Order,
+    PlatformSettings,
     PromoCode,
     SubscriptionPayment,
 )
 from .sms import (
     is_valid_iran_mobile,
     normalize_phone,
+    send_admin_payment_alert_sms,
     send_delivery_ready_sms,
     send_fitting_sms,
     send_otp_sms,
@@ -75,6 +82,7 @@ def robots_txt(request):
         "Disallow: /admin/",
         "Disallow: /track/",
         "Disallow: /auth/",
+        "Disallow: /pwa-start/",
         f"Sitemap: {sitemap_url}",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
@@ -100,13 +108,151 @@ def sitemap_xml(request):
     return HttpResponse(xml, content_type="application/xml; charset=utf-8")
 
 
+def custom_404(request, exception=None):
+    """Render branded Persian 404 page."""
+    return render(request, "404.html", status=404)
+
+
+def custom_500(request):
+    """Render branded Persian 500 page without touching DB/session context."""
+    return render(request, "500.html", status=500)
+
+
+def pwa_start(request):
+    """Route installed PWA launches to dashboard when signed in, else landing."""
+    if request.user.is_authenticated:
+        return redirect("atelier:dashboard")
+    return redirect("atelier:landing")
+
+
+def manifest_json(request):
+    """Serve Web App Manifest for installing Masoorin as a standalone PWA."""
+    payload = {
+        "name": "ماسورین | مدیریت هوشمند مزون و خیاطی",
+        "short_name": "ماسورین",
+        "description": "نرم‌افزار ابری و موبایلی مدیریت مزون، اندازه‌های مشتری، نوبت پرو و پیامک خودکار",
+        "start_url": reverse("atelier:pwa_start"),
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "dir": "rtl",
+        "lang": "fa-IR",
+        "background_color": "#140b0f",
+        "theme_color": "#5b1627",
+        "icons": [
+            {
+                "src": static("images/icon-192.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": static("images/logo.png"),
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+        ],
+    }
+    return JsonResponse(payload, content_type="application/manifest+json; charset=utf-8")
+
+
+def service_worker(request):
+    """Serve root-scoped Service Worker for Masoorin PWA."""
+    js = """const CACHE_NAME = 'masoorin-pwa-v1';
+const STATIC_PREFIX = '/static/';
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/track/') || url.pathname.startsWith('/hq/') || url.pathname.startsWith('/admin/')) {
+    return;
+  }
+
+  if (url.pathname.startsWith(STATIC_PREFIX)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkFetch = fetch(req).then((res) => {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          }).catch(() => cached);
+          return cached || networkFetch;
+        })
+      )
+    );
+    return;
+  }
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req).catch(() =>
+        new Response(
+          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>body{font-family:Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.8;opacity:.85;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 20px;font-weight:700;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
+          { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        )
+      )
+    );
+  }
+});
+"""
+    resp = HttpResponse(js, content_type="application/javascript; charset=utf-8")
+    resp["Cache-Control"] = "no-cache"
+    return resp
+
+
+def _check_otp_send_limit(request, purpose: str, phone: str) -> str | None:
+    """Return Persian error message if OTP sending exceeds cooldown or hourly/IP limits."""
+    ip = get_client_ip(request)
+    ok_ip, wait_ip = check_rate_limit("otp_ip", ip, limit=10, window_seconds=900)
+    if not ok_ip:
+        return f"تعداد درخواست‌های شما زیاد است. لطفاً {format_wait_fa(wait_ip)} دیگر تلاش کنید."
+
+    ok_cool, wait_cool = check_rate_limit(f"otp_cool:{purpose}", phone, limit=1, window_seconds=60)
+    if not ok_cool:
+        return f"کد تایید به‌تازگی ارسال شده است. لطفاً {format_wait_fa(wait_cool)} صبر کنید."
+
+    ok_hour, wait_hour = check_rate_limit(f"otp_hour:{purpose}", phone, limit=5, window_seconds=3600)
+    if not ok_hour:
+        return f"سقف ارسال کد برای این شماره تکمیل شده است. لطفاً {format_wait_fa(wait_hour)} دیگر تلاش کنید."
+    return None
+
+
 @require_POST
 def request_consultation(request):
     """Save a callback phone number submitted from the landing page via HTMX."""
+    ip = get_client_ip(request)
+    ok_ip, wait_ip = check_rate_limit("consult_ip", ip, limit=5, window_seconds=900)
+    if not ok_ip:
+        return HttpResponse(
+            f'<div class="consult-msg consult-error">تعداد درخواست‌های شما زیاد است. لطفاً {format_wait_fa(wait_ip)} دیگر تلاش کنید.</div>'
+        )
+
     phone = normalize_phone(request.POST.get("phone", ""))
     if not is_valid_iran_mobile(phone):
         return HttpResponse(
             '<div class="consult-msg consult-error">لطفاً یک شماره موبایل معتبر وارد کنید (مثلاً 09123456789).</div>'
+        )
+
+    ok_phone, wait_phone = check_rate_limit("consult_phone", phone, limit=2, window_seconds=3600)
+    if not ok_phone:
+        return HttpResponse(
+            f'<div class="consult-msg consult-error">درخواست مشاوره برای این شماره قبلاً ثبت شده است. لطفاً {format_wait_fa(wait_phone)} دیگر تلاش کنید.</div>'
         )
 
     ConsultationRequest.objects.create(
@@ -136,6 +282,13 @@ def auth_page(request, default_tab="login"):
 @require_POST
 def login_submit(request):
     """Authenticate an atelier owner via mobile number (or admin username) and password (HTMX)."""
+    ip = get_client_ip(request)
+    ok_ip, wait_ip = check_rate_limit("login_ip", ip, limit=12, window_seconds=300)
+    if not ok_ip:
+        return HttpResponse(
+            f'<div class="auth-alert auth-alert-error">تلاش‌های ناموفق زیاد بوده است. لطفاً {format_wait_fa(wait_ip)} دیگر تلاش کنید.</div>'
+        )
+
     raw_identifier = request.POST.get("phone", "").strip()
     phone = normalize_phone(raw_identifier)
     password = request.POST.get("password", "")
@@ -157,6 +310,7 @@ def login_submit(request):
             '<div class="auth-alert auth-alert-error">لطفاً شماره موبایل معتبر خود را وارد کنید.</div>'
         )
 
+    reset_rate_limit("login_ip", ip)
     login(request, user)
     resp = HttpResponse("")
     resp["HX-Redirect"] = "/dashboard/"
@@ -190,6 +344,10 @@ def register_send_otp(request):
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">این شماره موبایل قبلاً ثبت‌نام کرده است. از تب ورود استفاده کنید.</div>'
         )
+
+    limit_err = _check_otp_send_limit(request, "register", phone)
+    if limit_err:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{limit_err}</div>')
 
     code = f"{random.randint(10000, 99999)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False).update(is_used=True)
@@ -235,6 +393,12 @@ def register_verify_otp(request):
 
     if otp.code != code_input:
         otp.attempts += 1
+        if otp.attempts >= 5:
+            otp.is_used = True
+            otp.save(update_fields=["attempts", "is_used"])
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+            )
         otp.save(update_fields=["attempts"])
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
@@ -282,6 +446,10 @@ def reset_send_otp(request):
             '<div class="auth-alert auth-alert-error">حسابی با این شماره موبایل پیدا نشد.</div>'
         )
 
+    limit_err = _check_otp_send_limit(request, "reset", phone)
+    if limit_err:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{limit_err}</div>')
+
     code = f"{random.randint(10000, 99999)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False).update(is_used=True)
     OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.RESET)
@@ -324,6 +492,12 @@ def reset_verify_otp(request):
 
     if otp.code != code_input:
         otp.attempts += 1
+        if otp.attempts >= 5:
+            otp.is_used = True
+            otp.save(update_fields=["attempts", "is_used"])
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+            )
         otp.save(update_fields=["attempts"])
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
@@ -752,11 +926,18 @@ def dashboard(request):
             if b.matches_atelier(atelier):
                 active_banner = b
                 break
+    open_order_for = request.GET.get("open_order_for", "").strip()
+    preselect_customer = (
+        Customer.objects.filter(atelier=atelier, public_id=open_order_for).first()
+        if (atelier and open_order_for)
+        else None
+    )
     context = {
         "atelier": atelier,
         "is_atelier_owner": _is_atelier_owner(request.user, atelier),
         "member_role_label": member.get_role_display() if member else "",
         "active_banner": active_banner,
+        "preselect_customer": preselect_customer,
         **stats,
         "orders": stats["active_qs"][:4],
         "status_choices": Order.Status.choices,
@@ -849,6 +1030,73 @@ def orders_export_csv(request):
                 o.deposit,
                 o.remaining_balance,
                 to_jalali(o.created_at),
+            ]
+        )
+    return response
+
+
+@login_required
+def customers_export_csv(request):
+    """Export filtered atelier customers and latest measurements as UTF-8 BOM CSV."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier:
+        return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse("خروجی اکسل فقط برای مالک مزون مجاز است.", status=403)
+    if not atelier.can_export_excel:
+        return HttpResponse("خروجی اکسل ویژه پلن ویژه است.", status=403)
+
+    q = request.GET.get("q", "").strip()
+    filter_type = request.GET.get("filter", "").strip()
+    qs = (
+        Customer.objects.filter(atelier=atelier)
+        .prefetch_related("measurements")
+        .annotate(orders_count=Count("orders", distinct=True))
+        .order_by("-created_at")
+    )
+    if q:
+        qs = qs.filter(Q(full_name__icontains=q) | Q(phone__icontains=q) | Q(notes__icontains=q))
+    if filter_type == "active":
+        qs = qs.filter(orders__status__in=Order.ACTIVE_STATUSES).distinct()
+    elif filter_type == "measured":
+        qs = qs.filter(measurements__isnull=False).distinct()
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    response["Content-Disposition"] = 'attachment; filename="masoorin-customers.csv"'
+    response.write("\ufeff")
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "کد مشتری",
+            "نام مشتری",
+            "شماره موبایل",
+            "تعداد سفارش",
+            "دور سینه (cm)",
+            "دور کمر (cm)",
+            "دور باسن (cm)",
+            "سرشانه (cm)",
+            "قد آستین (cm)",
+            "قد لباس (cm)",
+            "یادداشت",
+            "تاریخ عضویت",
+        ]
+    )
+    for c in qs:
+        m = c.measurements.all()[0] if c.measurements.all() else None
+        writer.writerow(
+            [
+                c.public_id,
+                c.full_name,
+                c.phone,
+                c.orders_count,
+                m.bust if m and m.bust is not None else "",
+                m.waist if m and m.waist is not None else "",
+                m.hip if m and m.hip is not None else "",
+                m.shoulder if m and m.shoulder is not None else "",
+                m.sleeve_length if m and m.sleeve_length is not None else "",
+                m.garment_length if m and m.garment_length is not None else "",
+                c.notes or "",
+                to_jalali(c.created_at),
             ]
         )
     return response
@@ -1092,6 +1340,39 @@ def atelier_settings(request):
 
 @login_required
 @require_POST
+def change_password(request):
+    """Allow an atelier owner to change their account password while staying signed in."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        messages.error(request, "دسترسی به این بخش مجاز نیست.")
+        return redirect("atelier:dashboard")
+
+    current_pw = request.POST.get("current_password", "")
+    new_pw = request.POST.get("new_password", "")
+    confirm_pw = request.POST.get("confirm_password", "")
+
+    if not request.user.check_password(current_pw):
+        messages.error(request, "رمز عبور فعلی اشتباه است.")
+        return redirect("atelier:atelier_settings")
+    if len(new_pw) < 6:
+        messages.error(request, "رمز عبور جدید باید حداقل ۶ کاراکتر باشد.")
+        return redirect("atelier:atelier_settings")
+    if new_pw != confirm_pw:
+        messages.error(request, "رمز عبور جدید و تکرار آن مطابقت ندارند.")
+        return redirect("atelier:atelier_settings")
+    if new_pw == current_pw:
+        messages.error(request, "رمز عبور جدید نباید با رمز عبور فعلی یکسان باشد.")
+        return redirect("atelier:atelier_settings")
+
+    request.user.set_password(new_pw)
+    request.user.save(update_fields=["password"])
+    update_session_auth_hash(request, request.user)
+    messages.success(request, "رمز عبور با موفقیت تغییر یافت.")
+    return redirect("atelier:atelier_settings")
+
+
+@login_required
+@require_POST
 def team_member_add(request):
     """Add a staff member (up to 5 total users) to a Business-plan atelier."""
     atelier = _get_user_atelier(request.user, request)
@@ -1248,6 +1529,11 @@ def subscription_page(request):
             "sms_packs": list(SMS_PACKS.values()),
             "upsell_banner": upsell_banner,
             "payments": payments,
+            "waiting_review_payment": next(
+                (p for p in payments if p.status == SubscriptionPayment.Status.WAITING_REVIEW),
+                None,
+            ),
+            "card_settings": PlatformSettings.get_solo(),
             "gateway_name": get_active_gateway_name(),
             "payment_status": request.GET.get("status", ""),
             "payment_msg": request.GET.get("msg", ""),
@@ -1371,6 +1657,11 @@ def subscription_checkout(request):
         gateway=gateway,
     )
 
+    if gateway == "card_to_card":
+        payment.authority = f"C2C-{secrets.token_hex(6).upper()}"
+        payment.save(update_fields=["authority"])
+        return redirect("atelier:card_payment_page", authority=payment.authority)
+
     callback_url = request.build_absolute_uri(reverse("atelier:subscription_callback"))
     ok, authority, redirect_url, err_msg = request_gateway_payment(payment.amount, desc, callback_url)
     if not ok:
@@ -1381,6 +1672,95 @@ def subscription_checkout(request):
     payment.authority = authority
     payment.save(update_fields=["authority"])
     return redirect(redirect_url)
+
+
+def _payment_item_label(payment: SubscriptionPayment) -> str:
+    if payment.sms_pack_count > 0:
+        return f"بسته {payment.sms_pack_count} پیامک دائمی"
+    return f"{payment.get_plan_display()} ({payment.get_billing_cycle_display()})"
+
+
+@login_required
+def card_payment_page(request, authority):
+    """Display destination bank card and receipt submission form for card-to-card checkout."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return redirect("atelier:dashboard")
+
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    if payment.status == SubscriptionPayment.Status.PAID:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+
+    return render(
+        request,
+        "atelier/card_payment.html",
+        {
+            "atelier": atelier,
+            "payment": payment,
+            "item_label": _payment_item_label(payment),
+            "card_settings": PlatformSettings.get_solo(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def card_payment_submit(request, authority):
+    """Save card-to-card receipt details, mark waiting_review, and SMS notify admin."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    if payment.status == SubscriptionPayment.Status.PAID:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+
+    receipt_note = request.POST.get("receipt_note", "").strip()
+    if len(receipt_note) < 3:
+        return render(
+            request,
+            "atelier/card_payment.html",
+            {
+                "atelier": atelier,
+                "payment": payment,
+                "item_label": _payment_item_label(payment),
+                "card_settings": PlatformSettings.get_solo(),
+                "error_msg": "لطفاً کد پیگیری یا ۴ رقم آخر کارت مبدا را وارد کنید.",
+            },
+        )
+
+    receipt_file = request.FILES.get("receipt_image")
+    if receipt_file:
+        ext = os.path.splitext(receipt_file.name)[1].lower()
+        if ext not in {".jpg", ".jpeg", ".png", ".webp"} or receipt_file.size > 5 * 1024 * 1024:
+            return render(
+                request,
+                "atelier/card_payment.html",
+                {
+                    "atelier": atelier,
+                    "payment": payment,
+                    "item_label": _payment_item_label(payment),
+                    "card_settings": PlatformSettings.get_solo(),
+                    "error_msg": "فرمت تصویر فیش باید JPG، PNG یا WebP و حداکثر ۵ مگابایت باشد.",
+                },
+            )
+        payment.receipt_image = receipt_file
+
+    payment.receipt_note = receipt_note[:120]
+    payment.status = SubscriptionPayment.Status.WAITING_REVIEW
+    payment.save(update_fields=["receipt_note", "receipt_image", "status"])
+
+    card_settings = PlatformSettings.get_solo()
+    if card_settings.admin_notify_phone:
+        send_admin_payment_alert_sms(
+            card_settings.admin_notify_phone,
+            atelier.name,
+            _payment_item_label(payment),
+            payment.amount,
+            payment.receipt_note,
+        )
+
+    return redirect(f"{reverse('atelier:subscription_page')}?status=review")
 
 
 @login_required
@@ -1525,8 +1905,12 @@ def create_customer(request):
     }
     if any(measure_fields.values()) or notes:
         Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
-    messages.success(request, f"پرونده مشتری «{customer.full_name}» ثبت شد.")
 
+    if request.POST.get("next_action") == "create_order":
+        messages.success(request, f"پرونده «{customer.full_name}» ثبت شد؛ حالا جزئیات سفارش را وارد کنید.")
+        return redirect(f"{reverse('atelier:dashboard')}?open_order_for={customer.public_id}")
+
+    messages.success(request, f"پرونده مشتری «{customer.full_name}» ثبت شد.")
     return redirect("atelier:dashboard")
 
 
@@ -1598,7 +1982,11 @@ def create_order(request):
             notes=notes,
             model_image=model_image,
         )
+        messages.success(request, f"سفارش «{garment_type}» برای {customer.full_name} ثبت شد.")
 
+    next_url = request.POST.get("next_url", "").strip()
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
     return redirect("atelier:dashboard")
 
 
@@ -1657,7 +2045,9 @@ def edit_order(request, tracking_code):
             update_fields.append("model_image")
 
     order.save(update_fields=update_fields)
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps({"masoorinToast": {"message": "تغییرات سفارش ذخیره شد ✓"}})
+    return resp
 
 
 @login_required
@@ -1670,7 +2060,9 @@ def delete_order(request, tracking_code):
     if blocked:
         return blocked
     order.delete()
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps({"masoorinToast": {"message": "سفارش حذف شد"}})
+    return resp
 
 
 @login_required
@@ -1722,7 +2114,11 @@ def update_order_status(request, tracking_code):
         order.status = new_status
         order.save(update_fields=["status"])
 
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps(
+        {"masoorinToast": {"message": f"وضعیت سفارش به «{order.get_status_display()}» تغییر یافت ✓"}}
+    )
+    return resp
 
 
 @login_required
@@ -1766,7 +2162,11 @@ def record_order_payment(request, tracking_code):
         order.deposit += amount
         order.save(update_fields=["deposit"])
 
-    return _render_orders_mutation(request, atelier)
+    resp = _render_orders_mutation(request, atelier)
+    resp["HX-Trigger"] = json.dumps(
+        {"masoorinToast": {"message": "پرداخت ثبت و مانده‌حساب بروزرسانی شد ✓"}}
+    )
+    return resp
 
 
 @login_required

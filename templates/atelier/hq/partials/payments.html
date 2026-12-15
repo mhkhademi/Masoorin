@@ -5,7 +5,10 @@
         <h1 class="hq-hero-title">تراکنش‌ها و پرداخت‌ها</h1>
         <div class="hq-hero-sub">پایش پرداخت‌های درگاه، تایید تراکنش‌های کارت‌به‌کارت و گزارش فروش</div>
     </div>
-    <button type="button" class="btn btn-gold" onclick="openHqModal('hq-modal-manual-pay')">+ ثبت پرداخت دستی / کارت‌به‌کارت</button>
+    <div class="hq-actions-row">
+        <a href="{% url 'atelier:hq_export_payments_csv' %}" class="btn btn-outline">خروجی اکسل (CSV)</a>
+        <button type="button" class="btn btn-gold" onclick="openHqModal('hq-modal-manual-pay')">+ ثبت پرداخت دستی / کارت‌به‌کارت</button>
+    </div>
 </section>
 
 {% if hq_flash %}
@@ -67,6 +70,26 @@
 </section>
 
 <section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">روند درآمد ۶ ماه اخیر پلتفرم</h2>
+    </div>
+    <div class="hq-breakdown-grid" style="grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));">
+        {% for m in monthly_revenue %}
+        <div class="hq-break-item">
+            <div class="hq-break-row">
+                <span>{{ m.label }}</span>
+                <span style="font-size:11.5px;color:var(--text-muted);">{{ m.count }} تراکنش</span>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:6px;">{{ m.amount|toman }} تومان</div>
+            <div class="hq-bar-track">
+                <div class="hq-bar-fill" style="width: {{ m.percent }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="hq-panel">
     <div class="panel-toolbar">
         <div class="search-box">
             <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -103,32 +126,43 @@
                         {% else %}
                         <span class="hq-pill is-gold">{{ pay.get_plan_display }} ({{ pay.get_billing_cycle_display }})</span>
                         {% endif %}
-                        <span class="hq-pill {% if pay.status == 'paid' %}is-green{% elif pay.status == 'failed' %}is-danger{% endif %}">
+                        <span class="hq-pill {% if pay.status == 'paid' %}is-green{% elif pay.status == 'waiting_review' %}is-gold{% elif pay.status == 'failed' %}is-danger{% endif %}">
                             {{ pay.get_status_display }}
                         </span>
                     </div>
                     <div class="hq-entity-sub">
                         تاریخ: {{ pay.created_at|to_jalali }} · درگاه: {{ pay.gateway }}
                         {% if pay.promo_code %} · کد تخفیف: {{ pay.promo_code.code }} ({{ pay.discount_amount|toman }} تومان){% endif %}
+                        {% if pay.receipt_note %} · فیش/پیگیری: <strong style="color:var(--heading);">{{ pay.receipt_note }}</strong>{% endif %}
+                        {% if pay.receipt_image %} · <a href="{{ pay.receipt_image.url }}" target="_blank" rel="noopener noreferrer" style="color:var(--gold);text-decoration:underline;">مشاهده تصویر فیش ↗</a>{% endif %}
                     </div>
                 </div>
 
                 <div style="text-align:left;">
                     <div style="font-size:16px;font-weight:900;color:var(--heading);">{{ pay.amount|toman }} تومان</div>
-                    <div style="font-size:11.5px;color:var(--text-muted);" dir="ltr">{{ pay.ref_id|default:pay.authority|default:"—" }}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);" dir="ltr">{{ pay.ref_id|default:pay.receipt_note|default:pay.authority|default:"—" }}</div>
                 </div>
             </div>
 
             {% if pay.status != 'paid' %}
-            <div class="hq-actions-row">
+            <div class="hq-actions-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
                 <form hx-post="{% url 'atelier:hq_payment_approve' pay.id %}"
                       hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                       hx-target="#hq-stage"
                       hx-swap="innerHTML"
                       style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <input type="text" name="ref_id" class="m-input" dir="ltr" placeholder="کد پیگیری کارت‌به‌کارت (اختیاری)" style="width:220px;padding:7px 10px;font-size:12px;">
-                    <button type="submit" class="hq-mini-btn is-primary">تایید دستی و فعال‌سازی ←</button>
+                    <input type="text" name="ref_id" value="{{ pay.receipt_note }}" class="m-input" dir="ltr" placeholder="کد پیگیری کارت‌به‌کارت (اختیاری)" style="width:220px;padding:7px 10px;font-size:12px;">
+                    <button type="submit" class="hq-mini-btn is-primary">تایید و فعال‌سازی اشتراک ←</button>
                 </form>
+                {% if pay.status == 'waiting_review' or pay.status == 'pending' %}
+                <form hx-post="{% url 'atelier:hq_payment_reject' pay.id %}"
+                      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                      hx-target="#hq-stage"
+                      hx-swap="innerHTML"
+                      style="margin:0;">
+                    <button type="submit" class="hq-mini-btn" style="color:#e05a5a;border-color:rgba(224,90,90,0.4);">رد فیش</button>
+                </form>
+                {% endif %}
             </div>
             {% endif %}
         </article>

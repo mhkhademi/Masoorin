@@ -545,3 +545,60 @@ def send_marketing_sms(phone: str, message_text: str) -> tuple[bool, str]:
         print(f"\n[SMS DEV MODE - MARKETING] To: {normalized}\n{full_message}\n")
         return True, "dev"
     return False, "خط ارسال پیامک بازاریابی تنظیم نشده است."
+
+
+def send_admin_payment_alert_sms(
+    admin_phone: str,
+    atelier_name: str,
+    item_label: str,
+    amount_toman: int,
+    receipt_note: str,
+) -> tuple[bool, str]:
+    """Notify platform admin via SMS when an atelier submits a card-to-card receipt."""
+    normalized = normalize_phone(admin_phone or "")
+    if not is_valid_iran_mobile(normalized):
+        return False, "شماره موبایل مدیر معتبر نیست."
+
+    provider = getattr(settings, "SMS_PROVIDER", "").strip().lower()
+    template_id = getattr(settings, "SMSIR_ADMIN_PAY_TEMPLATE_ID", "").strip()
+    if provider == "smsir" and getattr(settings, "SMSIR_API_KEY", "").strip():
+        if template_id:
+            return _send_smsir_verify(
+                template_id,
+                normalized,
+                [
+                    {"name": "Atelier", "value": atelier_name},
+                    {"name": "Item", "value": item_label},
+                    {"name": "Amount", "value": f"{amount_toman:,}"},
+                    {"name": "Ref", "value": receipt_note or "-"},
+                ],
+            )
+        if getattr(settings, "SMSIR_LINE_NUMBER", "").strip():
+            msg = _format_sms_message(
+                [
+                    "فیش کارت‌به‌کارت جدید در ماسورین ثبت شد:",
+                    f"مزون: {atelier_name}",
+                    f"بابت: {item_label}",
+                    f"مبلغ: {amount_toman:,} تومان",
+                    f"پیگیری: {receipt_note or '-'}",
+                ]
+            )
+            return _send_smsir_bulk([normalized], msg)
+
+    if provider == "kavenegar" and getattr(settings, "KAVENEGAR_API_KEY", "").strip():
+        msg = _format_sms_message(
+            [
+                "فیش کارت‌به‌کارت جدید در ماسورین ثبت شد:",
+                f"مزون: {atelier_name} | {item_label}",
+                f"مبلغ: {amount_toman:,} تومان | پیگیری: {receipt_note or '-'}",
+            ]
+        )
+        return send_marketing_sms(normalized, msg)
+
+    if settings.DEBUG:
+        print(
+            f"\n[SMS DEV MODE - ADMIN PAYMENT ALERT] To: {normalized}\n"
+            f"فیش کارت‌به‌کارت جدید از {atelier_name} ({item_label}) به مبلغ {amount_toman:,} تومان | پیگیری: {receipt_note}\n"
+        )
+        return True, "dev"
+    return False, "سرویس پیامک اطلاع‌رسانی مدیر تنظیم نشده است."

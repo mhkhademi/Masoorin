@@ -57,6 +57,9 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
                     <span>تراکنش‌ها و مالی</span>
                 </span>
+                {% if hq_waiting_payments > 0 %}
+                <span class="hq-nav-badge is-alert">{{ hq_waiting_payments }}</span>
+                {% endif %}
             </button>
 
             <button type="button"
@@ -100,7 +103,7 @@
                     onclick="setHqNav(this)">
                 <span class="hq-nav-label">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                    <span>بازاریابی پیامکی</span>
+                    <span>بازاریابی</span>
                 </span>
             </button>
 
@@ -146,10 +149,26 @@
 
 <script src="{% static 'js/jalali-picker.js' %}"></script>
 <script>
+let hqNextScrollTop = false;
+let hqSavedScrollY = null;
 function setHqNav(btn) {
     document.querySelectorAll('#hq-nav .hq-nav-btn').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
+    hqNextScrollTop = true;
 }
+document.body.addEventListener('htmx:beforeSwap', function(e) {
+    if (e.detail && e.detail.target && e.detail.target.id === 'hq-stage') {
+        hqSavedScrollY = hqNextScrollTop ? 0 : window.scrollY;
+    }
+});
+document.body.addEventListener('htmx:afterSettle', function(e) {
+    if (e.detail && e.detail.target && e.detail.target.id === 'hq-stage' && hqSavedScrollY !== null) {
+        const y = hqSavedScrollY;
+        hqSavedScrollY = null;
+        hqNextScrollTop = false;
+        window.scrollTo({ top: y, behavior: 'auto' });
+    }
+});
 function openHqModal(id) {
     const m = document.getElementById(id);
     if (m) m.classList.add('open');

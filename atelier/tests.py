@@ -2008,3 +2008,423 @@ class SmsIrDispatchTests(TestCase):
         self.assertEqual(rem_params["Link"], "https://masoorin.ir/track/M-1/")
         # Verify bulk marketing hits /v1/send/bulk
         self.assertEqual(captured[6][0], "https://api.sms.ir/v1/send/bulk")
+
+
+class RateLimitAndErrorPagesTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_custom_404_and_500_pages(self):
+        from django.test import RequestFactory
+        from .views import custom_404, custom_500
+
+        rf = RequestFactory()
+        resp_404 = custom_404(rf.get("/nonexistent-page-xyz/"))
+        self.assertEqual(resp_404.status_code, 404)
+        body_404 = resp_404.content.decode("utf-8")
+        self.assertIn("۴۰۴", body_404)
+        self.assertIn("این صفحه در مزون پیدا نشد!", body_404)
+
+        resp_500 = custom_500(rf.get("/"))
+        self.assertEqual(resp_500.status_code, 500)
+        body_500 = resp_500.content.decode("utf-8")
+        self.assertIn("۵۰۰", body_500)
+        self.assertIn("اختلال موقتی در پردازش درخواست", body_500)
+
+    def test_otp_send_cooldown_and_verify_bruteforce_lock(self):
+        from django.test import override_settings
+        from .models import OTPCode
+
+        payload = {
+            "atelier_name": "مزون تست محدودیت",
+            "owner_name": "سارا",
+            "phone": "09127778899",
+            "password": "password123",
+        }
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            r1 = self.client.post(reverse("atelier:register_send_otp"), payload)
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(OTPCode.objects.filter(phone="09127778899").count(), 1)
+
+            # Second send within 60s is blocked
+            r2 = self.client.post(reverse("atelier:register_send_otp"), payload)
+            self.assertIn("صبر کنید", r2.content.decode("utf-8"))
+            self.assertEqual(OTPCode.objects.filter(phone="09127778899").count(), 1)
+
+            # 5 wrong verification attempts invalidate the OTP
+            for _ in range(5):
+                rv = self.client.post(reverse("atelier:register_verify_otp"), {"code": "00000"})
+            self.assertIn("کد جدید دریافت کنید", rv.content.decode("utf-8"))
+            self.assertFalse(OTPCode.objects.filter(phone="09127778899", is_used=False).exists())
+
+    def test_consultation_and_login_rate_limits(self):
+        c1 = self.client.post(reverse("atelier:consultation"), {"phone": "09126665544"})
+        c2 = self.client.post(reverse("atelier:consultation"), {"phone": "09126665544"})
+        c3 = self.client.post(reverse("atelier:consultation"), {"phone": "09126665544"})
+        self.assertIn("شماره شما ثبت شد", c1.content.decode("utf-8"))
+        self.assertIn("شماره شما ثبت شد", c2.content.decode("utf-8"))
+        self.assertIn("قبلاً ثبت شده است", c3.content.decode("utf-8"))
+
+        for _ in range(12):
+            self.client.post(reverse("atelier:login_submit"), {"phone": "09120001111", "password": "wrong"})
+        blocked = self.client.post(reverse("atelier:login_submit"), {"phone": "09120001111", "password": "wrong"})
+        self.assertIn("تلاش‌های ناموفق زیاد بوده است", blocked.content.decode("utf-8"))
+
+
+class PWATests(TestCase):
+    def test_manifest_sw_pwa_start_and_vip_exclusion(self):
+        man = self.client.get(reverse("atelier:manifest_json"))
+        self.assertEqual(man.status_code, 200)
+        self.assertIn("application/manifest+json", man["Content-Type"])
+        data = man.json()
+        self.assertEqual(data["start_url"], "/pwa-start/")
+        self.assertEqual(data["display"], "standalone")
+        self.assertEqual(len(data["icons"]), 2)
+
+        sw = self.client.get(reverse("atelier:service_worker"))
+        self.assertEqual(sw.status_code, 200)
+        self.assertIn("javascript", sw["Content-Type"])
+        self.assertIn("masoorin-pwa-v1", sw.content.decode("utf-8"))
+
+        robots = self.client.get(reverse("atelier:robots_txt"))
+        self.assertIn("Disallow: /pwa-start/", robots.content.decode("utf-8"))
+
+        # Anonymous user on /pwa-start/ -> landing
+        r_anon = self.client.get(reverse("atelier:pwa_start"))
+        self.assertEqual(r_anon.status_code, 302)
+        self.assertEqual(r_anon["Location"], reverse("atelier:landing"))
+
+        # Landing includes PWA manifest & SW
+        land_html = self.client.get(reverse("atelier:landing")).content.decode("utf-8")
+        self.assertIn('rel="manifest"', land_html)
+        self.assertIn("serviceWorker.register", land_html)
+
+        # Authenticated user on /pwa-start/ -> dashboard
+        owner = User.objects.create_user(username="09120007777", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون PWA", phone="09120007777")
+        cust = Customer.objects.create(atelier=atelier, full_name="مشتری", phone="09120006666")
+        order = Order.objects.create(atelier=atelier, customer=cust, garment_type="مانتو")
+
+        self.client.force_login(owner)
+        r_auth = self.client.get(reverse("atelier:pwa_start"))
+        self.assertEqual(r_auth.status_code, 302)
+        self.assertEqual(r_auth["Location"], reverse("atelier:dashboard"))
+
+        # VIP customer tracking portal must NOT include PWA manifest or SW
+        track_html = self.client.get(reverse("atelier:track_order", args=[order.tracking_code])).content.decode("utf-8")
+        self.assertNotIn('rel="manifest"', track_html)
+        self.assertNotIn("serviceWorker.register", track_html)
+
+
+class AccountAndExportTests(TestCase):
+    def test_change_password_and_customers_csv_export(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Measurement
+
+        owner = User.objects.create_user(username="09128889900", password="oldpassword1")
+        atelier = Atelier.objects.create(
+            owner=owner,
+            name="مزون پگاه",
+            phone="09128889900",
+            plan=Atelier.Plan.STARTER,
+            subscription_ends_at=timezone.now() + timedelta(days=10),
+        )
+        cust = Customer.objects.create(atelier=atelier, full_name="زهرا نوری", phone="09121110022")
+        Measurement.objects.create(customer=cust, bust=94, waist=76)
+
+        self.client.force_login(owner)
+
+        # Starter plan cannot export customers CSV
+        r_forbidden = self.client.get(reverse("atelier:customers_export"))
+        self.assertEqual(r_forbidden.status_code, 403)
+
+        # Business plan can export customers CSV with BOM & measurements
+        atelier.plan = Atelier.Plan.BUSINESS
+        atelier.save(update_fields=["plan"])
+        r_csv = self.client.get(reverse("atelier:customers_export"))
+        self.assertEqual(r_csv.status_code, 200)
+        csv_text = r_csv.content.decode("utf-8-sig")
+        self.assertIn("زهرا نوری", csv_text)
+        self.assertIn("09121110022", csv_text)
+        self.assertIn("94", csv_text)
+
+        # Wrong current password does not change password
+        self.client.post(
+            reverse("atelier:change_password"),
+            {"current_password": "wrong", "new_password": "newpassword1", "confirm_password": "newpassword1"},
+        )
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("oldpassword1"))
+
+        # Valid change updates password and keeps user authenticated
+        r_ok = self.client.post(
+            reverse("atelier:change_password"),
+            {"current_password": "oldpassword1", "new_password": "newpassword1", "confirm_password": "newpassword1"},
+        )
+        self.assertEqual(r_ok.status_code, 302)
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("newpassword1"))
+        self.assertIn("_auth_user_id", self.client.session)
+
+
+class CardToCardPaymentTests(TestCase):
+    def test_full_card_to_card_checkout_sms_alert_and_hq_approval(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from .gateways import get_active_gateway_name
+        from .models import PlatformSettings, SubscriptionPayment
+
+        admin_user = User.objects.create_superuser(username="admin_c2c", password="pw", email="")
+        self.client.force_login(admin_user)
+        r_cfg = self.client.post(
+            reverse("atelier:hq_save_card_settings"),
+            {
+                "card_number": "6037-9975-0000-1234",
+                "card_holder_name": "محمدحسین خادمی",
+                "bank_name": "بانک ملی",
+                "admin_notify_phone": "09129998877",
+            },
+        )
+        self.assertEqual(r_cfg.status_code, 200)
+        cfg = PlatformSettings.get_solo()
+        self.assertEqual(cfg.card_number, "6037997500001234")
+        self.assertEqual(cfg.admin_notify_phone, "09129998877")
+        with override_settings(PAYMENT_GATEWAY=""):
+            self.assertEqual(get_active_gateway_name(), "card_to_card")
+
+        owner = User.objects.create_user(username="09123334455", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون کارت", phone="09123334455")
+        self.client.force_login(owner)
+
+        with override_settings(PAYMENT_GATEWAY=""):
+            r_chk = self.client.post(
+                reverse("atelier:subscription_checkout"),
+                {"plan": Atelier.Plan.PRO, "billing_cycle": "monthly"},
+            )
+            self.assertEqual(r_chk.status_code, 302)
+            self.assertIn("/dashboard/subscription/card-pay/C2C-", r_chk["Location"])
+
+            pay = SubscriptionPayment.objects.get(atelier=atelier)
+            self.assertEqual(pay.gateway, "card_to_card")
+
+            r_page = self.client.get(r_chk["Location"])
+            self.assertEqual(r_page.status_code, 200)
+            self.assertIn("6037-9975-0000-1234", r_page.content.decode("utf-8"))
+            self.assertIn("محمدحسین خادمی", r_page.content.decode("utf-8"))
+
+            with patch("atelier.views.send_admin_payment_alert_sms", return_value=(True, "dev")) as mock_sms:
+                r_sub = self.client.post(
+                    reverse("atelier:card_payment_submit", args=[pay.authority]),
+                    {"receipt_note": "پیگیری 987654"},
+                )
+            self.assertEqual(r_sub.status_code, 302)
+            self.assertIn("status=review", r_sub["Location"])
+            mock_sms.assert_called_once()
+            self.assertEqual(mock_sms.call_args[0][0], "09129998877")
+
+        pay.refresh_from_db()
+        self.assertEqual(pay.status, SubscriptionPayment.Status.WAITING_REVIEW)
+        self.assertEqual(pay.receipt_note, "پیگیری 987654")
+
+        # HQ approves payment -> plan upgrades and payment marked PAID
+        self.client.force_login(admin_user)
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            r_app = self.client.post(reverse("atelier:hq_payment_approve", args=[pay.id]), {"ref_id": ""})
+        self.assertEqual(r_app.status_code, 200)
+        pay.refresh_from_db()
+        atelier.refresh_from_db()
+        self.assertEqual(pay.status, SubscriptionPayment.Status.PAID)
+        self.assertEqual(pay.ref_id, "پیگیری 987654")
+        self.assertEqual(atelier.plan, Atelier.Plan.PRO)
+
+
+class CustomerOrderFrictionTests(TestCase):
+    def test_save_customer_and_open_order_plus_direct_order_from_profile(self):
+        owner = User.objects.create_user(username="09125550101", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون جریان کار", phone="09125550101")
+        self.client.force_login(owner)
+
+        # 1. Save customer with next_action=create_order -> redirects to dashboard?open_order_for=...
+        r_cust = self.client.post(
+            reverse("atelier:create_customer"),
+            {
+                "full_name": "الهام رضایی",
+                "phone": "09125550202",
+                "bust": "92",
+                "next_action": "create_order",
+            },
+        )
+        self.assertEqual(r_cust.status_code, 302)
+        cust = Customer.objects.get(atelier=atelier, phone="09125550202")
+        self.assertIn(f"open_order_for={cust.public_id}", r_cust["Location"])
+
+        r_dash = self.client.get(r_cust["Location"])
+        self.assertEqual(r_dash.status_code, 200)
+        dash_html = r_dash.content.decode("utf-8")
+        self.assertIn(f'value="{cust.id}"', dash_html)
+        self.assertIn("openModal('modal-order')", dash_html)
+
+        # 2. Returning customer profile has direct "+ ثبت سفارش جدید" modal & returns to profile
+        profile_url = reverse("atelier:customer_detail", args=[cust.public_id])
+        r_prof = self.client.get(profile_url)
+        self.assertEqual(r_prof.status_code, 200)
+        prof_html = r_prof.content.decode("utf-8")
+        self.assertIn("openNewOrderForCustomer()", prof_html)
+        self.assertIn("ثبت سفارش جدید برای الهام رضایی", prof_html)
+
+        r_ord = self.client.post(
+            reverse("atelier:create_order"),
+            {
+                "customer_id": cust.id,
+                "garment_type": "مانتو کتی",
+                "total_price": "3,200,000",
+                "next_url": profile_url,
+            },
+        )
+        self.assertEqual(r_ord.status_code, 302)
+        self.assertEqual(r_ord["Location"], profile_url)
+        self.assertTrue(Order.objects.filter(atelier=atelier, customer=cust, garment_type="مانتو کتی").exists())
+
+
+class HQSystemControlsTests(TestCase):
+    def test_waiting_payment_badge_test_sms_and_reminder_runner(self):
+        from django.test import override_settings
+        from .models import SubscriptionPayment
+
+        admin_user = User.objects.create_superuser(username="admin_sys", password="pw", email="")
+        owner = User.objects.create_user(username="09124445566", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون سیستم", phone="09124445566")
+        SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.PRO,
+            amount=790000,
+            gateway="card_to_card",
+            status=SubscriptionPayment.Status.WAITING_REVIEW,
+            receipt_note="123456",
+        )
+
+        self.client.force_login(admin_user)
+        r_ov = self.client.get(reverse("atelier:hq_home"))
+        self.assertEqual(r_ov.status_code, 200)
+        ov_html = r_ov.content.decode("utf-8")
+        self.assertIn("فیش کارت‌به‌کارت", ov_html)
+        self.assertIn("hq-nav-badge is-alert", ov_html)
+
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            r_sms = self.client.post(reverse("atelier:hq_test_sms"), {"phone": "09124445566"})
+            self.assertEqual(r_sms.status_code, 200)
+            self.assertIn("پیامک تست به 09124445566 ارسال شد", r_sms.content.decode("utf-8"))
+
+        r_fit = self.client.post(reverse("atelier:hq_run_reminders"), {"kind": "fitting", "dry_run": "1"})
+        self.assertEqual(r_fit.status_code, 200)
+        self.assertIn("یادآور نوبت پرو فردا", r_fit.content.decode("utf-8"))
+
+        r_exp = self.client.post(reverse("atelier:hq_run_reminders"), {"kind": "expiry", "dry_run": "1"})
+        self.assertEqual(r_exp.status_code, 200)
+        self.assertIn("یادآور انقضای اشتراک", r_exp.content.decode("utf-8"))
+
+
+class HQAtelierDetailControlsTests(TestCase):
+    def test_notes_team_list_plan_update_and_temp_password_in_detail(self):
+        from .models import AtelierMember
+
+        admin_user = User.objects.create_superuser(username="admin_dtl", password="pw", email="")
+        owner = User.objects.create_user(username="09127770011", password="oldpw123")
+        atelier = Atelier.objects.create(owner=owner, name="مزون پرونده", phone="09127770011")
+        staff_user = User.objects.create_user(username="09127770022", password="pw")
+        AtelierMember.objects.create(
+            atelier=atelier,
+            user=staff_user,
+            full_name="زهرا خیاط",
+            phone="09127770022",
+            role=AtelierMember.Role.TAILOR,
+        )
+
+        self.client.force_login(admin_user)
+
+        # Detail page displays team member
+        r_det = self.client.get(reverse("atelier:hq_atelier_detail", args=[atelier.public_id]))
+        self.assertEqual(r_det.status_code, 200)
+        self.assertIn("زهرا خیاط", r_det.content.decode("utf-8"))
+
+        # Save private admin notes
+        r_notes = self.client.post(
+            reverse("atelier:hq_atelier_save_notes", args=[atelier.public_id]),
+            {"admin_notes": "تماس گرفته شد؛ هفته آینده تمدید می‌کند."},
+        )
+        self.assertEqual(r_notes.status_code, 200)
+        atelier.refresh_from_db()
+        self.assertEqual(atelier.admin_notes, "تماس گرفته شد؛ هفته آینده تمدید می‌کند.")
+
+        # Quick update from detail page (return_to=detail)
+        r_upd = self.client.post(
+            reverse("atelier:hq_atelier_update", args=[atelier.public_id]),
+            {"return_to": "detail", "quick_action": "add_50_sms"},
+        )
+        self.assertEqual(r_upd.status_code, 200)
+        atelier.refresh_from_db()
+        self.assertEqual(atelier.extra_sms_balance, 50)
+
+        # Reset owner temporary password from detail page
+        r_pw = self.client.post(
+            reverse("atelier:hq_atelier_reset_password", args=[atelier.public_id]),
+            {"new_password": "M-TEMP99"},
+        )
+        self.assertEqual(r_pw.status_code, 200)
+        self.assertIn("M-TEMP99", r_pw.content.decode("utf-8"))
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("M-TEMP99"))
+
+
+class HQAnalyticsExportAndNotesTests(TestCase):
+    def test_monthly_revenue_csv_exports_churn_risk_and_consultation_note(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import ConsultationRequest, SubscriptionPayment
+
+        admin_user = User.objects.create_superuser(username="admin_exp", password="pw", email="")
+        owner = User.objects.create_user(username="09128881122", password="pw")
+        atelier = Atelier.objects.create(
+            owner=owner,
+            name="مزون ریزش",
+            phone="09128881122",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=4),
+        )
+        SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.PRO,
+            amount=790000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=timezone.now(),
+        )
+        lead = ConsultationRequest.objects.create(phone="09123339988")
+
+        self.client.force_login(admin_user)
+
+        r_pay = self.client.get(reverse("atelier:hq_home") + "?tab=payments")
+        self.assertEqual(r_pay.status_code, 200)
+        self.assertIn("روند درآمد ۶ ماه اخیر پلتفرم", r_pay.content.decode("utf-8"))
+
+        r_csv_p = self.client.get(reverse("atelier:hq_export_payments_csv"))
+        self.assertEqual(r_csv_p.status_code, 200)
+        self.assertIn("مزون ریزش", r_csv_p.content.decode("utf-8-sig"))
+
+        r_csv_a = self.client.get(reverse("atelier:hq_export_ateliers_csv"))
+        self.assertEqual(r_csv_a.status_code, 200)
+        self.assertIn("مزون ریزش", r_csv_a.content.decode("utf-8-sig"))
+
+        r_mkt = self.client.get(reverse("atelier:hq_home") + "?tab=marketing")
+        self.assertEqual(r_mkt.status_code, 200)
+        self.assertIn("مزون‌های در آستانه ریزش", r_mkt.content.decode("utf-8"))
+
+        r_note = self.client.post(
+            reverse("atelier:hq_consultation_save_note", args=[lead.id]),
+            {"admin_notes": "فردا ساعت ۱۰ تماس مجدد"},
+        )
+        self.assertEqual(r_note.status_code, 200)
+        lead.refresh_from_db()
+        self.assertEqual(lead.admin_notes, "فردا ساعت ۱۰ تماس مجدد")

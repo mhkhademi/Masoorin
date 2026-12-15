@@ -201,4 +201,33 @@
     </div>
     {% endif %}
 </section>
+
+<section class="panel-card" style="max-width:780px;margin:20px auto 0;">
+    <div class="panel-head-row" style="margin-bottom:14px;">
+        <div>
+            <h2 class="panel-head-title" style="margin:0;">تغییر رمز عبور</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                برای امنیت بیشتر حساب مزون، می‌توانید رمز عبور ورود خود را در اینجا تغییر دهید.
+            </div>
+        </div>
+    </div>
+    <form method="post" action="{% url 'atelier:change_password' %}" class="settings-form">
+        {% csrf_token %}
+        <div class="m-group">
+            <label class="m-label">رمز عبور فعلی</label>
+            <input type="password" name="current_password" class="m-input" dir="ltr" placeholder="••••••" required>
+        </div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">رمز عبور جدید (حداقل ۶ کاراکتر)</label>
+                <input type="password" name="new_password" class="m-input" dir="ltr" placeholder="••••••" minlength="6" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">تکرار رمز عبور جدید</label>
+                <input type="password" name="confirm_password" class="m-input" dir="ltr" placeholder="••••••" minlength="6" required>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-outline" style="width:100%;">ثبت رمز عبور جدید</button>
+    </form>
+</section>
 {% endblock %}

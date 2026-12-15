@@ -203,7 +203,10 @@
                         <label class="m-label">یادداشت الگو و فرم بدن</label>
                         <textarea name="notes" rows="2" class="m-input" placeholder="مثلاً: افتادگی سرشانه راست یا مدل یقه..."></textarea>
                     </div>
-                    <button type="submit" class="btn btn-gold" style="width:100%;">ذخیره پرونده مشتری</button>
+                    <div class="modal-submit-row">
+                        <button type="submit" name="next_action" value="create_order" class="btn btn-gold">ذخیره و ثبت سفارش برای این مشتری ←</button>
+                        <button type="submit" name="next_action" value="save_only" class="btn btn-outline">فقط ذخیره مشتری</button>
+                    </div>
                 </div>
 
                 <div class="mannequin-stage">
@@ -248,95 +251,7 @@
     </div>
 </div>
 
-<!-- Modal: New Order -->
-<div id="modal-order" class="modal-backdrop" onclick="if(event.target===this) closeModal('modal-order')">
-    <div class="modal-box">
-        <div class="modal-head">
-            <h2>ثبت سفارش جدید</h2>
-            <button type="button" class="modal-close" onclick="closeModal('modal-order')">×</button>
-        </div>
-        <form method="post" action="{% url 'atelier:create_order' %}" enctype="multipart/form-data" onsubmit="return validateOrderForm()">
-            {% csrf_token %}
-            <div id="order-form-error" class="order-form-error"></div>
-            <div class="m-group">
-                <label class="m-label">انتخاب مشتری</label>
-                {% if customers %}
-                <input type="hidden" name="customer_id" id="selected-customer-id" value="">
-                <div class="c-picker" id="customer-picker">
-                    <button type="button" class="c-picker-trigger" onclick="toggleCustomerPicker(event)">
-                        <span id="c-picker-label">یک مشتری انتخاب کنید...</span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </button>
-                    <div class="c-picker-dropdown" onclick="event.stopPropagation()">
-                        <input type="text" class="c-picker-search" placeholder="جستجوی نام یا شماره موبایل..." oninput="filterCustomers(this.value)">
-                        <div class="c-picker-list" id="c-picker-list">
-                            {% for c in customers %}
-                            <button type="button" class="c-picker-item" data-id="{{ c.id }}" data-text="{{ c.full_name }} {{ c.phone }}" onclick="selectCustomer(this, '{{ c.id }}', '{{ c.full_name }} ({{ c.phone }})')">
-                                <span>{{ c.full_name }}</span>
-                                <span class="c-picker-phone">{{ c.phone }}</span>
-                            </button>
-                            {% endfor %}
-                        </div>
-                    </div>
-                </div>
-                {% else %}
-                <input type="hidden" name="customer_id" id="selected-customer-id" value="">
-                <div class="m-input" style="color:var(--text-muted);">ابتدا یک مشتری ثبت کنید</div>
-                {% endif %}
-            </div>
-            <div class="m-group">
-                <label class="m-label">نوع لباس / مدل سفارش</label>
-                <input type="text" name="garment_type" class="m-input" placeholder="مثلاً مانتو مجلسی کرپ" required oninput="validateOrderForm()">
-            </div>
-            <div class="modal-grid-2">
-                <div class="m-group">
-                    <label class="m-label">تاریخ پرو (اختیاری)</label>
-                    <div class="date-input-wrap">
-                        <input type="text" data-jdp name="fitting_date" class="m-input" placeholder="تعیین توسط مشتری یا انتخاب دستی" readonly onchange="validateOrderForm()">
-                        <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                    </div>
-                </div>
-                <div class="m-group">
-                    <label class="m-label">تاریخ تحویل (اختیاری)</label>
-                    <div class="date-input-wrap">
-                        <input type="text" data-jdp name="delivery_date" class="m-input" placeholder="انتخاب تاریخ تحویل" readonly onchange="validateOrderForm()">
-                        <svg class="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-grid-2">
-                <div class="m-group">
-                    <label class="m-label">مبلغ کل (تومان)</label>
-                    <input type="text" inputmode="numeric" name="total_price" class="m-input" dir="ltr" placeholder="3,500,000" oninput="formatMoneyInput(this); validateOrderForm();">
-                </div>
-                <div class="m-group">
-                    <label class="m-label">بیعانه (تومان)</label>
-                    {% if not atelier or atelier.can_use_payment_tracking %}
-                    <input type="text" inputmode="numeric" name="deposit" class="m-input" dir="ltr" placeholder="1,500,000" oninput="formatMoneyInput(this); validateOrderForm();">
-                    {% else %}
-                    <div class="m-input" style="color:var(--text-muted);font-size:12px;">ویژه پلن حرفه‌ای و ویژه</div>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="m-group">
-                <label class="m-label">توضیحات سفارش و پارچه (اختیاری)</label>
-                <textarea name="notes" rows="2" class="m-input" placeholder="مثلاً: یقه انگلیسی، پارچه کرپ مشکی..."></textarea>
-            </div>
-            <div class="m-group">
-                <label class="m-label">عکس مدل / پارچه (اختیاری)</label>
-                <label class="file-upload-box">
-                    <input type="file" name="model_image" accept="image/*" onchange="updateOrderFileLabel(this)">
-                    <span class="file-upload-btn">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                        <span>انتخاب عکس</span>
-                    </span>
-                    <span class="file-upload-name">فایلی انتخاب نشده (JPG, PNG, WEBP)</span>
-                </label>
-            </div>
-            <button type="submit" id="order-submit-btn" class="btn btn-gold" style="width:100%;" {% if not customers %}disabled{% endif %}>ثبت سفارش</button>
-        </form>
-    </div>
-</div>
+{% include "atelier/partials/new_order_modal.html" %}
 
 <script src="{% static 'js/jalali-picker.js' %}"></script>
 {% include "atelier/partials/edit_order_modal.html" %}
@@ -351,67 +266,6 @@ function sanitizePositive(el) {
         el.value = '';
     }
 }
-function formatMoneyInput(el) {
-    const digits = (window.toEnDigits ? toEnDigits(el.value) : el.value).replace(/[^\d]/g, '');
-    const formatted = digits ? Number(digits).toLocaleString('en-US') : '';
-    el.value = window.toFaDigits ? toFaDigits(formatted) : formatted;
-}
-function parseMoneyVal(name) {
-    const el = document.querySelector(`#modal-order input[name="${name}"]`);
-    if (!el || !el.value) return 0;
-    return window.parseFaInt ? parseFaInt(el.value) : (parseInt(el.value.replace(/,/g, ''), 10) || 0);
-}
-function validateOrderForm() {
-    const errBox = document.getElementById('order-form-error');
-    const submitBtn = document.getElementById('order-submit-btn');
-    const custId = document.getElementById('selected-customer-id').value;
-    const garment = (document.querySelector('#modal-order input[name="garment_type"]').value || '').trim();
-    const total = parseMoneyVal('total_price');
-    const deposit = parseMoneyVal('deposit');
-    const fit = window.toEnDigits ? toEnDigits(document.querySelector('#modal-order input[name="fitting_date"]').value) : document.querySelector('#modal-order input[name="fitting_date"]').value;
-    const deliv = window.toEnDigits ? toEnDigits(document.querySelector('#modal-order input[name="delivery_date"]').value) : document.querySelector('#modal-order input[name="delivery_date"]').value;
-
-    let logicErr = '';
-    if (deposit > total && (total > 0 || deposit > 0)) {
-        logicErr = 'مبلغ بیعانه نمی‌تواند از مبلغ کل سفارش بیشتر باشد.';
-    } else if (fit && deliv && deliv < fit) {
-        logicErr = 'تاریخ تحویل نمی‌تواند قبل از تاریخ پرو باشد.';
-    }
-
-    if (logicErr) {
-        errBox.textContent = logicErr;
-        errBox.classList.add('show');
-    } else {
-        errBox.classList.remove('show');
-    }
-
-    const allFilled = Boolean(custId && garment && total > 0);
-    const isValid = allFilled && !logicErr;
-    if (submitBtn) submitBtn.disabled = !isValid;
-    return isValid;
-}
-function toggleCustomerPicker(e) {
-    e.stopPropagation();
-    document.getElementById('customer-picker').classList.toggle('open');
-}
-function selectCustomer(btn, id, label) {
-    document.getElementById('selected-customer-id').value = id;
-    document.getElementById('c-picker-label').textContent = label;
-    document.querySelectorAll('.c-picker-item').forEach(el => el.classList.remove('selected'));
-    btn.classList.add('selected');
-    document.getElementById('customer-picker').classList.remove('open');
-    validateOrderForm();
-}
-function filterCustomers(q) {
-    const term = q.trim().toLowerCase();
-    document.querySelectorAll('.c-picker-item').forEach(el => {
-        el.style.display = el.dataset.text.toLowerCase().includes(term) ? 'flex' : 'none';
-    });
-}
-document.addEventListener('click', () => {
-    const picker = document.getElementById('customer-picker');
-    if (picker) picker.classList.remove('open');
-});
 function openModal(id) {
     document.getElementById(id).classList.add('open');
     if (id === 'modal-order') {
@@ -421,6 +275,19 @@ function openModal(id) {
 function closeModal(id) {
     document.getElementById(id).classList.remove('open');
 }
+{% if preselect_customer %}
+window.addEventListener('DOMContentLoaded', function() {
+    openModal('modal-order');
+    const garmentInp = document.getElementById('new-order-garment-input');
+    if (garmentInp) garmentInp.focus();
+    if (window.showMasoorinToast) {
+        showMasoorinToast('مشتری ثبت شد؛ حالا جزئیات سفارش را وارد کنید ✓');
+    }
+    if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, '', window.location.pathname);
+    }
+});
+{% endif %}
 function filterOrders(btn, statusVal) {
     document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
