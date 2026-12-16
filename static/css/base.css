@@ -592,15 +592,35 @@ input[type="number"] {
     z-index: 450;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 6px;
     box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
-    max-height: 230px;
+    max-height: 240px;
     overflow-y: auto;
+    overflow-x: hidden;
     display: none;
     flex-direction: column;
     gap: 4px;
     scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+.m-select-menu::-webkit-scrollbar {
+    width: 6px;
+}
+
+.m-select-menu::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 8px 0;
+}
+
+.m-select-menu::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+.m-select-menu::-webkit-scrollbar-button {
+    display: none;
 }
 
 .m-select-wrap.open {
