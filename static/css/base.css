@@ -99,12 +99,27 @@ html {
 body {
     font-family: 'IRANSansX', Tahoma, sans-serif;
     background-color: var(--bg);
+    background-image:
+        radial-gradient(circle at 86% 4%, rgba(139, 38, 62, 0.10) 0%, transparent 38%),
+        radial-gradient(circle at 12% 16%, rgba(212, 175, 55, 0.06) 0%, transparent 34%);
+    background-repeat: no-repeat;
     color: var(--text);
     line-height: 1.75;
     font-size: 15px;
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
     max-width: 100%;
+}
+
+[data-theme="light"] body {
+    background-image:
+        radial-gradient(circle at 86% 4%, rgba(139, 38, 62, 0.045) 0%, transparent 38%),
+        radial-gradient(circle at 12% 16%, rgba(212, 175, 55, 0.05) 0%, transparent 34%);
+}
+
+@keyframes masoorinFadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 a {

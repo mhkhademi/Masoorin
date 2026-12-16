@@ -1,18 +1,22 @@
 /* Dashboard Cockpit Styles - Masoorin (Dark & Light, Fully Responsive) */
 .cockpit-banner {
     position: relative;
-    background: var(--featured-bg);
-    border: 1px solid var(--wine-border);
+    background:
+        radial-gradient(circle at 12% 18%, rgba(212, 175, 55, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 90% 90%, rgba(168, 50, 76, 0.45) 0%, transparent 55%),
+        linear-gradient(135deg, #6B172C 0%, #440E1C 58%, #2A0A13 100%);
+    border: 1px solid rgba(212, 175, 55, 0.30);
     border-radius: 22px;
-    padding: 26px 28px;
+    padding: 24px 28px;
     margin-bottom: 20px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 16px;
-    box-shadow: var(--card-shadow);
+    box-shadow: 0 14px 36px rgba(68, 14, 28, 0.18);
     overflow: hidden;
+    animation: masoorinFadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .cockpit-banner::before {
@@ -23,7 +27,7 @@
     width: 220px;
     height: 220px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(212, 175, 55, 0.14) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba(212, 175, 55, 0.16) 0%, transparent 70%);
     pointer-events: none;
 }
 
@@ -36,26 +40,38 @@
     background: repeating-linear-gradient(90deg, var(--gold) 0px, var(--gold) 7px, transparent 7px, transparent 14px);
     -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
     mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
-    opacity: 0.7;
+    opacity: 0.85;
 }
 
 .cockpit-kicker {
     font-size: 12px;
     font-weight: 700;
-    color: var(--gold-text);
+    color: #F3D37A;
     margin-bottom: 4px;
 }
 
 .cockpit-title {
     font-size: 22px;
     font-weight: 900;
-    color: var(--heading);
+    color: #FFFFFF;
 }
 
 .cockpit-sub {
     font-size: 13px;
-    color: var(--text-muted);
+    color: rgba(255, 249, 242, 0.82);
     margin-top: 2px;
+}
+
+.cockpit-banner .btn-outline {
+    color: #FFFDF9;
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.cockpit-banner .btn-outline:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(212, 175, 55, 0.65);
+    color: #FFFFFF;
 }
 
 .cockpit-actions {
@@ -106,15 +122,15 @@
 }
 
 .stat-icon {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    color: var(--text-muted);
+    background: var(--wine-soft);
+    border: 1px solid var(--wine-border);
+    color: var(--pill-wine-text);
     flex-shrink: 0;
 }
 
