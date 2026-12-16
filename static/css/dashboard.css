@@ -2205,6 +2205,21 @@ textarea.m-input {
     pointer-events: auto;
 }
 
+[data-theme="light"] .orders-filter-drawer .m-input,
+[data-theme="light"] .orders-filter-drawer .m-select-trigger,
+[data-theme="light"] .search-input,
+[data-theme="light"] .order-card.is-compact {
+    background: #FFFFFF;
+}
+
+[data-theme="light"] .order-card.is-compact {
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+}
+
+[data-theme="light"] .order-card.is-compact:hover {
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.065);
+}
+
 .orders-filter-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
