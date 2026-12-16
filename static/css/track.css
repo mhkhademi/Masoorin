@@ -532,6 +532,16 @@
         grid-template-columns: 1fr;
     }
     .vip-card {
-        padding: 22px 16px;
+        padding: 0;
+        border-radius: 22px;
+    }
+    .vip-hero-banner {
+        padding: 20px 18px 18px;
+    }
+    .vip-card-body {
+        padding: 18px 16px 20px;
+    }
+    .vip-garment {
+        font-size: 20px;
     }
 }
