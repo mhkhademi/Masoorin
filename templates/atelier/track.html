@@ -44,41 +44,48 @@
             </div>
 
             <section class="vip-card">
-                <div class="vip-stitch"></div>
-
-                <div class="vip-hero-row">
-                    <div>
-                        <div class="vip-greeting">{{ order.customer.full_name }} عزیز، وضعیت سفارش شما:</div>
-                        <h1 class="vip-garment">{{ order.garment_type }}</h1>
-                    </div>
-                    <span class="vip-code">{{ order.tracking_code }}</span>
-                </div>
-
-                <div class="vip-progress-head">
-                    <span>پیشرفت دوخت</span>
-                    <span>{{ order.progress_percent }}٪</span>
-                </div>
-                <div class="vip-progress-track">
-                    <div class="vip-progress-fill" style="width: {{ order.progress_percent }}%;"></div>
-                </div>
-
-                <div class="vip-timeline">
-                    {% for step in steps %}
-                    <div class="vip-step {% if track_step > step.num %}done{% elif track_step == step.num %}current{% endif %}">
-                        <div class="vip-step-dot">
-                            {% if track_step > step.num %}
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                            {% else %}
-                            {{ step.num }}
-                            {% endif %}
-                        </div>
+                <div class="vip-hero-banner">
+                    <div class="vip-stitch"></div>
+                    <div class="vip-hero-row">
                         <div>
-                            <div class="vip-step-title">{{ step.label }}</div>
-                            <div class="vip-step-desc">{{ step.desc }}</div>
+                            <div class="vip-greeting">{{ order.customer.full_name }} عزیز، وضعیت سفارش شما:</div>
+                            <h1 class="vip-garment">{{ order.garment_type }}</h1>
                         </div>
+                        <span class="vip-code">{{ order.tracking_code }}</span>
                     </div>
-                    {% endfor %}
+
+                    <div class="vip-progress-head">
+                        <span>پیشرفت دوخت</span>
+                        <span class="vip-progress-pct">{{ order.progress_percent }}٪</span>
+                    </div>
+                    <div class="vip-progress-track">
+                        <div class="vip-progress-fill" style="width: {{ order.progress_percent }}%;"></div>
+                    </div>
                 </div>
+
+                <div class="vip-card-body">
+                    <div class="vip-timeline">
+                        {% for step in steps %}
+                        <div class="vip-step {% if track_step > step.num %}done{% elif track_step == step.num %}current{% endif %}">
+                            <div class="vip-step-dot">
+                                {% if track_step > step.num %}
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                {% else %}
+                                {{ step.num }}
+                                {% endif %}
+                            </div>
+                            <div class="vip-step-content">
+                                <div class="vip-step-title-row">
+                                    <span class="vip-step-title">{{ step.label }}</span>
+                                    {% if track_step == step.num %}
+                                    <span class="vip-step-now">وضعیت فعلی</span>
+                                    {% endif %}
+                                </div>
+                                <div class="vip-step-desc">{{ step.desc }}</div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
 
                 <div class="vip-info-grid">
                     <div class="vip-info-box">
@@ -172,6 +179,7 @@
                         <strong>{{ order.remaining_balance|toman }} تومان</strong>
                         {% endif %}
                     </div>
+                </div>
                 </div>
             </section>
 
