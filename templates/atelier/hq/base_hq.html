@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="{% static 'css/hq.css' %}">
 {% endblock %}
 
+{% block site_header %}{% endblock %}
+
 {% block full_content %}
 <div class="hq-shell">
     <aside class="hq-rail">
@@ -139,6 +141,21 @@
                 <span>دیتابیس جنگو (Admin)</span>
                 <span>↗</span>
             </a>
+            <div class="hq-rail-actions">
+                <button type="button" class="hq-rail-action-btn" onclick="toggleTheme()" title="تغییر تم روشن و تیره" aria-label="تغییر تم">
+                    <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                    <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                    <span>تم</span>
+                </button>
+                <a href="{% url 'atelier:landing' %}" target="_blank" class="hq-rail-action-btn" title="مشاهده صفحه اصلی سایت">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                    <span>سایت</span>
+                </a>
+                <a href="{% url 'atelier:logout' %}" class="hq-rail-action-btn is-danger" title="خروج از حساب کاربری">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                    <span>خروج</span>
+                </a>
+            </div>
         </div>
     </aside>
 

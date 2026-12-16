@@ -46,6 +46,7 @@
     <script src="{% static 'js/custom-select.js' %}"></script>
 </head>
 <body class="{% if request.user.is_authenticated and request.path|slice:':10' == '/dashboard' %}has-mobile-nav{% endif %}">
+    {% block site_header %}
     <header class="site-header">
         <div class="header-inner">
             <a href="{% url 'atelier:landing' %}" class="brand">
@@ -116,6 +117,7 @@
             </div>
         </div>
     </header>
+    {% endblock %}
 
     {% block full_content %}
     <main class="container">
