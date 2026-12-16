@@ -11,7 +11,7 @@
 
 .hq-rail {
     position: sticky;
-    top: 86px;
+    top: 22px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 20px;
