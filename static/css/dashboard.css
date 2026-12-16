@@ -2150,9 +2150,12 @@ textarea.m-input {
 }
 
 .orders-filter-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 21px;
     height: 21px;
-    padding: 1px 6px 0;
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--wine);
     color: #ffffff;
@@ -2160,8 +2163,6 @@ textarea.m-input {
     font-size: 11.5px;
     font-weight: 800;
     line-height: 1;
-    align-items: center;
-    justify-content: center;
 }
 
 :root:not([data-theme="light"]) .orders-filter-badge {
