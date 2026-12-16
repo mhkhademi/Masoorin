@@ -2171,6 +2171,8 @@ textarea.m-input {
 }
 
 .orders-filter-drawer {
+    position: relative;
+    z-index: 1;
     max-height: 0;
     opacity: 0;
     overflow: hidden;
@@ -2191,6 +2193,7 @@ textarea.m-input {
 }
 
 .orders-filter-drawer.open {
+    z-index: 60;
     max-height: 640px;
     opacity: 1;
     overflow: visible;

@@ -603,8 +603,18 @@ input[type="number"] {
     scrollbar-width: thin;
 }
 
+.m-select-wrap.open {
+    position: relative;
+    z-index: 500;
+}
+
 .m-select-wrap.open .m-select-menu {
     display: flex;
+}
+
+[data-theme="light"] .m-select-menu {
+    background: #ffffff;
+    box-shadow: 0 18px 42px rgba(42, 20, 28, 0.16);
 }
 
 .m-select-option {
