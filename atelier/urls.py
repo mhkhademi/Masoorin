@@ -63,6 +63,7 @@ urlpatterns = [
     path("dashboard/subscription/callback/", views.subscription_callback, name="subscription_callback"),
     path("dashboard/subscription/card-pay/<str:authority>/", views.card_payment_page, name="card_payment_page"),
     path("dashboard/subscription/card-pay/<str:authority>/submit/", views.card_payment_submit, name="card_payment_submit"),
+    path("dashboard/subscription/card-pay/<str:authority>/cancel/", views.card_payment_cancel, name="card_payment_cancel"),
     path("dashboard/customers/add/", views.create_customer, name="create_customer"),
     path("dashboard/customers/export/", views.customers_export_csv, name="customers_export"),
     path("dashboard/customers/<str:public_id>/", views.customer_detail, name="customer_detail"),

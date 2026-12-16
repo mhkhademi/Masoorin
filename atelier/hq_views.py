@@ -239,6 +239,9 @@ def _build_ateliers_context(request):
 
 
 def _build_payments_context(request):
+    from .views import _expire_stale_pending_payments
+
+    _expire_stale_pending_payments()
     q = (request.GET.get("q") or request.POST.get("q") or "").strip()
     status_flt = (request.GET.get("status") or request.POST.get("status") or "").strip()
 

@@ -46,41 +46,41 @@
 }
 
 [data-theme="light"] {
-    /* 60-30-10 Brand Tokens - Silk Ivory Light Theme */
+    /* 60-30-10 Brand Tokens - Crisp Modern Light Theme */
     --wine: #8B263E;
     --wine-hover: #721D31;
     --wine-soft: rgba(139, 38, 62, 0.08);
-    --wine-border: rgba(139, 38, 62, 0.26);
+    --wine-border: rgba(139, 38, 62, 0.24);
     --gold: #C89F28;
     --gold-light: #D4AF37;
     --gold-text: #78580A;
-    --gold-soft: rgba(212, 175, 55, 0.16);
+    --gold-soft: rgba(212, 175, 55, 0.14);
 
-    --bg: #FAF8F5;
+    --bg: #F5F6F8;
     --surface: #FFFFFF;
-    --surface-2: #F3EFE9;
-    --surface-deep: #F7F4EE;
-    --header-bg: rgba(250, 248, 245, 0.90);
-    --footer-bg: #F1ECE4;
-    --border: rgba(24, 24, 29, 0.09);
-    --border-strong: rgba(24, 24, 29, 0.18);
+    --surface-2: #F8FAFC;
+    --surface-deep: #F1F5F9;
+    --header-bg: rgba(255, 255, 255, 0.92);
+    --footer-bg: #F1F5F9;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
 
-    --heading: #18181D;
-    --text: #32323A;
-    --text-muted: #656572;
+    --heading: #111827;
+    --text: #334155;
+    --text-muted: #64748B;
     --pill-wine-text: #8B263E;
 
     --success: #059669;
-    --success-bg: rgba(16, 185, 129, 0.12);
+    --success-bg: rgba(16, 185, 129, 0.11);
     --danger: #DC2626;
     --danger-text: #B91C1C;
-    --danger-bg: #F3EFE9;
-    --danger-border: rgba(24, 24, 29, 0.12);
+    --danger-bg: #FEF2F2;
+    --danger-border: rgba(220, 38, 38, 0.2);
 
-    --card-shadow: 0 12px 34px rgba(24, 24, 29, 0.06);
-    --featured-bg: linear-gradient(155deg, rgba(139, 38, 62, 0.09) 0%, #FFFFFF 100%);
+    --card-shadow: 0 4px 20px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.03);
+    --featured-bg: linear-gradient(155deg, rgba(139, 38, 62, 0.07) 0%, #FFFFFF 100%);
     --compare-new-bg: #FFFFFF;
-    --final-cta-bg: radial-gradient(circle at 85% 20%, rgba(139, 38, 62, 0.09), transparent 55%), radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.14), transparent 50%), #FFFFFF;
+    --final-cta-bg: radial-gradient(circle at 85% 20%, rgba(139, 38, 62, 0.07), transparent 55%), radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.10), transparent 50%), #FFFFFF;
 }
 
 * {
@@ -99,12 +99,27 @@ html {
 body {
     font-family: 'IRANSansX', Tahoma, sans-serif;
     background-color: var(--bg);
+    background-image:
+        radial-gradient(circle at 86% 4%, rgba(139, 38, 62, 0.10) 0%, transparent 38%),
+        radial-gradient(circle at 12% 16%, rgba(212, 175, 55, 0.06) 0%, transparent 34%);
+    background-repeat: no-repeat;
     color: var(--text);
     line-height: 1.75;
     font-size: 15px;
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
     max-width: 100%;
+}
+
+[data-theme="light"] body {
+    background-image:
+        radial-gradient(circle at 86% 4%, rgba(139, 38, 62, 0.045) 0%, transparent 38%),
+        radial-gradient(circle at 12% 16%, rgba(212, 175, 55, 0.05) 0%, transparent 34%);
+}
+
+@keyframes masoorinFadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 a {
@@ -592,19 +607,49 @@ input[type="number"] {
     z-index: 450;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 6px;
     box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
-    max-height: 230px;
+    max-height: 240px;
     overflow-y: auto;
+    overflow-x: hidden;
     display: none;
     flex-direction: column;
     gap: 4px;
     scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+.m-select-menu::-webkit-scrollbar {
+    width: 6px;
+}
+
+.m-select-menu::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 8px 0;
+}
+
+.m-select-menu::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+.m-select-menu::-webkit-scrollbar-button {
+    display: none;
+}
+
+.m-select-wrap.open {
+    position: relative;
+    z-index: 500;
 }
 
 .m-select-wrap.open .m-select-menu {
     display: flex;
+}
+
+[data-theme="light"] .m-select-menu {
+    background: #ffffff;
+    box-shadow: 0 18px 42px rgba(42, 20, 28, 0.16);
 }
 
 .m-select-option {

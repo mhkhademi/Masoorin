@@ -2240,6 +2240,51 @@ class CardToCardPaymentTests(TestCase):
         self.assertEqual(pay.ref_id, "پیگیری 987654")
         self.assertEqual(atelier.plan, Atelier.Plan.PRO)
 
+    def test_abandoned_pending_payment_expires_dedups_and_cancels(self):
+        from datetime import timedelta
+        from django.test import override_settings
+        from django.utils import timezone
+        from .models import PlatformSettings, SubscriptionPayment
+
+        PlatformSettings.objects.update_or_create(
+            pk=1, defaults={"card_number": "6037997500001234", "card_holder_name": "تست"}
+        )
+        owner = User.objects.create_user(username="09123338899", password="pw")
+        atelier = Atelier.objects.create(owner=owner, name="مزون انصراف", phone="09123338899")
+        self.client.force_login(owner)
+
+        with override_settings(PAYMENT_GATEWAY=""):
+            # Old stale pending payment (>30m) auto-expires on subscription page load
+            stale = SubscriptionPayment.objects.create(
+                atelier=atelier,
+                plan=Atelier.Plan.STARTER,
+                amount=490000,
+                gateway="card_to_card",
+                authority="C2C-STALE1",
+                status=SubscriptionPayment.Status.PENDING,
+            )
+            SubscriptionPayment.objects.filter(pk=stale.pk).update(
+                created_at=timezone.now() - timedelta(minutes=35)
+            )
+            self.client.get(reverse("atelier:subscription_page"))
+            stale.refresh_from_db()
+            self.assertEqual(stale.status, SubscriptionPayment.Status.FAILED)
+
+            # Creating a second checkout closes the first pending payment
+            self.client.post(reverse("atelier:subscription_checkout"), {"sms_pack": "pack_50"})
+            p1 = SubscriptionPayment.objects.get(atelier=atelier, sms_pack_key="pack_50")
+            self.client.post(reverse("atelier:subscription_checkout"), {"sms_pack": "pack_100"})
+            p1.refresh_from_db()
+            p2 = SubscriptionPayment.objects.get(atelier=atelier, sms_pack_key="pack_100")
+            self.assertEqual(p1.status, SubscriptionPayment.Status.FAILED)
+            self.assertEqual(p2.status, SubscriptionPayment.Status.PENDING)
+
+            # Explicit cancel closes the pending payment
+            r_cancel = self.client.post(reverse("atelier:card_payment_cancel", args=[p2.authority]))
+            self.assertEqual(r_cancel.status_code, 302)
+            p2.refresh_from_db()
+            self.assertEqual(p2.status, SubscriptionPayment.Status.FAILED)
+
 
 class CustomerOrderFrictionTests(TestCase):
     def test_save_customer_and_open_order_plus_direct_order_from_profile(self):

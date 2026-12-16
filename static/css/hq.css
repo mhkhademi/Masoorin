@@ -11,7 +11,7 @@
 
 .hq-rail {
     position: sticky;
-    top: 86px;
+    top: 22px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 20px;
@@ -159,6 +159,61 @@
     color: var(--heading);
 }
 
+.hq-rail-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.hq-rail-action-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--surface-deep);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    text-decoration: none;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.hq-rail-action-btn:hover {
+    border-color: var(--gold);
+    color: var(--heading);
+    background: var(--surface-2);
+}
+
+.hq-rail-action-btn.is-danger:hover {
+    border-color: var(--danger);
+    color: var(--danger-text);
+    background: var(--danger-bg);
+}
+
+.hq-rail-action-btn svg.icon-sun,
+.hq-rail-action-btn svg.icon-moon {
+    position: static;
+    transform: none;
+}
+
+.hq-rail-action-btn svg.icon-sun {
+    display: none;
+}
+
+[data-theme="light"] .hq-rail-action-btn svg.icon-sun {
+    display: block;
+}
+
+[data-theme="light"] .hq-rail-action-btn svg.icon-moon {
+    display: none;
+}
+
 .hq-stage {
     min-width: 0;
     display: flex;
@@ -169,8 +224,11 @@
 .hq-hero {
     position: relative;
     overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background:
+        radial-gradient(circle at 12% 20%, rgba(212, 175, 55, 0.22), transparent 46%),
+        radial-gradient(circle at 88% 85%, rgba(168, 50, 76, 0.45), transparent 52%),
+        linear-gradient(135deg, #6B172C 0%, #440E1C 58%, #2A0A13 100%);
+    border: 1px solid rgba(212, 175, 55, 0.30);
     border-radius: 20px;
     padding: 22px 24px;
     display: flex;
@@ -178,15 +236,21 @@
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-    box-shadow: var(--card-shadow);
+    box-shadow: 0 14px 36px rgba(68, 14, 28, 0.16);
+    animation: masoorinFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .hq-hero::before {
     content: "";
     position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at 12% 20%, rgba(212, 175, 55, 0.12), transparent 45%),
-                radial-gradient(circle at 88% 80%, rgba(139, 38, 62, 0.16), transparent 50%);
+    top: 0;
+    left: 24px;
+    right: 24px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0px, var(--gold) 7px, transparent 7px, transparent 14px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    opacity: 0.8;
     pointer-events: none;
 }
 
@@ -198,24 +262,32 @@
 .hq-hero-kicker {
     font-size: 11.5px;
     font-weight: 800;
-    color: var(--gold);
-}
-
-[data-theme="light"] .hq-hero-kicker {
-    color: var(--wine);
+    color: #F3D37A;
 }
 
 .hq-hero-title {
     font-size: 22px;
     font-weight: 900;
-    color: var(--heading);
+    color: #FFFFFF;
     margin-top: 2px;
 }
 
 .hq-hero-sub {
     font-size: 13px;
-    color: var(--text-muted);
+    color: rgba(255, 249, 242, 0.82);
     margin-top: 2px;
+}
+
+.hq-hero .btn-outline {
+    color: #FFFDF9;
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.hq-hero .btn-outline:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(212, 175, 55, 0.65);
+    color: #FFFFFF;
 }
 
 .hq-kpi-grid {
@@ -552,9 +624,23 @@
         padding: 12px;
         border-radius: 16px;
     }
-    .hq-brand-card,
-    .hq-rail-foot {
+    .hq-brand-card {
         display: none;
+    }
+    .hq-rail-foot {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .hq-rail-link {
+        flex: 1;
+        min-width: 170px;
+    }
+    .hq-rail-actions {
+        flex: 1;
+        min-width: 200px;
     }
     .hq-nav {
         flex-direction: row;
