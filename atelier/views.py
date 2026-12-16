@@ -1469,6 +1469,18 @@ def team_member_delete(request, member_id):
     return redirect("atelier:atelier_settings")
 
 
+def _expire_stale_pending_payments(atelier=None, minutes=30):
+    """Mark abandoned PENDING payments older than `minutes` as FAILED."""
+    cutoff = timezone.now() - timedelta(minutes=minutes)
+    qs = SubscriptionPayment.objects.filter(
+        status=SubscriptionPayment.Status.PENDING,
+        created_at__lt=cutoff,
+    )
+    if atelier is not None:
+        qs = qs.filter(atelier=atelier)
+    qs.update(status=SubscriptionPayment.Status.FAILED)
+
+
 @login_required
 def subscription_page(request):
     """Display current 14-day trial / subscription status, plans, and payment history."""
@@ -1479,6 +1491,7 @@ def subscription_page(request):
         messages.error(request, "مدیریت اشتراک و پرداخت‌ها فقط برای مالک مزون مجاز است.")
         return redirect("atelier:dashboard")
 
+    _expire_stale_pending_payments(atelier)
     payments = atelier.subscription_payments.all()[:15]
     plans_ctx = []
     for p in SUBSCRIPTION_PLANS.values():
@@ -1644,6 +1657,11 @@ def subscription_checkout(request):
         promo_obj = promo_candidate
 
     final_amount = max(base_payable - discount_amount, 1_000)
+    SubscriptionPayment.objects.filter(
+        atelier=atelier,
+        status=SubscriptionPayment.Status.PENDING,
+    ).update(status=SubscriptionPayment.Status.FAILED)
+
     payment = SubscriptionPayment.objects.create(
         atelier=atelier,
         plan=plan_val,
@@ -1761,6 +1779,21 @@ def card_payment_submit(request, authority):
         )
 
     return redirect(f"{reverse('atelier:subscription_page')}?status=review")
+
+
+@login_required
+@require_POST
+def card_payment_cancel(request, authority):
+    """Cancel an unpaid PENDING card-to-card payment when the user backs out."""
+    atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
+
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    if payment.status == SubscriptionPayment.Status.PENDING:
+        payment.status = SubscriptionPayment.Status.FAILED
+        payment.save(update_fields=["status"])
+    return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=سفارش+پرداخت+لغو+شد.")
 
 
 @login_required

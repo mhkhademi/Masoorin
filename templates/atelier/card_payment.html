@@ -78,9 +78,20 @@
             <input type="file" name="receipt_image" class="m-input" accept="image/jpeg,image/png,image/webp">
         </div>
 
-        <button type="submit" class="btn btn-gold" style="width:100%;margin-top:6px;">
-            ثبت اطلاعات واریز و ارسال برای تایید
-        </button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+            <button type="submit" class="btn btn-gold" style="flex:1.6;min-width:190px;">
+                ثبت اطلاعات واریز و ارسال برای تایید
+            </button>
+            {% if payment.status == 'pending' %}
+            <button type="submit"
+                    formaction="{% url 'atelier:card_payment_cancel' payment.authority %}"
+                    formnovalidate
+                    class="btn btn-outline"
+                    style="flex:1;min-width:140px;color:#e05a5a;border-color:rgba(224,90,90,0.4);">
+                انصراف و لغو سفارش
+            </button>
+            {% endif %}
+        </div>
         <div style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:10px;">
             بلافاصله پس از ثبت، پیامک اطلاع‌رسانی برای پشتیبانی ارسال می‌شود و اشتراک شما فعال خواهد شد.
         </div>
