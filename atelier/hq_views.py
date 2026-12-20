@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import re
 import secrets
 from datetime import datetime, time, timedelta
 from functools import wraps
@@ -15,7 +16,15 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .gateways import SMS_PACKS, SUBSCRIPTION_PLANS, get_active_gateway_name, get_plan_amount, get_sms_pack
+from .gateways import (
+    SMS_PACKS,
+    SUBSCRIPTION_PLANS,
+    get_active_gateway_name,
+    get_plan_amount,
+    get_sms_pack,
+    get_sms_packs,
+    get_subscription_plans,
+)
 from .models import (
     Atelier,
     ConsultationRequest,
@@ -28,8 +37,10 @@ from .models import (
     Order,
     PlatformSettings,
     PromoCode,
+    RoadmapItemStatus,
     SubscriptionPayment,
 )
+from .roadmap import ROADMAP_ITEM_MAP, ROADMAP_PHASES
 from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms, send_subscription_sms
 from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
 
@@ -75,8 +86,57 @@ def _superuser_required(view_func):
     return _wrapped
 
 
+def _compute_roadmap_summary():
+    """Return phases merged with persisted RoadmapItemStatus rows and overall progress stats."""
+    db_rows = {
+        row.item_key: row
+        for row in RoadmapItemStatus.objects.select_related("updated_by").all()
+    }
+    phases = []
+    total_items = 0
+    total_done = 0
+    for phase in ROADMAP_PHASES:
+        phase_items = []
+        phase_done = 0
+        for item in phase["items"]:
+            row = db_rows.get(item["key"])
+            is_done = row.is_done if row is not None else item["default_done"]
+            if is_done:
+                phase_done += 1
+            phase_items.append(
+                {
+                    **item,
+                    "is_done": is_done,
+                    "updated_at": row.updated_at if row else None,
+                }
+            )
+        phase_total = len(phase_items)
+        total_items += phase_total
+        total_done += phase_done
+        phases.append(
+            {
+                "id": phase["id"],
+                "version": phase["version"],
+                "title": phase["title"],
+                "subtitle": phase["subtitle"],
+                "items": phase_items,
+                "done_count": phase_done,
+                "total_count": phase_total,
+                "progress_pct": int(round((phase_done / phase_total) * 100)) if phase_total else 0,
+            }
+        )
+    overall_pct = int(round((total_done / total_items) * 100)) if total_items else 0
+    return {
+        "roadmap_phases": phases,
+        "roadmap_done": total_done,
+        "roadmap_total": total_items,
+        "roadmap_pct": overall_pct,
+    }
+
+
 def _hq_shell_badges():
     """Return live badge counts for the HQ navigation rail."""
+    roadmap = _compute_roadmap_summary()
     return {
         "hq_total_ateliers": Atelier.objects.count(),
         "hq_pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
@@ -84,6 +144,7 @@ def _hq_shell_badges():
         "hq_waiting_payments": SubscriptionPayment.objects.filter(
             status=SubscriptionPayment.Status.WAITING_REVIEW
         ).count(),
+        "hq_roadmap_pct": roadmap["roadmap_pct"],
     }
 
 
@@ -322,8 +383,8 @@ def _build_payments_context(request):
         "rev_sources": rev_sources,
         "monthly_revenue": monthly_revenue,
         "recent_ateliers": Atelier.objects.order_by("-created_at")[:15],
-        "plans_list": list(SUBSCRIPTION_PLANS.values()),
-        "packs_list": list(SMS_PACKS.values()),
+        "plans_list": list(get_subscription_plans().values()),
+        "packs_list": list(get_sms_packs().values()),
     }
 
 
@@ -604,6 +665,10 @@ def _build_marketing_context(request):
     }
 
 
+def _build_roadmap_context():
+    return _compute_roadmap_summary()
+
+
 def _render_hq_tab(request, tab: str, extra_ctx=None):
     builders = {
         "overview": lambda: _build_overview_context(),
@@ -614,6 +679,7 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
         "marketing": lambda: _build_marketing_context(request),
         "support": lambda: _build_support_context(request),
         "system": lambda: _build_system_context(),
+        "roadmap": lambda: _build_roadmap_context(),
     }
     if tab not in builders:
         tab = "overview"
@@ -921,6 +987,39 @@ def hq_save_card_settings(request):
 
 @_superuser_required
 @require_POST
+def hq_save_pricing(request):
+    """Save subscription plan prices and SMS pack prices from HQ System tab."""
+    fields = (
+        "starter_monthly_price",
+        "starter_yearly_price",
+        "pro_monthly_price",
+        "pro_yearly_price",
+        "business_monthly_price",
+        "business_yearly_price",
+        "sms_pack_50_price",
+        "sms_pack_100_price",
+        "sms_pack_250_price",
+    )
+    parsed = {}
+    for field in fields:
+        val = _parse_int(request.POST.get(field), 0)
+        if val < 1000:
+            return _render_hq_tab(
+                request,
+                "system",
+                {"hq_error": "تمام قیمت‌های پلن‌ها و بسته‌های پیامکی باید حداقل ۱٬۰۰۰ تومان باشند."},
+            )
+        parsed[field] = val
+
+    cfg = PlatformSettings.get_solo()
+    for field, val in parsed.items():
+        setattr(cfg, field, val)
+    cfg.save(update_fields=[*fields, "updated_at"])
+    return _render_hq_tab(request, "system", {"hq_flash": "تعرفه‌های پلن‌ها و بسته‌های پیامکی با موفقیت به‌روزرسانی شد."})
+
+
+@_superuser_required
+@require_POST
 def hq_test_sms(request):
     """Send a single test SMS from HQ System tab to verify provider connectivity."""
     phone = normalize_phone(request.POST.get("phone", ""))
@@ -934,6 +1033,50 @@ def hq_test_sms(request):
     return _render_hq_tab(request, "system", {"hq_error": f"خطا در ارسال پیامک تست: {detail}"})
 
 
+_REMINDER_STAT_LABELS = {
+    "sent": "ارسال‌شده",
+    "would_send": "آماده ارسال",
+    "failed": "خطا در ارسال",
+    "skipped_already_sent": "قبلاً ارسال شده",
+    "skipped_not_due": "هنوز موعدش نرسیده",
+    "skipped_same_day": "همان روز رزرو شده",
+    "skipped_no_quota": "سهمیه پیامک تمام شده",
+    "skipped_disabled": "یادآور مزون غیرفعال",
+}
+
+
+def _parse_reminder_report(raw_output: str, label: str, is_dry: bool) -> dict:
+    """Strip ANSI escape codes and translate management command counters to readable Persian."""
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", raw_output or "").strip()
+    stats = []
+    for key, val in re.findall(r"([a-z_]+)=(\d+)", clean):
+        fa_label = _REMINDER_STAT_LABELS.get(key)
+        if fa_label:
+            if is_dry and key == "sent":
+                fa_label = "در صف ارسال (ارسال نشد)"
+            stats.append(
+                {
+                    "key": key,
+                    "label": fa_label,
+                    "value": int(val),
+                    "tone": "error" if key == "failed" and int(val) > 0 else ("ok" if key in ("sent", "would_send") and int(val) > 0 else "muted"),
+                }
+            )
+    detail_lines = [
+        line.strip()
+        for line in clean.splitlines()
+        if line.strip() and not line.strip().startswith(("Expiry reminders:", "Fitting reminders:"))
+    ]
+    return {
+        "title": label,
+        "is_dry": is_dry,
+        "mode_label": "پیش‌نمایش صف (بدون ارسال پیامک)" if is_dry else "اجرای واقعی امروز",
+        "stats": stats,
+        "details": detail_lines,
+        "raw": clean,
+    }
+
+
 @_superuser_required
 @require_POST
 def hq_run_reminders(request):
@@ -944,22 +1087,21 @@ def hq_run_reminders(request):
 
     if kind == "fitting":
         base_url = request.build_absolute_uri("/").rstrip("/")
-        call_command("send_fitting_reminders", dry_run=is_dry, base_url=base_url, stdout=buf)
+        call_command("send_fitting_reminders", dry_run=is_dry, base_url=base_url, no_color=True, stdout=buf)
         label = "یادآور نوبت پرو فردا"
     elif kind == "expiry":
-        call_command("send_expiry_reminders", dry_run=is_dry, stdout=buf)
+        call_command("send_expiry_reminders", dry_run=is_dry, no_color=True, stdout=buf)
         label = "یادآور انقضای اشتراک"
     else:
         return _render_hq_tab(request, "system", {"hq_error": "نوع یادآور معتبر نیست."})
 
-    output = buf.getvalue().strip() or "اجرا شد."
-    mode_label = "پیش‌نمایش صف (بدون ارسال)" if is_dry else "اجرای واقعی"
+    report = _parse_reminder_report(buf.getvalue(), label, is_dry)
     return _render_hq_tab(
         request,
         "system",
         {
-            "hq_flash": f"{label} ({mode_label}) انجام شد.",
-            "reminder_output": output,
+            "hq_flash": f"{report['title']} ({report['mode_label']}) انجام شد.",
+            "reminder_report": report,
         },
     )
 
@@ -972,6 +1114,13 @@ def hq_consultation_save_note(request, req_id):
     req_obj.admin_notes = request.POST.get("admin_notes", "").strip()[:250]
     req_obj.save(update_fields=["admin_notes"])
     return _render_hq_tab(request, "consultations", {"hq_flash": "یادداشت پیگیری ذخیره شد."})
+
+
+def _csv_safe(value):
+    """Neutralize CSV formula injection for spreadsheet applications (Excel/Sheets)."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
 
 
 @_superuser_required
@@ -1002,17 +1151,17 @@ def hq_export_payments_csv(request):
         item_title = f"بسته {p.sms_pack_count} پیامک" if p.sms_pack_count > 0 else p.get_plan_display()
         writer.writerow(
             [
-                p.atelier.public_id,
-                p.atelier.name,
-                p.atelier.phone,
-                item_title,
-                "بدون انقضا" if p.sms_pack_count > 0 else p.get_billing_cycle_display(),
+                _csv_safe(p.atelier.public_id),
+                _csv_safe(p.atelier.name),
+                _csv_safe(p.atelier.phone),
+                _csv_safe(item_title),
+                "بدون انقضا" if p.sms_pack_count > 0 else _csv_safe(p.get_billing_cycle_display()),
                 p.amount,
                 p.discount_amount,
-                p.promo_code.code if p.promo_code else "",
-                p.gateway,
-                p.ref_id or p.receipt_note or p.authority,
-                p.get_status_display(),
+                _csv_safe(p.promo_code.code) if p.promo_code else "",
+                _csv_safe(p.gateway),
+                _csv_safe(p.ref_id or p.receipt_note or p.authority),
+                _csv_safe(p.get_status_display()),
                 to_jalali(p.created_at),
             ]
         )
@@ -1052,19 +1201,19 @@ def hq_export_ateliers_csv(request):
     for a in qs:
         writer.writerow(
             [
-                a.public_id,
-                a.name,
-                a.owner.first_name or a.owner.username,
-                a.phone,
-                a.get_province_display() if a.province else "",
-                a.get_plan_display(),
+                _csv_safe(a.public_id),
+                _csv_safe(a.name),
+                _csv_safe(a.owner.first_name or a.owner.username),
+                _csv_safe(a.phone),
+                _csv_safe(a.get_province_display()) if a.province else "",
+                _csv_safe(a.get_plan_display()),
                 "بله" if a.is_active else "خیر",
                 a.days_remaining,
                 f"{a.current_sms_used}/{a.sms_quota}",
                 a.extra_sms_balance,
                 a.orders_count,
                 a.customers_count,
-                a.acquisition_source,
+                _csv_safe(a.acquisition_source),
                 to_jalali(a.created_at),
             ]
         )
@@ -1371,3 +1520,33 @@ def hq_marketing_banner_delete(request, banner_id):
     banner = get_object_or_404(MarketingBanner, id=banner_id)
     banner.delete()
     return _render_hq_tab(request, "marketing", {"hq_flash": "بنر داخل پنل حذف شد."})
+
+
+
+@_superuser_required
+@require_POST
+def hq_roadmap_toggle(request):
+    """Toggle completion status of a roadmap item and persist it in RoadmapItemStatus."""
+    item_key = (request.POST.get("item_key") or "").strip()
+    item_def = ROADMAP_ITEM_MAP.get(item_key)
+    if not item_def:
+        return _render_hq_tab(request, "roadmap", {"hq_error": "آیتم نقشه راه یافت نشد."})
+
+    row, created = RoadmapItemStatus.objects.get_or_create(
+        item_key=item_key,
+        defaults={
+            "is_done": not item_def["default_done"],
+            "updated_by": request.user,
+        },
+    )
+    if not created:
+        row.is_done = not row.is_done
+        row.updated_by = request.user
+        row.save(update_fields=["is_done", "updated_by", "updated_at"])
+
+    state_label = "انجام‌شده" if row.is_done else "در انتظار"
+    return _render_hq_tab(
+        request,
+        "roadmap",
+        {"hq_flash": f"«{item_def['title']}» به حالت {state_label} تغییر یافت."},
+    )

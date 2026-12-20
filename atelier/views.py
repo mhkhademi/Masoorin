@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
@@ -24,6 +25,8 @@ from .gateways import (
     calculate_plan_checkout,
     get_active_gateway_name,
     get_sms_pack,
+    get_sms_packs,
+    get_subscription_plans,
     request_gateway_payment,
     verify_gateway_payment,
 )
@@ -49,7 +52,7 @@ from .sms import (
     send_otp_sms,
     send_subscription_sms,
 )
-from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
+from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali, to_jalali_short
 
 User = get_user_model()
 
@@ -68,7 +71,21 @@ def _capture_acq_source(request):
 def landing(request):
     """Render the public landing page for Masoorin."""
     _capture_acq_source(request)
-    return render(request, "atelier/landing.html")
+    plans = get_subscription_plans()
+    return render(
+        request,
+        "atelier/landing.html",
+        {
+            "plans": plans,
+            "low_price_rial": plans["starter"]["monthly_price"] * 10,
+            "high_price_rial": plans["business"]["monthly_price"] * 10,
+        },
+    )
+
+
+def privacy_policy(request):
+    """Render the dedicated privacy, data security, and terms of service page."""
+    return render(request, "atelier/privacy.html")
 
 
 def robots_txt(request):
@@ -92,6 +109,7 @@ def sitemap_xml(request):
     """Serve dynamic XML sitemap for public indexable Masoorin pages."""
     urls = [
         (request.build_absolute_uri(reverse("atelier:landing")), "weekly", "1.0"),
+        (request.build_absolute_uri(reverse("atelier:privacy")), "monthly", "0.7"),
         (request.build_absolute_uri(reverse("atelier:register")), "monthly", "0.8"),
         (request.build_absolute_uri(reverse("atelier:login")), "monthly", "0.5"),
     ]
@@ -349,7 +367,7 @@ def register_send_otp(request):
     if limit_err:
         return HttpResponse(f'<div class="auth-alert auth-alert-error">{limit_err}</div>')
 
-    code = f"{random.randint(10000, 99999)}"
+    code = f"{10000 + secrets.randbelow(90000)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False).update(is_used=True)
     OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.REGISTER)
 
@@ -362,7 +380,7 @@ def register_send_otp(request):
         "owner_name": owner_name,
         "phone": phone,
         "province": province,
-        "password": password,
+        "password_hash": make_password(password),
     }
     return render(
         request,
@@ -382,36 +400,39 @@ def register_verify_otp(request):
 
     code_input = normalize_phone(request.POST.get("code", ""))
     phone = pending["phone"]
-    otp = OTPCode.objects.filter(
-        phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False
-    ).first()
-
-    if not otp or not otp.is_valid:
-        return HttpResponse(
-            '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
-        )
-
-    if otp.code != code_input:
-        otp.attempts += 1
-        if otp.attempts >= 5:
-            otp.is_used = True
-            otp.save(update_fields=["attempts", "is_used"])
-            return HttpResponse(
-                '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
-            )
-        otp.save(update_fields=["attempts"])
-        return HttpResponse(
-            '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
-        )
-
     with transaction.atomic():
+        otp = (
+            OTPCode.objects.select_for_update()
+            .filter(phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False)
+            .first()
+        )
+
+        if not otp or not otp.is_valid:
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
+            )
+
+        if otp.code != code_input:
+            otp.attempts += 1
+            if otp.attempts >= 5:
+                otp.is_used = True
+                otp.save(update_fields=["attempts", "is_used"])
+                return HttpResponse(
+                    '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+                )
+            otp.save(update_fields=["attempts"])
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
+            )
+
         otp.is_used = True
         otp.save(update_fields=["is_used"])
-        user = User.objects.create_user(
-            username=phone,
-            password=pending["password"],
-            first_name=pending["owner_name"],
-        )
+        user = User(username=phone, first_name=pending["owner_name"])
+        if "password_hash" in pending:
+            user.password = pending["password_hash"]
+        else:
+            user.set_password(pending.get("password", ""))
+        user.save()
         acq_source = request.session.get("acq_source", "")
         referrer = None
         if acq_source.upper().startswith("A-"):
@@ -450,7 +471,7 @@ def reset_send_otp(request):
     if limit_err:
         return HttpResponse(f'<div class="auth-alert auth-alert-error">{limit_err}</div>')
 
-    code = f"{random.randint(10000, 99999)}"
+    code = f"{10000 + secrets.randbelow(90000)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False).update(is_used=True)
     OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.RESET)
 
@@ -482,30 +503,36 @@ def reset_verify_otp(request):
             '<div class="auth-alert auth-alert-error">رمز عبور جدید باید حداقل ۶ کاراکتر باشد.</div>'
         )
 
-    otp = OTPCode.objects.filter(
-        phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False
-    ).first()
-    if not otp or not otp.is_valid:
-        return HttpResponse(
-            '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
+    with transaction.atomic():
+        otp = (
+            OTPCode.objects.select_for_update()
+            .filter(phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False)
+            .first()
         )
-
-    if otp.code != code_input:
-        otp.attempts += 1
-        if otp.attempts >= 5:
-            otp.is_used = True
-            otp.save(update_fields=["attempts", "is_used"])
+        if not otp or not otp.is_valid:
             return HttpResponse(
-                '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+                '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
             )
-        otp.save(update_fields=["attempts"])
-        return HttpResponse(
-            '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
-        )
 
-    user = User.objects.get(username=phone)
-    user.set_password(new_password)
-    user.save(update_fields=["password"])
+        if otp.code != code_input:
+            otp.attempts += 1
+            if otp.attempts >= 5:
+                otp.is_used = True
+                otp.save(update_fields=["attempts", "is_used"])
+                return HttpResponse(
+                    '<div class="auth-alert auth-alert-error">تعداد تلاش‌های اشتباه زیاد بود. لطفاً کد جدید دریافت کنید.</div>'
+                )
+            otp.save(update_fields=["attempts"])
+            return HttpResponse(
+                '<div class="auth-alert auth-alert-error">کد وارد شده اشتباه است.</div>'
+            )
+
+        otp.is_used = True
+        otp.save(update_fields=["is_used"])
+        user = User.objects.get(username=phone)
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+    reset_rate_limit("login_ip", get_client_ip(request))
     otp.is_used = True
     otp.save(update_fields=["is_used"])
     request.session.pop("pending_reset_phone", None)
@@ -606,31 +633,39 @@ def track_order(request, tracking_code):
                 booking_error = "تاریخ انتخاب‌شده معتبر نیست یا در روزهای تعطیل مزون قرار دارد."
             elif slot not in active_slots:
                 booking_error = "بازه ساعتی انتخاب‌شده معتبر نیست یا فعال نمی‌باشد."
-            elif (
-                Order.objects.filter(
-                    atelier=order.atelier,
-                    fitting_date=chosen_date,
-                    fitting_time_slot=slot,
-                )
-                .exclude(id=order.id)
-                .exclude(status=Order.Status.DELIVERED)
-                .exists()
-            ):
-                booking_error = "این بازه ساعتی لحظاتی پیش توسط مشتری دیگری رزرو شد. لطفاً ساعت دیگری انتخاب کنید."
             else:
-                order.fitting_date = chosen_date
-                order.fitting_time_slot = slot
-                order.fitting_booked_at = timezone.now()
-                order.fitting_reminder_sent_at = None
-                order.save(
-                    update_fields=[
-                        "fitting_date",
-                        "fitting_time_slot",
-                        "fitting_booked_at",
-                        "fitting_reminder_sent_at",
-                    ]
-                )
-                return redirect(f"{reverse('atelier:track_order', args=[order.tracking_code])}?booked=1")
+                with transaction.atomic():
+                    Atelier.objects.select_for_update().get(pk=order.atelier_id)
+                    locked_order = Order.objects.select_for_update().get(pk=order.pk)
+                    if locked_order.status != Order.Status.READY_FOR_FITTING:
+                        booking_error = "انتخاب زمان پرو فقط در مرحله «آماده پرو» امکان‌پذیر است."
+                    elif locked_order.fitting_date and locked_order.fitting_time_slot:
+                        booking_error = "نوبت پرو شما قبلاً ثبت شده است. در صورت نیاز به تغییر، لطفاً با مزون تماس بگیرید."
+                    elif (
+                        Order.objects.filter(
+                            atelier=order.atelier,
+                            fitting_date=chosen_date,
+                            fitting_time_slot=slot,
+                        )
+                        .exclude(id=locked_order.id)
+                        .exclude(status=Order.Status.DELIVERED)
+                        .exists()
+                    ):
+                        booking_error = "این بازه ساعتی لحظاتی پیش توسط مشتری دیگری رزرو شد. لطفاً ساعت دیگری انتخاب کنید."
+                    else:
+                        locked_order.fitting_date = chosen_date
+                        locked_order.fitting_time_slot = slot
+                        locked_order.fitting_booked_at = timezone.now()
+                        locked_order.fitting_reminder_sent_at = None
+                        locked_order.save(
+                            update_fields=[
+                                "fitting_date",
+                                "fitting_time_slot",
+                                "fitting_booked_at",
+                                "fitting_reminder_sent_at",
+                            ]
+                        )
+                        return redirect(f"{reverse('atelier:track_order', args=[order.tracking_code])}?booked=1")
 
     fitting_desc = (
         "در حال اصلاح و تکمیل نهایی پس از پرو"
@@ -780,6 +815,113 @@ def _dashboard_orders_context(atelier, q="", status_filter="", date_field="creat
     }
 
 
+def _build_weekly_schedule(atelier, start_date=None, days_count=7):
+    """Build day-by-day fitting & delivery schedule for the atelier, plus overdue items."""
+    today = timezone.localdate()
+    base_date = start_date or today
+    days = [base_date + timedelta(days=i) for i in range(days_count)]
+    if not atelier:
+        return {
+            "days": [],
+            "overdue_fittings": [],
+            "overdue_deliveries": [],
+            "overdue_count": 0,
+            "week_fittings_count": 0,
+            "week_deliveries_count": 0,
+        }
+
+    end_date = days[-1]
+    closed_weekdays = atelier.get_closed_weekday_set()
+    slot_order = {val: idx for idx, (val, _) in enumerate(Order.FittingSlot.choices)}
+    base_qs = Order.objects.filter(atelier=atelier).select_related("customer")
+
+    fitting_excluded = [Order.Status.DELIVERED, Order.Status.READY_FOR_DELIVERY]
+    fittings_qs = (
+        base_qs.filter(fitting_date__gte=base_date, fitting_date__lte=end_date)
+        .exclude(status__in=fitting_excluded)
+    )
+    deliveries_qs = (
+        base_qs.filter(delivery_date__gte=base_date, delivery_date__lte=end_date)
+        .exclude(status=Order.Status.DELIVERED)
+    )
+
+    fittings_by_day: dict[date, list[Order]] = {d: [] for d in days}
+    for order in fittings_qs:
+        if order.fitting_date in fittings_by_day:
+            fittings_by_day[order.fitting_date].append(order)
+
+    deliveries_by_day: dict[date, list[Order]] = {d: [] for d in days}
+    for order in deliveries_qs:
+        if order.delivery_date in deliveries_by_day:
+            deliveries_by_day[order.delivery_date].append(order)
+
+    schedule_days = []
+    week_fittings_count = 0
+    week_deliveries_count = 0
+    for d in days:
+        day_fittings = sorted(
+            fittings_by_day[d],
+            key=lambda o: (slot_order.get(o.fitting_time_slot, 999), o.id),
+        )
+        day_deliveries = sorted(deliveries_by_day[d], key=lambda o: o.id)
+        offset = (d - today).days
+        if offset == 0:
+            relative_label = "امروز"
+        elif offset == 1:
+            relative_label = "فردا"
+        elif offset == 2:
+            relative_label = "پس‌فردا"
+        else:
+            relative_label = _WEEKDAY_FA[d.weekday()]
+
+        week_fittings_count += len(day_fittings)
+        week_deliveries_count += len(day_deliveries)
+        schedule_days.append(
+            {
+                "date": d,
+                "iso": d.isoformat(),
+                "jalali": to_jalali(d),
+                "jalali_short": to_jalali_short(d),
+                "weekday": _WEEKDAY_FA[d.weekday()],
+                "relative_label": relative_label,
+                "is_today": d == today,
+                "is_closed": d.weekday() in closed_weekdays,
+                "fittings": day_fittings,
+                "deliveries": day_deliveries,
+                "fittings_count": len(day_fittings),
+                "deliveries_count": len(day_deliveries),
+                "total_count": len(day_fittings) + len(day_deliveries),
+            }
+        )
+
+    overdue_fittings = list(
+        base_qs.filter(fitting_date__lt=today)
+        .exclude(
+            status__in=[
+                Order.Status.ALTERATION,
+                Order.Status.READY_FOR_DELIVERY,
+                Order.Status.DELIVERED,
+            ]
+        )
+        .order_by("fitting_date", "id")[:30]
+    )
+    overdue_deliveries = list(
+        base_qs.filter(delivery_date__lt=today)
+        .exclude(status=Order.Status.DELIVERED)
+        .order_by("delivery_date", "id")[:30]
+    )
+    overdue_count = len(overdue_fittings) + len(overdue_deliveries)
+
+    return {
+        "days": schedule_days,
+        "overdue_fittings": overdue_fittings,
+        "overdue_deliveries": overdue_deliveries,
+        "overdue_count": overdue_count,
+        "week_fittings_count": week_fittings_count,
+        "week_deliveries_count": week_deliveries_count,
+    }
+
+
 def _dashboard_cockpit_stats(atelier):
     """Build shared KPI, upcoming fittings, and pipeline stats for the dashboard cockpit."""
     if not atelier:
@@ -792,6 +934,7 @@ def _dashboard_cockpit_stats(atelier):
             "active_sales_total": 0,
             "pending_balance": 0,
             "upcoming_fittings": [],
+            "weekly_schedule": _build_weekly_schedule(None),
             "stage_stats": [],
             "active_qs": Order.objects.none(),
             "fitting_slots": Order.FittingSlot.choices,
@@ -813,6 +956,7 @@ def _dashboard_cockpit_stats(atelier):
     upcoming_fittings = active_qs.filter(
         status=Order.Status.READY_FOR_FITTING
     ).order_by("fitting_date")[:4]
+    weekly_schedule = _build_weekly_schedule(atelier)
 
     stage_stats = [
         {
@@ -832,6 +976,7 @@ def _dashboard_cockpit_stats(atelier):
         "active_sales_total": active_sales_total,
         "pending_balance": max(pending_balance, 0),
         "upcoming_fittings": upcoming_fittings,
+        "weekly_schedule": weekly_schedule,
         "stage_stats": stage_stats,
         "active_qs": active_qs,
         "fitting_slots": Order.FittingSlot.choices,
@@ -887,9 +1032,36 @@ def _send_order_delivery_sms(request, atelier, order):
     )
 
 
+def _schedule_page_context(atelier, range_mode="this_week", kind="all"):
+    """Build context for the dedicated weekly fitting & delivery schedule view."""
+    today = timezone.localdate()
+    if range_mode not in {"this_week", "next_week", "overdue"}:
+        range_mode = "this_week"
+    if kind not in {"all", "fittings", "deliveries"}:
+        kind = "all"
+    start_date = today + timedelta(days=7) if range_mode == "next_week" else today
+    schedule = _build_weekly_schedule(atelier, start_date=start_date, days_count=7)
+    return {
+        "atelier": atelier,
+        "schedule": schedule,
+        "range_mode": range_mode,
+        "kind": kind,
+        "today_jalali": to_jalali(today),
+        "today_jalali_short": to_jalali_short(today),
+        "today_weekday": _WEEKDAY_FA[today.weekday()],
+    }
+
+
 def _render_orders_mutation(request, atelier, extra_ctx=None):
     """Render updated orders list partial, plus OOB cockpit panels when triggered from /dashboard/."""
     current_path = urlparse(request.headers.get("HX-Current-URL", "")).path
+    if "/dashboard/schedule/" in current_path:
+        range_mode = (request.POST.get("range") or request.GET.get("range") or "this_week").strip()
+        kind = (request.POST.get("kind") or request.GET.get("kind") or "all").strip()
+        ctx = _schedule_page_context(atelier, range_mode=range_mode, kind=kind)
+        if extra_ctx:
+            ctx.update(extra_ctx)
+        return render(request, "atelier/partials/schedule_content.html", ctx)
     if "/dashboard/orders/" in current_path:
         q = request.POST.get("q", "").strip()
         status_filter = request.POST.get("status_filter", "").strip()
@@ -946,6 +1118,19 @@ def dashboard(request):
 
 
 @login_required
+def schedule_page(request):
+    """Dedicated day-by-day fitting and delivery schedule view for the atelier."""
+    atelier = _get_user_atelier(request.user, request)
+    range_mode = (request.GET.get("range") or "this_week").strip()
+    kind = (request.GET.get("kind") or "all").strip()
+    ctx = _schedule_page_context(atelier, range_mode=range_mode, kind=kind)
+    ctx["is_atelier_owner"] = _is_atelier_owner(request.user, atelier)
+    if request.headers.get("HX-Request"):
+        return render(request, "atelier/partials/schedule_content.html", ctx)
+    return render(request, "atelier/schedule.html", ctx)
+
+
+@login_required
 def orders_page(request):
     """Dedicated full orders list page with search, status, and date-range filters."""
     atelier = _get_user_atelier(request.user, request)
@@ -975,6 +1160,13 @@ def orders_page(request):
             **_dashboard_orders_context(atelier, q, status_filter, date_field, date_from, date_to),
         },
     )
+
+
+def _csv_safe(value):
+    """Neutralize CSV formula injection for spreadsheet applications (Excel/Sheets)."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
 
 
 @login_required
@@ -1018,13 +1210,13 @@ def orders_export_csv(request):
     for o in qs:
         writer.writerow(
             [
-                o.tracking_code,
-                o.customer.full_name,
-                o.customer.phone,
-                o.garment_type,
-                o.get_status_display(),
+                _csv_safe(o.tracking_code),
+                _csv_safe(o.customer.full_name),
+                _csv_safe(o.customer.phone),
+                _csv_safe(o.garment_type),
+                _csv_safe(o.get_status_display()),
                 to_jalali(o.fitting_date) if o.fitting_date else "",
-                o.get_fitting_time_slot_display() if o.fitting_time_slot else "",
+                _csv_safe(o.get_fitting_time_slot_display()) if o.fitting_time_slot else "",
                 to_jalali(o.delivery_date) if o.delivery_date else "",
                 o.total_price,
                 o.deposit,
@@ -1085,9 +1277,9 @@ def customers_export_csv(request):
         m = c.measurements.all()[0] if c.measurements.all() else None
         writer.writerow(
             [
-                c.public_id,
-                c.full_name,
-                c.phone,
+                _csv_safe(c.public_id),
+                _csv_safe(c.full_name),
+                _csv_safe(c.phone),
                 c.orders_count,
                 m.bust if m and m.bust is not None else "",
                 m.waist if m and m.waist is not None else "",
@@ -1095,7 +1287,7 @@ def customers_export_csv(request):
                 m.shoulder if m and m.shoulder is not None else "",
                 m.sleeve_length if m and m.sleeve_length is not None else "",
                 m.garment_length if m and m.garment_length is not None else "",
-                c.notes or "",
+                _csv_safe(c.notes or ""),
                 to_jalali(c.created_at),
             ]
         )
@@ -1415,6 +1607,10 @@ def team_member_add(request):
         return redirect("atelier:atelier_settings")
 
     with transaction.atomic():
+        locked_atelier = Atelier.objects.select_for_update().get(pk=atelier.pk)
+        if locked_atelier.total_users_count >= locked_atelier.max_users_limit:
+            messages.error(request, f"سقف هم‌زمان {locked_atelier.max_users_limit} کاربر (مالک + ۴ همکار) تکمیل شده است.")
+            return redirect("atelier:atelier_settings")
         if existing_user:
             member_user = existing_user
             note_msg = " (این شماره از قبل حساب کاربری داشت و با رمز فعلی خود وارد می‌شود.)"
@@ -1426,7 +1622,7 @@ def team_member_add(request):
             )
             note_msg = ""
         AtelierMember.objects.create(
-            atelier=atelier,
+            atelier=locked_atelier,
             user=member_user,
             full_name=full_name,
             phone=phone,
@@ -1494,7 +1690,7 @@ def subscription_page(request):
     _expire_stale_pending_payments(atelier)
     payments = atelier.subscription_payments.all()[:15]
     plans_ctx = []
-    for p in SUBSCRIPTION_PLANS.values():
+    for p in get_subscription_plans().values():
         m_info = calculate_plan_checkout(atelier, p["key"], "monthly")
         y_info = calculate_plan_checkout(atelier, p["key"], "yearly")
         plans_ctx.append(
@@ -1539,7 +1735,7 @@ def subscription_page(request):
         {
             "atelier": atelier,
             "plans": plans_ctx,
-            "sms_packs": list(SMS_PACKS.values()),
+            "sms_packs": list(get_sms_packs().values()),
             "upsell_banner": upsell_banner,
             "payments": payments,
             "waiting_review_payment": next(
@@ -1645,33 +1841,34 @@ def subscription_checkout(request):
 
     promo_obj = None
     discount_amount = 0
-    if raw_promo:
-        promo_candidate = PromoCode.objects.filter(code=raw_promo).first()
-        if not promo_candidate:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=کد+تخفیف+واردشده+معتبر+نیست.")
-        ok_promo, discount_amount, promo_err = promo_candidate.compute_discount(
-            base_payable, target_type, atelier=atelier
-        )
-        if not ok_promo:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={promo_err}")
-        promo_obj = promo_candidate
+    with transaction.atomic():
+        if raw_promo:
+            promo_candidate = PromoCode.objects.select_for_update().filter(code=raw_promo).first()
+            if not promo_candidate:
+                return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=کد+تخفیف+واردشده+معتبر+نیست.")
+            ok_promo, discount_amount, promo_err = promo_candidate.compute_discount(
+                base_payable, target_type, atelier=atelier
+            )
+            if not ok_promo:
+                return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={promo_err}")
+            promo_obj = promo_candidate
 
-    final_amount = max(base_payable - discount_amount, 1_000)
-    SubscriptionPayment.objects.filter(
-        atelier=atelier,
-        status=SubscriptionPayment.Status.PENDING,
-    ).update(status=SubscriptionPayment.Status.FAILED)
+        final_amount = max(base_payable - discount_amount, 1_000)
+        SubscriptionPayment.objects.filter(
+            atelier=atelier,
+            status=SubscriptionPayment.Status.PENDING,
+        ).update(status=SubscriptionPayment.Status.FAILED)
 
-    payment = SubscriptionPayment.objects.create(
-        atelier=atelier,
-        plan=plan_val,
-        billing_cycle=cycle_val,
-        sms_pack_key=pack_key,
-        sms_pack_count=pack_count,
-        amount=final_amount,
-        is_upgrade=is_upgrade,
-        promo_code=promo_obj,
-        discount_amount=discount_amount,
+        payment = SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=plan_val,
+            billing_cycle=cycle_val,
+            sms_pack_key=pack_key,
+            sms_pack_count=pack_count,
+            amount=final_amount,
+            is_upgrade=is_upgrade,
+            promo_code=promo_obj,
+            discount_amount=discount_amount,
         gateway=gateway,
     )
 
@@ -1732,6 +1929,8 @@ def card_payment_submit(request, authority):
     payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
     if payment.status == SubscriptionPayment.Status.PAID:
         return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+    if payment.status != SubscriptionPayment.Status.PENDING:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=review" if payment.status == SubscriptionPayment.Status.WAITING_REVIEW else f"{reverse('atelier:subscription_page')}?status=error&msg=این+تراکنش+قابل+ویرایش+نیست.")
 
     receipt_note = request.POST.get("receipt_note", "").strip()
     if len(receipt_note) < 3:
@@ -1750,7 +1949,7 @@ def card_payment_submit(request, authority):
     receipt_file = request.FILES.get("receipt_image")
     if receipt_file:
         ext = os.path.splitext(receipt_file.name)[1].lower()
-        if ext not in {".jpg", ".jpeg", ".png", ".webp"} or receipt_file.size > 5 * 1024 * 1024:
+        if ext not in {".jpg", ".jpeg", ".png", ".webp"} or receipt_file.size > 5 * 1024 * 1024 or not _is_valid_image_bytes(receipt_file):
             return render(
                 request,
                 "atelier/card_payment.html",
@@ -1759,9 +1958,11 @@ def card_payment_submit(request, authority):
                     "payment": payment,
                     "item_label": _payment_item_label(payment),
                     "card_settings": PlatformSettings.get_solo(),
-                    "error_msg": "فرمت تصویر فیش باید JPG، PNG یا WebP و حداکثر ۵ مگابایت باشد.",
+                    "error_msg": "فرمت تصویر فیش باید JPG، PNG یا WebP معتبر و حداکثر ۵ مگابایت باشد.",
                 },
             )
+        if payment.receipt_image:
+            payment.receipt_image.delete(save=False)
         payment.receipt_image = receipt_file
 
     payment.receipt_note = receipt_note[:120]
@@ -1957,14 +2158,36 @@ _ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 
+def _is_valid_image_bytes(uploaded_file) -> bool:
+    """Verify file magic bytes match JPEG, PNG, GIF, or WEBP headers."""
+    try:
+        pos = uploaded_file.tell()
+        uploaded_file.seek(0)
+        head = uploaded_file.read(16)
+        uploaded_file.seek(pos)
+    except Exception:
+        return False
+    if head.startswith(b"\xff\xd8\xff"):
+        return True
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return True
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return True
+    return False
+
+
 def _extract_valid_image(uploaded_file):
-    """Return uploaded_file if it is a valid image within size limits, else None."""
+    """Return uploaded_file if it is a valid image within size limits and magic bytes, else None."""
     if not uploaded_file:
         return None
     name = (getattr(uploaded_file, "name", "") or "").lower()
     if not any(name.endswith(ext) for ext in _ALLOWED_IMAGE_EXTS):
         return None
     if getattr(uploaded_file, "size", 0) > _MAX_IMAGE_BYTES:
+        return None
+    if not _is_valid_image_bytes(uploaded_file):
         return None
     return uploaded_file
 
@@ -2051,11 +2274,24 @@ def edit_order(request, tracking_code):
         order.fitting_time_slot = slot
 
     total_price = _parse_toman_amount(request.POST.get("total_price"))
-    order.total_price = total_price
     if atelier.can_use_payment_tracking:
-        order.deposit = min(_parse_toman_amount(request.POST.get("deposit")), total_price)
+        submitted_deposit = _parse_toman_amount(request.POST.get("deposit"))
+        if submitted_deposit > total_price:
+            resp = _render_orders_mutation(request, atelier)
+            resp["HX-Trigger"] = json.dumps(
+                {"masoorinToast": {"message": "مبلغ بیعانه نمی‌تواند بیشتر از مبلغ کل سفارش باشد.", "isError": True}}
+            )
+            return resp
+        order.total_price = total_price
+        order.deposit = submitted_deposit
     else:
-        order.deposit = min(order.deposit, total_price)
+        if total_price < order.deposit:
+            resp = _render_orders_mutation(request, atelier)
+            resp["HX-Trigger"] = json.dumps(
+                {"masoorinToast": {"message": "مبلغ کل نمی‌تواند کمتر از بیعانه ثبت‌شده قبلی باشد.", "isError": True}}
+            )
+            return resp
+        order.total_price = total_price
     order.notes = request.POST.get("notes", "").strip()
 
     update_fields = [
@@ -2088,6 +2324,8 @@ def edit_order(request, tracking_code):
 def delete_order(request, tracking_code):
     """Delete/cancel an order belonging to the user's atelier via HTMX."""
     atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse("حذف سفارش فقط برای مالک مزون مجاز است.", status=403)
     order = get_object_or_404(Order, tracking_code=tracking_code.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:
@@ -2326,6 +2564,8 @@ def customer_detail(request, public_id):
 def delete_customer(request, public_id):
     """Safely delete a customer only if they have zero orders."""
     atelier = _get_user_atelier(request.user, request)
+    if not atelier or not _is_atelier_owner(request.user, atelier):
+        return HttpResponse("حذف مشتری فقط برای مالک مزون مجاز است.", status=403)
     customer = get_object_or_404(Customer, public_id=public_id.upper(), atelier=atelier)
     blocked = _require_active_subscription(request, atelier)
     if blocked:

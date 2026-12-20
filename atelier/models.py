@@ -732,6 +732,33 @@ class PlatformSettings(models.Model):
         default="",
         verbose_name="شماره موبایل مدیر برای پیامک واریزی",
     )
+    starter_monthly_price = models.PositiveIntegerField(
+        default=490_000, verbose_name="قیمت ماهانه پلن شروع (تومان)"
+    )
+    starter_yearly_price = models.PositiveIntegerField(
+        default=4_700_000, verbose_name="قیمت سالانه پلن شروع (تومان)"
+    )
+    pro_monthly_price = models.PositiveIntegerField(
+        default=790_000, verbose_name="قیمت ماهانه پلن حرفه‌ای (تومان)"
+    )
+    pro_yearly_price = models.PositiveIntegerField(
+        default=7_500_000, verbose_name="قیمت سالانه پلن حرفه‌ای (تومان)"
+    )
+    business_monthly_price = models.PositiveIntegerField(
+        default=1_490_000, verbose_name="قیمت ماهانه پلن ویژه (تومان)"
+    )
+    business_yearly_price = models.PositiveIntegerField(
+        default=14_200_000, verbose_name="قیمت سالانه پلن ویژه (تومان)"
+    )
+    sms_pack_50_price = models.PositiveIntegerField(
+        default=69_000, verbose_name="قیمت بسته ۵۰ پیامک (تومان)"
+    )
+    sms_pack_100_price = models.PositiveIntegerField(
+        default=119_000, verbose_name="قیمت بسته ۱۰۰ پیامک (تومان)"
+    )
+    sms_pack_250_price = models.PositiveIntegerField(
+        default=299_000, verbose_name="قیمت بسته ۲۵۰ پیامک (تومان)"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -924,3 +951,26 @@ class MarketingBanner(models.Model):
 
 
 
+
+
+class RoadmapItemStatus(models.Model):
+    """Persistent completion state for founder HQ product roadmap checklist items."""
+
+    item_key = models.CharField(max_length=80, unique=True, verbose_name="شناسه آیتم")
+    is_done = models.BooleanField(default=False, verbose_name="انجام شده")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        verbose_name="به‌روزرسانی توسط",
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین تغییر")
+
+    class Meta:
+        verbose_name = "وضعیت آیتم نقشه راه"
+        verbose_name_plural = "وضعیت آیتم‌های نقشه راه"
+        ordering = ["item_key"]
+
+    def __str__(self) -> str:
+        return f"{self.item_key} ({'done' if self.is_done else 'pending'})"

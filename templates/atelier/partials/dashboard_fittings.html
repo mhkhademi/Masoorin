@@ -1,22 +1,94 @@
 {% load jalali_tags %}
 <section class="panel-card" id="cockpit-fittings" {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
-    <div class="panel-head-row">
-        <h2 class="panel-head-title">نوبت‌های پرو پیش‌رو</h2>
-        <a href="{% url 'atelier:orders_page' %}" class="panel-link">همه سفارش‌ها ←</a>
+    <div class="panel-head-row" style="flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 class="panel-head-title">برنامه پرو و تحویل این هفته</h2>
+            {% if weekly_schedule.week_fittings_count or weekly_schedule.week_deliveries_count %}
+            <span class="schedule-summary-pill">
+                {{ weekly_schedule.week_fittings_count }} پرو · {{ weekly_schedule.week_deliveries_count }} تحویل
+            </span>
+            {% endif %}
+            {% if weekly_schedule.overdue_count %}
+            <a href="{% url 'atelier:schedule_page' %}?range=overdue" class="schedule-overdue-pill" title="مشاهده موارد عقب‌افتاده">
+                {{ weekly_schedule.overdue_count }} معوق
+            </a>
+            {% endif %}
+        </div>
+        <a href="{% url 'atelier:schedule_page' %}" class="panel-link">نمای کامل و هفته بعد ←</a>
     </div>
-    {% if upcoming_fittings %}
-    <div class="fittings-grid">
-        {% for f in upcoming_fittings %}
-        <a href="{% url 'atelier:customer_detail' f.customer.public_id %}" class="fitting-mini-card">
-            <div>
-                <div class="fitting-mini-name">{{ f.customer.full_name }}</div>
-                <div class="fitting-mini-sub">{{ f.garment_type }}</div>
+
+    {% if weekly_schedule.days %}
+    <div class="schedule-days-stack">
+        {% for day in weekly_schedule.days %}
+            {% if day.is_today or day.total_count > 0 %}
+            <div class="schedule-day-group {% if day.is_today %}is-today{% endif %}">
+                <div class="schedule-day-header">
+                    <div class="schedule-day-title">
+                        <span class="schedule-day-rel">{{ day.relative_label }}</span>
+                        {% if day.relative_label != day.weekday %}
+                        <span class="schedule-day-meta">{{ day.weekday }} · {{ day.jalali_short }}</span>
+                        {% else %}
+                        <span class="schedule-day-meta">{{ day.jalali_short }}</span>
+                        {% endif %}
+                        {% if day.is_closed %}
+                        <span class="schedule-closed-tag">تعطیل مزون</span>
+                        {% endif %}
+                    </div>
+                    <div class="schedule-day-counts">
+                        {% if day.fittings_count %}
+                        <span class="schedule-count-chip is-fitting">{{ day.fittings_count }} پرو</span>
+                        {% endif %}
+                        {% if day.deliveries_count %}
+                        <span class="schedule-count-chip is-delivery">{{ day.deliveries_count }} تحویل</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if day.total_count == 0 %}
+                <div class="schedule-empty-day">امروز نوبت پرو یا موعد تحویلی ثبت نشده است.</div>
+                {% else %}
+                <div class="schedule-items-list">
+                    {% for f in day.fittings %}
+                    <a href="{% url 'atelier:customer_detail' f.customer.public_id %}" class="schedule-mini-row is-fitting">
+                        <div class="schedule-mini-main">
+                            <span class="schedule-type-badge is-fitting">
+                                پرو · {% if f.fitting_time_slot %}{{ f.get_fitting_time_slot_display }}{% else %}ساعت نامشخص{% endif %}
+                            </span>
+                            <span class="schedule-mini-name">{{ f.customer.full_name }}</span>
+                            <span class="schedule-mini-garment">{{ f.garment_type }}</span>
+                        </div>
+                        <div class="schedule-mini-side">
+                            <span class="order-status-badge">{{ f.get_status_display }}</span>
+                        </div>
+                    </a>
+                    {% endfor %}
+
+                    {% for d_order in day.deliveries %}
+                    <a href="{% url 'atelier:customer_detail' d_order.customer.public_id %}" class="schedule-mini-row is-delivery">
+                        <div class="schedule-mini-main">
+                            <span class="schedule-type-badge is-delivery">موعد تحویل</span>
+                            <span class="schedule-mini-name">{{ d_order.customer.full_name }}</span>
+                            <span class="schedule-mini-garment">{{ d_order.garment_type }}</span>
+                        </div>
+                        <div class="schedule-mini-side">
+                            <span class="order-status-badge">{{ d_order.get_status_display }}</span>
+                            {% if not atelier or atelier.can_use_payment_tracking %}
+                                {% if d_order.remaining_balance == 0 %}
+                                <span class="schedule-balance-ok">تسویه</span>
+                                {% else %}
+                                <span class="schedule-balance-due">مانده: {{ d_order.remaining_balance|toman }}</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
             </div>
-            <span class="fitting-mini-date">{{ f.fitting_date|to_jalali|default:"در انتظار انتخاب" }}{% if f.fitting_time_slot %} · {{ f.get_fitting_time_slot_display }}{% endif %}</span>
-        </a>
+            {% endif %}
         {% endfor %}
     </div>
     {% else %}
-    <div class="empty-state" style="padding:20px;">نوبت پرو نزدیک ثبت نشده است.</div>
+    <div class="empty-state" style="padding:20px;">برای این هفته نوبت پرو یا موعد تحویلی ثبت نشده است.</div>
     {% endif %}
 </section>

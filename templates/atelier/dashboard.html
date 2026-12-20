@@ -130,6 +130,10 @@
                 <h2 class="panel-head-title">دسترسی سریع کارگاه</h2>
             </div>
             <div class="quick-nav-list">
+                <a href="{% url 'atelier:schedule_page' %}" class="quick-nav-item">
+                    <span>برنامه پرو و تحویل هفته</span>
+                    <span>←</span>
+                </a>
                 <a href="{% url 'atelier:orders_page' %}" class="quick-nav-item">
                     <span>مدیریت همه سفارش‌ها</span>
                     <span>←</span>
@@ -300,7 +304,15 @@ function highlightZone(zone, label, val) {
     const target = document.getElementById('zone-' + zone);
     if (target) target.classList.add('active');
     const readout = document.getElementById('mannequin-readout');
-    readout.innerHTML = val ? `${label}: <span>${val} cm</span>` : `${label} (در حال ثبت)`;
+    readout.textContent = '';
+    if (val) {
+        readout.appendChild(document.createTextNode(`${label}: `));
+        const span = document.createElement('span');
+        span.textContent = `${val} cm`;
+        readout.appendChild(span);
+    } else {
+        readout.textContent = `${label} (در حال ثبت)`;
+    }
 
     const badge = document.getElementById('val-' + zone);
     const txt = document.getElementById('txt-' + zone);

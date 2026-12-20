@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}برنامه پرو و تحویل | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="cockpit-banner">
+    <div class="cockpit-stitch"></div>
+    <div>
+        <div class="cockpit-kicker">برنامه روزبه‌روز کارگاه</div>
+        <h1 class="cockpit-title">برنامه پرو و تحویل {{ atelier.name|default:"مزون" }}</h1>
+        <div class="cockpit-sub">امروز {{ today_weekday }} {{ today_jalali_short }} ({{ today_jalali }}) · مشاهده ساعت دقیق نوبت‌های پرو و موعد تحویل لباس‌ها</div>
+    </div>
+    <div class="cockpit-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="{% url 'atelier:orders_page' %}" class="btn btn-gold">همه سفارش‌ها</a>
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+    </div>
+</section>
+
+<div id="schedule-content">
+    {% include "atelier/partials/schedule_content.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,149 @@
+{% load jalali_tags %}
+<div class="schedule-toolbar">
+    <div class="schedule-tabs" role="tablist" aria-label="بازه زمانی برنامه">
+        <button type="button"
+                class="schedule-tab {% if range_mode == 'this_week' %}active{% endif %}"
+                hx-get="{% url 'atelier:schedule_page' %}?range=this_week&kind={{ kind }}"
+                hx-target="#schedule-content"
+                hx-swap="innerHTML">
+            این هفته (۷ روز آینده)
+        </button>
+        <button type="button"
+                class="schedule-tab {% if range_mode == 'next_week' %}active{% endif %}"
+                hx-get="{% url 'atelier:schedule_page' %}?range=next_week&kind={{ kind }}"
+                hx-target="#schedule-content"
+                hx-swap="innerHTML">
+            هفته بعد
+        </button>
+        <button type="button"
+                class="schedule-tab {% if range_mode == 'overdue' %}active{% endif %} {% if schedule.overdue_count %}has-overdue{% endif %}"
+                hx-get="{% url 'atelier:schedule_page' %}?range=overdue&kind={{ kind }}"
+                hx-target="#schedule-content"
+                hx-swap="innerHTML">
+            <span>عقب‌افتاده‌ها</span>
+            {% if schedule.overdue_count %}
+            <span class="schedule-tab-badge">{{ schedule.overdue_count }}</span>
+            {% endif %}
+        </button>
+    </div>
+
+    <div class="schedule-filter-chips" role="group" aria-label="فیلتر نوع برنامه">
+        <button type="button"
+                class="schedule-chip {% if kind == 'all' %}active{% endif %}"
+                hx-get="{% url 'atelier:schedule_page' %}?range={{ range_mode }}&kind=all"
+                hx-target="#schedule-content"
+                hx-swap="innerHTML">
+            همه
+        </button>
+        <button type="button"
+                class="schedule-chip {% if kind == 'fittings' %}active{% endif %}"
+                hx-get="{% url 'atelier:schedule_page' %}?range={{ range_mode }}&kind=fittings"
+                hx-target="#schedule-content"
+                hx-swap="innerHTML">
+            فقط نوبت پرو
+        </button>
+        <button type="button"
+                class="schedule-chip {% if kind == 'deliveries' %}active{% endif %}"
+                hx-get="{% url 'atelier:schedule_page' %}?range={{ range_mode }}&kind=deliveries"
+                hx-target="#schedule-content"
+                hx-swap="innerHTML">
+            فقط موعد تحویل
+        </button>
+    </div>
+</div>
+
+{% if range_mode == 'overdue' %}
+    {% if schedule.overdue_count == 0 %}
+    <section class="panel-card">
+        <div class="empty-state" style="padding:36px 20px;">
+            هیچ نوبت پرو یا موعد تحویل عقب‌افتاده‌ای وجود ندارد.
+        </div>
+    </section>
+    {% else %}
+    <div class="schedule-full-grid">
+        {% if kind != 'deliveries' and schedule.overdue_fittings %}
+        <section class="panel-card schedule-day-card is-overdue">
+            <div class="schedule-day-header">
+                <div class="schedule-day-title">
+                    <span class="schedule-day-rel">نوبت‌های پرو عقب‌افتاده</span>
+                    <span class="schedule-day-meta">تاریخ پرو گذشته و هنوز در مرحله دوخت/پرو هستند</span>
+                </div>
+                <span class="schedule-count-chip is-fitting">{{ schedule.overdue_fittings|length }} مورد</span>
+            </div>
+            <div class="schedule-full-list">
+                {% for order in schedule.overdue_fittings %}
+                {% include "atelier/partials/schedule_row.html" with row_kind="fitting" show_date=True %}
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if kind != 'fittings' and schedule.overdue_deliveries %}
+        <section class="panel-card schedule-day-card is-overdue">
+            <div class="schedule-day-header">
+                <div class="schedule-day-title">
+                    <span class="schedule-day-rel">موعد تحویل‌های عقب‌افتاده</span>
+                    <span class="schedule-day-meta">تاریخ تحویل گذشته و هنوز تحویل نشده‌اند</span>
+                </div>
+                <span class="schedule-count-chip is-delivery">{{ schedule.overdue_deliveries|length }} مورد</span>
+            </div>
+            <div class="schedule-full-list">
+                {% for order in schedule.overdue_deliveries %}
+                {% include "atelier/partials/schedule_row.html" with row_kind="delivery" show_date=True %}
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+{% else %}
+    <div class="schedule-full-grid">
+        {% for day in schedule.days %}
+        <section class="panel-card schedule-day-card {% if day.is_today %}is-today{% endif %} {% if day.is_closed %}is-closed{% endif %}">
+            <div class="schedule-day-header">
+                <div class="schedule-day-title">
+                    <span class="schedule-day-rel">{{ day.relative_label }}</span>
+                    {% if day.relative_label != day.weekday %}
+                    <span class="schedule-day-meta">{{ day.weekday }} · {{ day.jalali_short }} ({{ day.jalali }})</span>
+                    {% else %}
+                    <span class="schedule-day-meta">{{ day.jalali_short }} ({{ day.jalali }})</span>
+                    {% endif %}
+                    {% if day.is_closed %}
+                    <span class="schedule-closed-tag">تعطیل مزون</span>
+                    {% endif %}
+                </div>
+                <div class="schedule-day-counts">
+                    {% if kind != 'deliveries' and day.fittings_count %}
+                    <span class="schedule-count-chip is-fitting">{{ day.fittings_count }} پرو</span>
+                    {% endif %}
+                    {% if kind != 'fittings' and day.deliveries_count %}
+                    <span class="schedule-count-chip is-delivery">{{ day.deliveries_count }} تحویل</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if kind == 'fittings' and day.fittings_count == 0 %}
+            <div class="schedule-empty-day">نوبت پرویی برای این روز ثبت نشده است.</div>
+            {% elif kind == 'deliveries' and day.deliveries_count == 0 %}
+            <div class="schedule-empty-day">موعد تحویلی برای این روز ثبت نشده است.</div>
+            {% elif kind == 'all' and day.total_count == 0 %}
+            <div class="schedule-empty-day">برنامه‌ای برای این روز ثبت نشده است.</div>
+            {% else %}
+            <div class="schedule-full-list">
+                {% if kind != 'deliveries' %}
+                    {% for order in day.fittings %}
+                    {% include "atelier/partials/schedule_row.html" with row_kind="fitting" show_date=False %}
+                    {% endfor %}
+                {% endif %}
+
+                {% if kind != 'fittings' %}
+                    {% for order in day.deliveries %}
+                    {% include "atelier/partials/schedule_row.html" with row_kind="delivery" show_date=False %}
+                    {% endfor %}
+                {% endif %}
+            </div>
+            {% endif %}
+        </section>
+        {% endfor %}
+    </div>
+{% endif %}

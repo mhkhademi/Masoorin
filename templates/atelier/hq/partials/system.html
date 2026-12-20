@@ -1,9 +1,9 @@
 {% load jalali_tags %}
 <section class="hq-hero">
     <div>
-        <div class="hq-hero-kicker">پایش زیرساخت و احراز هویت</div>
-        <h1 class="hq-hero-title">وضعیت سیستم و لاگ OTP</h1>
-        <div class="hq-hero-sub">بررسی وضعیت درگاه پرداخت، سرویس پیامکی و کدهای تایید اخیر کاربران</div>
+        <div class="hq-hero-kicker">پیکربندی پلتفرم، تعرفه‌ها و زیرساخت</div>
+        <h1 class="hq-hero-title">تنظیمات سامانه</h1>
+        <div class="hq-hero-sub">مدیریت تعرفه پلن‌ها، حساب کارت‌به‌کارت، تست پیامک و پایش کدهای تایید اخیر</div>
     </div>
     <a href="/admin/" target="_blank" class="btn btn-outline">ورود به Django Admin ↗</a>
 </section>
@@ -67,6 +67,65 @@
     </form>
 </section>
 
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">مدیریت تعرفه پلن‌ها و بسته‌های پیامکی (تومان)</h2>
+    </div>
+    <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:14px;">
+        تغییرات این بخش بلافاصله در صفحه اصلی سایت، صفحه اشتراک مزون‌ها، محاسبه مابه‌التفاوت ارتقا و فاکتورها اعمال می‌شود.
+    </p>
+    <form hx-post="{% url 'atelier:hq_save_pricing' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-target="#hq-stage"
+          hx-swap="innerHTML">
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">پلن شروع — ماهانه (تومان)</label>
+                <input type="text" inputmode="numeric" name="starter_monthly_price" class="m-input" dir="ltr" value="{{ card_settings.starter_monthly_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">پلن شروع — سالانه (تومان)</label>
+                <input type="text" inputmode="numeric" name="starter_yearly_price" class="m-input" dir="ltr" value="{{ card_settings.starter_yearly_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+        </div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">پلن حرفه‌ای — ماهانه (تومان)</label>
+                <input type="text" inputmode="numeric" name="pro_monthly_price" class="m-input" dir="ltr" value="{{ card_settings.pro_monthly_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">پلن حرفه‌ای — سالانه (تومان)</label>
+                <input type="text" inputmode="numeric" name="pro_yearly_price" class="m-input" dir="ltr" value="{{ card_settings.pro_yearly_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+        </div>
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">پلن ویژه — ماهانه (تومان)</label>
+                <input type="text" inputmode="numeric" name="business_monthly_price" class="m-input" dir="ltr" value="{{ card_settings.business_monthly_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">پلن ویژه — سالانه (تومان)</label>
+                <input type="text" inputmode="numeric" name="business_yearly_price" class="m-input" dir="ltr" value="{{ card_settings.business_yearly_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+        </div>
+        <div class="hq-form-grid">
+            <div class="m-group">
+                <label class="m-label">بسته ۵۰ پیامک (تومان)</label>
+                <input type="text" inputmode="numeric" name="sms_pack_50_price" class="m-input" dir="ltr" value="{{ card_settings.sms_pack_50_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">بسته ۱۰۰ پیامک (تومان)</label>
+                <input type="text" inputmode="numeric" name="sms_pack_100_price" class="m-input" dir="ltr" value="{{ card_settings.sms_pack_100_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+            <div class="m-group">
+                <label class="m-label">بسته ۲۵۰ پیامک (تومان)</label>
+                <input type="text" inputmode="numeric" name="sms_pack_250_price" class="m-input" dir="ltr" value="{{ card_settings.sms_pack_250_price|toman }}" oninput="formatOrderPayInput(this)" required>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-gold">ذخیره تعرفه‌های اشتراک و پیامک</button>
+    </form>
+</section>
+
 <div class="hq-split-2">
     <section class="hq-panel">
         <div class="hq-panel-head">
@@ -124,8 +183,31 @@
                 </div>
             </div>
         </div>
-        {% if reminder_output %}
-        <pre dir="ltr" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-deep);border:1px solid var(--border);font-size:12px;overflow-x:auto;white-space:pre-wrap;">{{ reminder_output }}</pre>
+        {% if reminder_report %}
+        <div style="margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <strong style="font-size:13px;color:var(--heading);">گزارش {{ reminder_report.title }}</strong>
+                <span class="sub-banner-pill" style="font-size:11px;">{{ reminder_report.mode_label }}</span>
+            </div>
+            {% if reminder_report.stats %}
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                {% for st in reminder_report.stats %}
+                <span style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid {% if st.tone == 'error' %}rgba(220,38,38,0.4){% elif st.tone == 'ok' %}rgba(16,185,129,0.4){% else %}var(--border){% endif %};background:{% if st.tone == 'error' %}rgba(220,38,38,0.1){% elif st.tone == 'ok' %}rgba(16,185,129,0.1){% else %}var(--surface){% endif %};color:{% if st.tone == 'error' %}#dc2626{% elif st.tone == 'ok' %}#059669{% else %}var(--text-muted){% endif %};">
+                    {{ st.label }}: {{ st.value }}
+                </span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div style="font-size:12.5px;color:var(--text-muted);">{{ reminder_report.raw }}</div>
+            {% endif %}
+            {% if reminder_report.details %}
+            <ul style="margin:10px 0 0;padding-right:18px;font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:4px;" dir="auto">
+                {% for line in reminder_report.details %}
+                <li>{{ line }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
         {% endif %}
     </section>
 </div>

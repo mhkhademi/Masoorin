@@ -1,0 +1,52 @@
+{% load jalali_tags %}
+<div class="schedule-full-row {% if row_kind == 'delivery' %}is-delivery{% else %}is-fitting{% endif %}">
+    <div class="schedule-full-info">
+        <div class="schedule-full-badges">
+            {% if row_kind == 'delivery' %}
+            <span class="schedule-type-badge is-delivery">
+                {% if show_date %}تحویل · {{ order.delivery_date|to_jalali }}{% else %}موعد تحویل{% endif %}
+            </span>
+            {% else %}
+            <span class="schedule-type-badge is-fitting">
+                پرو · {% if show_date %}{{ order.fitting_date|to_jalali }} {% endif %}{% if order.fitting_time_slot %}{% if show_date %}({{ order.get_fitting_time_slot_display }}){% else %}{{ order.get_fitting_time_slot_display }}{% endif %}{% elif not show_date %}ساعت نامشخص{% endif %}
+            </span>
+            {% endif %}
+            <span class="order-status-badge">{{ order.get_status_display }}</span>
+            <span class="order-code-tag">{{ order.tracking_code }}</span>
+        </div>
+        <div class="schedule-full-customer">
+            <a href="{% url 'atelier:customer_detail' order.customer.public_id %}" class="order-client">{{ order.customer.full_name }}</a>
+            <span class="order-dot">·</span>
+            <span class="order-garment-inline">{{ order.garment_type }}</span>
+        </div>
+        <div class="schedule-full-meta">
+            <a href="tel:{{ order.customer.phone }}" dir="ltr" class="schedule-phone-link">{{ order.customer.phone }}</a>
+            {% if not atelier or atelier.can_use_payment_tracking %}
+            <span class="order-dot">•</span>
+            {% if order.remaining_balance == 0 %}
+            <span class="order-meta-settled">تسویه کامل</span>
+            {% else %}
+            <span>مانده‌حساب: <strong>{{ order.remaining_balance|toman }}</strong> تومان</span>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    <div class="schedule-full-actions">
+        {% if order.next_status %}
+        <button type="button"
+                class="btn btn-gold next-stage-btn is-compact-btn"
+                data-next-label="{{ order.next_status_label }}"
+                hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
+                hx-trigger="confirmed"
+                hx-vals='{"status": "{{ order.next_status }}", "range": "{{ range_mode }}", "kind": "{{ kind }}"}'
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#schedule-content"
+                hx-swap="innerHTML"
+                onclick="confirmNextStage(this)">
+            <span>مرحله بعد: {{ order.next_status_label }}</span>
+        </button>
+        {% endif %}
+        <a href="{% url 'atelier:order_print' order.tracking_code %}" target="_blank" class="order-print-btn">برگه کارگاه</a>
+        <a href="{% url 'atelier:customer_detail' order.customer.public_id %}" class="order-edit-btn">پروفایل</a>
+    </div>
+</div>

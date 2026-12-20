@@ -17,6 +17,7 @@ from .models import (
     Measurement,
     Order,
     PromoCode,
+    RoadmapItemStatus,
     SubscriptionPayment,
 )
 
@@ -220,11 +221,10 @@ class OrderPaymentAndOOBTests(TestCase):
             HTTP_HX_CURRENT_URL="http://testserver/dashboard/orders/",
         )
         self.assertEqual(resp.status_code, 200)
+        self.assertIn("isError", resp.headers.get("HX-Trigger", ""))
         self.order.refresh_from_db()
-        self.assertEqual(self.order.delivery_date, self.order.fitting_date)
-        self.assertEqual(self.order.deposit, 4_000_000)
-        self.assertEqual(self.order.fitting_time_slot, Order.FittingSlot.S10_12)
-        self.assertNotIn('hx-swap-oob="outerHTML"', resp.content.decode("utf-8"))
+        # Rejecting deposit > total_price prevents silently losing payment history
+        self.assertEqual(self.order.deposit, 1_000_000)
 
     def test_delete_order_removes_record_and_updates_dashboard_oob(self):
         url = reverse("atelier:delete_order", args=[self.order.tracking_code])
@@ -256,7 +256,7 @@ class OrderPaymentAndOOBTests(TestCase):
         tmp_media = tempfile.mkdtemp()
         try:
             with override_settings(MEDIA_ROOT=tmp_media):
-                img = SimpleUploadedFile("dress.jpg", b"fake-jpeg-bytes", content_type="image/jpeg")
+                img = SimpleUploadedFile("dress.jpg", b"\xff\xd8\xff\xe0fake-jpeg-bytes", content_type="image/jpeg")
                 resp = self.client.post(
                     reverse("atelier:create_order"),
                     {
@@ -441,6 +441,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(self.order.fitting_date, open_day)
         self.assertEqual(self.order.fitting_time_slot, Order.FittingSlot.S16_18)
 
+    @override_settings(ALLOW_SANDBOX_PAYMENT=True)
     def test_new_atelier_starts_with_14_day_trial_and_sandbox_checkout_upgrades_plan(self):
         self.assertEqual(self.atelier.plan, Atelier.Plan.TRIAL)
         self.assertTrue(self.atelier.has_active_subscription)
@@ -631,6 +632,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(url).status_code, 404)
 
+    @override_settings(ALLOW_SANDBOX_PAYMENT=True)
     def test_sms_pack_checkout_adds_permanent_balance_and_consumes_after_monthly_quota(self):
         # Exhaust monthly quota first
         self.atelier.plan = Atelier.Plan.STARTER
@@ -665,6 +667,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertEqual(self.atelier.extra_sms_balance, 99)
         self.assertEqual(self.atelier.sms_remaining, 99)
 
+    @override_settings(ALLOW_SANDBOX_PAYMENT=True)
     def test_prorated_upgrade_discounts_remaining_days_and_blocks_downgrade(self):
         # Active Starter plan with ~15 days remaining (paid 490,000)
         now = timezone.now()
@@ -774,6 +777,7 @@ class OrderPaymentAndOOBTests(TestCase):
         empty_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
         self.assertIn("سهمیه پیامک شما به پایان رسیده است", empty_html)
 
+    @override_settings(ALLOW_SANDBOX_PAYMENT=True)
     def test_promo_code_validation_discount_and_single_use_per_atelier(self):
         promo = PromoCode.objects.create(
             code="NOWRUZ20",
@@ -822,6 +826,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.assertFalse(reuse_resp.json()["ok"])
         self.assertIn("قبلاً", reuse_resp.json()["error"])
 
+    @override_settings(ALLOW_SANDBOX_PAYMENT=True)
     def test_renewal_extends_existing_days_and_callback_replay_is_idempotent(self):
         now = timezone.now()
         self.atelier.plan = Atelier.Plan.STARTER
@@ -873,6 +878,7 @@ class OrderPaymentAndOOBTests(TestCase):
         self.atelier.refresh_from_db()
         self.assertGreaterEqual(self.atelier.days_remaining, 364)
 
+    @override_settings(ALLOW_SANDBOX_PAYMENT=True)
     def test_last_day_upgrade_prevents_gaming_and_combines_fixed_promo_with_1000_floor(self):
         now = timezone.now()
         self.atelier.plan = Atelier.Plan.STARTER
@@ -2473,3 +2479,386 @@ class HQAnalyticsExportAndNotesTests(TestCase):
         self.assertEqual(r_note.status_code, 200)
         lead.refresh_from_db()
         self.assertEqual(lead.admin_notes, "فردا ساعت ۱۰ تماس مجدد")
+
+
+class WeeklyScheduleTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="09127770001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون برنامه",
+            phone="09127770001",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.other_owner = User.objects.create_user(username="09127770002", password="p2")
+        self.other_atelier = Atelier.objects.create(
+            owner=self.other_owner,
+            name="مزون دیگر",
+            phone="09127770002",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.c1 = Customer.objects.create(atelier=self.atelier, full_name="بهاره امروز", phone="09127771111")
+        self.c2 = Customer.objects.create(atelier=self.atelier, full_name="سحر فردا", phone="09127772222")
+        self.c3 = Customer.objects.create(atelier=self.atelier, full_name="مینا پس‌فردا", phone="09127773333")
+        self.other_cust = Customer.objects.create(atelier=self.other_atelier, full_name="مشتری مزون دیگر", phone="09127774444")
+
+        today = timezone.localdate()
+        # Today: two fittings in reverse creation order to verify slot sorting (10-12 before 16-18)
+        self.o_today_late = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.c1,
+            garment_type="کت مجلسی",
+            status=Order.Status.READY_FOR_FITTING,
+            fitting_date=today,
+            fitting_time_slot=Order.FittingSlot.S16_18,
+            total_price=3000000,
+            deposit=1000000,
+        )
+        self.o_today_early = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.c2,
+            garment_type="مانتو کتی",
+            status=Order.Status.SEWING,
+            fitting_date=today,
+            fitting_time_slot=Order.FittingSlot.S10_12,
+        )
+        # Tomorrow: one delivery
+        self.o_tomorrow_delivery = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.c2,
+            garment_type="پیراهن شب",
+            status=Order.Status.READY_FOR_DELIVERY,
+            delivery_date=today + timedelta(days=1),
+            total_price=5000000,
+            deposit=2000000,
+        )
+        # Day after tomorrow: delivered order should NOT appear
+        self.o_delivered = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.c3,
+            garment_type="شلوار تحویل‌شده",
+            status=Order.Status.DELIVERED,
+            fitting_date=today + timedelta(days=2),
+            delivery_date=today + timedelta(days=2),
+        )
+        # Overdue fitting (yesterday)
+        self.o_overdue = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.c3,
+            garment_type="پالتو معوق",
+            status=Order.Status.CUTTING,
+            fitting_date=today - timedelta(days=1),
+        )
+        # Next week (+8 days)
+        self.o_next_week = Order.objects.create(
+            atelier=self.atelier,
+            customer=self.c1,
+            garment_type="کت هفته بعد",
+            status=Order.Status.REGISTERED,
+            delivery_date=today + timedelta(days=8),
+        )
+        # Other atelier order today (must not leak)
+        Order.objects.create(
+            atelier=self.other_atelier,
+            customer=self.other_cust,
+            garment_type="لباس مزون دیگر",
+            status=Order.Status.READY_FOR_FITTING,
+            fitting_date=today,
+            fitting_time_slot=Order.FittingSlot.S10_12,
+        )
+
+    def test_dashboard_shows_day_grouped_fittings_and_deliveries(self):
+        self.client.force_login(self.owner)
+        resp = self.client.get(reverse("atelier:dashboard"))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn("برنامه پرو و تحویل این هفته", html)
+        self.assertIn("امروز", html)
+        self.assertIn("فردا", html)
+        self.assertIn("بهاره امروز", html)
+        self.assertIn("سحر فردا", html)
+        self.assertIn("پیراهن شب", html)
+        self.assertIn("1 معوق", html)
+        # Delivered & other atelier excluded
+        self.assertNotIn("شلوار تحویل‌شده", html)
+        self.assertNotIn("مشتری مزون دیگر", html)
+        # Slot ordering: 10-12 appears before 16-18
+        self.assertLess(html.index("۱۰:۰۰ تا ۱۲:۰۰"), html.index("۱۶:۰۰ تا ۱۸:۰۰"))
+
+    def test_schedule_page_ranges_filters_and_htmx_status_update(self):
+        self.client.force_login(self.owner)
+        url = reverse("atelier:schedule_page")
+
+        # Default this_week
+        html = self.client.get(url).content.decode("utf-8")
+        self.assertIn("برنامه پرو و تحویل مزون برنامه", html)
+        self.assertIn("کت مجلسی", html)
+        self.assertIn("پیراهن شب", html)
+        self.assertNotIn("کت هفته بعد", html)
+
+        # Next week
+        next_html = self.client.get(url, {"range": "next_week"}, HTTP_HX_REQUEST="true").content.decode("utf-8")
+        self.assertIn("کت هفته بعد", next_html)
+        self.assertNotIn("کت مجلسی", next_html)
+
+        # Overdue
+        overdue_html = self.client.get(url, {"range": "overdue"}, HTTP_HX_REQUEST="true").content.decode("utf-8")
+        self.assertIn("پالتو معوق", overdue_html)
+
+        # Filter kind=deliveries
+        del_html = self.client.get(url, {"range": "this_week", "kind": "deliveries"}, HTTP_HX_REQUEST="true").content.decode("utf-8")
+        self.assertIn("پیراهن شب", del_html)
+        self.assertNotIn("کت مجلسی", del_html)
+
+        # Inline status advance from schedule page re-renders schedule_content
+        advance_resp = self.client.post(
+            reverse("atelier:update_order_status", args=[self.o_tomorrow_delivery.tracking_code]),
+            {"status": Order.Status.DELIVERED, "range": "this_week", "kind": "all"},
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_CURRENT_URL="http://testserver/dashboard/schedule/",
+        )
+        self.assertEqual(advance_resp.status_code, 200)
+        self.o_tomorrow_delivery.refresh_from_db()
+        self.assertEqual(self.o_tomorrow_delivery.status, Order.Status.DELIVERED)
+        self.assertNotIn("پیراهن شب", advance_resp.content.decode("utf-8"))
+
+
+class LegalAndFooterTests(TestCase):
+    def test_privacy_and_terms_pages_and_footer_links(self):
+        for route_name in ("atelier:privacy", "atelier:terms"):
+            resp = self.client.get(reverse(route_name))
+            self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode("utf-8")
+            self.assertIn("امنیت اطلاعات مشتریان شما، خط قرمز ماست", html)
+            self.assertIn("مالکیت ۱۰۰٪ برای مزون", html)
+
+        landing_html = self.client.get(reverse("atelier:landing")).content.decode("utf-8")
+        self.assertIn(reverse("atelier:privacy"), landing_html)
+        self.assertIn("قوانین و حریم خصوصی", landing_html)
+        self.assertIn("امنیت اطلاعات مزون‌ها", landing_html)
+
+        auth_html = self.client.get(reverse("atelier:register")).content.decode("utf-8")
+        self.assertIn(reverse("atelier:privacy"), auth_html)
+
+        sitemap_xml = self.client.get(reverse("atelier:sitemap_xml")).content.decode("utf-8")
+        self.assertIn("/privacy/", sitemap_xml)
+
+
+class HqRoadmapTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username="hqroadmap", password="pw", email="")
+        self.normal_user = User.objects.create_user(username="09120009999", password="p1")
+
+    def test_roadmap_tab_and_toggle_persists_in_db(self):
+        # Normal user cannot access HQ roadmap or toggle
+        self.client.force_login(self.normal_user)
+        self.assertEqual(
+            self.client.get(reverse("atelier:hq_home"), {"tab": "roadmap"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("atelier:hq_roadmap_toggle"), {"item_key": "v11_vip_branding"}).status_code,
+            403,
+        )
+
+        # Superuser loads roadmap tab
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("atelier:hq_home"), {"tab": "roadmap"})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn("نقشه راه محصول ماسورین", html)
+        self.assertIn("v1.0", html)
+        self.assertIn("v2.0", html)
+        self.assertIn("6 از 19", html)
+
+        # Toggle v1.1 item to done -> persisted in RoadmapItemStatus
+        toggle_url = reverse("atelier:hq_roadmap_toggle")
+        r_on = self.client.post(toggle_url, {"item_key": "v11_vip_branding"}, HTTP_HX_REQUEST="true")
+        self.assertEqual(r_on.status_code, 200)
+        self.assertTrue(RoadmapItemStatus.objects.get(item_key="v11_vip_branding").is_done)
+        self.assertIn("7 از 19", r_on.content.decode("utf-8"))
+
+        # Toggle again -> back to False
+        r_off = self.client.post(toggle_url, {"item_key": "v11_vip_branding"}, HTTP_HX_REQUEST="true")
+        self.assertEqual(r_off.status_code, 200)
+        self.assertFalse(RoadmapItemStatus.objects.get(item_key="v11_vip_branding").is_done)
+        self.assertIn("6 از 19", r_off.content.decode("utf-8"))
+
+        # Toggle default_done=True item -> flips to False
+        r_v1 = self.client.post(toggle_url, {"item_key": "v1_core_panel"}, HTTP_HX_REQUEST="true")
+        self.assertEqual(r_v1.status_code, 200)
+        self.assertFalse(RoadmapItemStatus.objects.get(item_key="v1_core_panel").is_done)
+
+        # Unknown key returns error alert cleanly
+        r_bad = self.client.post(toggle_url, {"item_key": "unknown_key"}, HTTP_HX_REQUEST="true")
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertIn("آیتم نقشه راه یافت نشد", r_bad.content.decode("utf-8"))
+
+
+class DynamicPricingTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username="hqprice", password="pw", email="")
+        self.owner = User.objects.create_user(username="09126660001", password="p1")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون قیمت",
+            phone="09126660001",
+            plan=Atelier.Plan.TRIAL,
+            trial_ends_at=timezone.now() + timedelta(days=10),
+        )
+
+    def test_250_pack_default_299k_and_hq_pricing_updates_everywhere(self):
+        # Default 250-pack price is 299,000 on subscription page
+        self.client.force_login(self.owner)
+        sub_url = reverse("atelier:subscription_page")
+        self.assertIn("299,000", self.client.get(sub_url).content.decode("utf-8"))
+
+        # Non-superuser cannot update pricing
+        self.assertEqual(
+            self.client.post(reverse("atelier:hq_save_pricing"), {"starter_monthly_price": "550000"}).status_code,
+            403,
+        )
+
+        # Superuser updates prices via HQ System tab
+        self.client.force_login(self.admin)
+        resp = self.client.post(
+            reverse("atelier:hq_save_pricing"),
+            {
+                "starter_monthly_price": "550,000",
+                "starter_yearly_price": "5,200,000",
+                "pro_monthly_price": "890,000",
+                "pro_yearly_price": "8,500,000",
+                "business_monthly_price": "1,690,000",
+                "business_yearly_price": "16,200,000",
+                "sms_pack_50_price": "79,000",
+                "sms_pack_100_price": "139,000",
+                "sms_pack_250_price": "329,000",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("به‌روزرسانی شد", resp.content.decode("utf-8"))
+
+        # Landing page reflects updated prices
+        landing_html = self.client.get(reverse("atelier:landing")).content.decode("utf-8")
+        self.assertIn("550,000", landing_html)
+        self.assertIn("890,000", landing_html)
+        self.assertIn("1,690,000", landing_html)
+
+        # Subscription page & checkout reflect updated prices
+        self.client.force_login(self.owner)
+        sub_html = self.client.get(sub_url).content.decode("utf-8")
+        self.assertIn("890,000", sub_html)
+        self.assertIn("329,000", sub_html)
+
+        self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": "pro", "billing_cycle": "monthly"},
+        )
+        latest_plan_pay = SubscriptionPayment.objects.filter(atelier=self.atelier, sms_pack_count=0).latest("id")
+        self.assertEqual(latest_plan_pay.amount, 890_000)
+
+        self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"sms_pack": "pack_250"},
+        )
+        latest_pack_pay = SubscriptionPayment.objects.filter(atelier=self.atelier, sms_pack_count=250).latest("id")
+        self.assertEqual(latest_pack_pay.amount, 329_000)
+
+
+class SecurityHardeningTests(TestCase):
+    def test_sandbox_disabled_in_production_and_ip_spoof_ignored(self):
+        from .gateways import get_active_gateway_name, calculate_plan_checkout
+        from .ratelimit import get_client_ip
+        from .views import _csv_safe, _extract_valid_image
+        from django.test import RequestFactory
+
+        with override_settings(DEBUG=False, ALLOW_SANDBOX_PAYMENT=False, PAYMENT_GATEWAY="", ZARINPAL_MERCHANT_ID=""):
+            self.assertEqual(get_active_gateway_name(), "disabled")
+
+        rf = RequestFactory()
+        req = rf.get("/", HTTP_X_FORWARDED_FOR="1.2.3.4", REMOTE_ADDR="10.0.0.5")
+        with override_settings(TRUST_X_FORWARDED_FOR=False):
+            self.assertEqual(get_client_ip(req), "10.0.0.5")
+        with override_settings(TRUST_X_FORWARDED_FOR=True):
+            self.assertEqual(get_client_ip(req), "1.2.3.4")
+
+        self.assertEqual(_csv_safe("=cmd|' /C calc'!A0"), "'=cmd|' /C calc'!A0")
+        self.assertEqual(_csv_safe("+123"), "'+123")
+        self.assertEqual(_csv_safe("سارا احمدی"), "سارا احمدی")
+
+        fake_img = SimpleUploadedFile("evil.jpg", b"not-an-image", content_type="image/jpeg")
+        self.assertIsNone(_extract_valid_image(fake_img))
+        real_img = SimpleUploadedFile("ok.png", b"\x89PNG\r\n\x1a\n1234", content_type="image/png")
+        self.assertIsNotNone(_extract_valid_image(real_img))
+
+        # Staff member cannot delete orders or customers
+        owner = User.objects.create_user(username="09125550001", password="p1")
+        staff = User.objects.create_user(username="09125550002", password="p2")
+        atelier = Atelier.objects.create(
+            owner=owner,
+            name="مزون امنیت",
+            phone="09125550001",
+            plan=Atelier.Plan.BUSINESS,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        from .models import AtelierMember
+        AtelierMember.objects.create(atelier=atelier, user=staff, full_name="خیاط", phone="09125550002")
+        cust = Customer.objects.create(atelier=atelier, full_name="مریم", phone="09125551111")
+        order = Order.objects.create(atelier=atelier, customer=cust, garment_type="مانتو")
+
+        self.client.force_login(staff)
+        self.assertEqual(
+            self.client.post(reverse("atelier:delete_order", args=[order.tracking_code])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse("atelier:delete_customer", args=[cust.public_id])).status_code,
+            403,
+        )
+        self.assertTrue(Order.objects.filter(id=order.id).exists())
+        self.assertTrue(Customer.objects.filter(id=cust.id).exists())
+
+        # Proration never credits more than paid_base after a price increase
+        atelier.plan = Atelier.Plan.STARTER
+        atelier.subscription_ends_at = timezone.now() + timedelta(days=20)
+        atelier.save(update_fields=["plan", "subscription_ends_at"])
+        SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.STARTER,
+            billing_cycle=SubscriptionPayment.BillingCycle.MONTHLY,
+            amount=490_000,
+            status=SubscriptionPayment.Status.PAID,
+            paid_at=timezone.now() - timedelta(days=10),
+        )
+        from .models import PlatformSettings
+        cfg = PlatformSettings.get_solo()
+        cfg.starter_monthly_price = 900_000
+        cfg.pro_monthly_price = 1_200_000
+        cfg.save(update_fields=["starter_monthly_price", "pro_monthly_price"])
+        info = calculate_plan_checkout(atelier, Atelier.Plan.PRO, "monthly")
+        # 20 days * (490,000 / 30) = ~326,666 (NOT 20 * 900,000 / 30 = 600,000)
+        self.assertLessEqual(info["credit"], 350_000)
+
+        # Pending registration session stores password hash, not plaintext
+        from django.core.cache import cache
+        cache.clear()
+        self.client.logout()
+        with patch("atelier.views.send_otp_sms", return_value=(True, "dev")):
+            self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون رمز",
+                    "owner_name": "زهرا",
+                    "phone": "09125558899",
+                    "province": "tehran",
+                    "password": "MySecretPassword123",
+                },
+            )
+        pending = self.client.session.get("pending_register")
+        self.assertIsNotNone(pending)
+        self.assertNotIn("password", pending)
+        self.assertIn("password_hash", pending)
+        self.assertNotEqual(pending["password_hash"], "MySecretPassword123")

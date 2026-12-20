@@ -92,13 +92,26 @@
         </div>
 
         <div class="m-group">
-            <label class="settings-check-pill" style="width:100%;justify-content:flex-start;">
-                <input type="checkbox" name="auto_fitting_reminder" value="1" {% if atelier.auto_fitting_reminder %}checked{% endif %}>
-                <span class="settings-check-box" aria-hidden="true">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <div class="settings-reminder-row">
+                <label class="settings-check-pill settings-reminder-pill">
+                    <input type="checkbox" name="auto_fitting_reminder" value="1" {% if atelier.auto_fitting_reminder %}checked{% endif %}>
+                    <span class="settings-check-box" aria-hidden="true">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </span>
+                    <span>ارسال خودکار پیامک یادآوری ۲۴ ساعت قبل از نوبت پرو</span>
+                </label>
+                <span class="info-tip-wrap" id="reminder-info-tip">
+                    <button type="button"
+                            class="info-tip-btn"
+                            aria-label="توضیحات یادآوری خودکار پیامک"
+                            onclick="toggleInfoTip(event, 'reminder-info-tip')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    </button>
+                    <span class="info-tip-popover" role="tooltip">
+                        اگر مشتری همان روز نوبت فردا را رزرو کرده باشد یا قبلاً پیامک دعوت به پرو دریافت کرده باشد، پیام تکراری ارسال نمی‌شود تا از مصرف اضافی سهمیه پیامک جلوگیری شود.
+                    </span>
                 </span>
-                <span>ارسال خودکار پیامک یادآوری ۲۴ ساعت قبل از نوبت پرو (اگر مشتری همان روز نوبت فردا را رزرو یا پیامک دریافت کرده باشد، پیام تکراری ارسال نمی‌شود)</span>
-            </label>
+            </div>
         </div>
 
         <button type="submit" class="btn btn-gold" style="width:100%;margin-top:6px;">ذخیره تنظیمات مزون</button>
@@ -119,47 +132,69 @@
     </div>
 
     {% if atelier.can_use_multi_user %}
-    <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
-        <div class="team-member-row" style="background:var(--surface-elevated, rgba(255,255,255,0.02));">
-            <div>
-                <strong style="font-size:14px;">{{ atelier.owner.first_name|default:atelier.owner.username }}</strong>
-                <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ atelier.owner.username }}</span>
+    <div class="team-section-label">اعضای فعلی کارگاه</div>
+    <div class="team-list-wrap">
+        <div class="team-member-card is-owner">
+            <div class="team-member-main">
+                <span class="team-avatar is-owner">{{ atelier.owner.first_name|default:atelier.owner.username|slice:":1" }}</span>
+                <div class="team-member-info">
+                    <div class="team-member-name-row">
+                        <strong class="team-member-name">{{ atelier.owner.first_name|default:atelier.owner.username }}</strong>
+                        <span class="team-role-pill is-owner">مالک مزون · دسترسی کامل</span>
+                    </div>
+                    <div class="team-member-sub" dir="ltr">{{ atelier.owner.username }}</div>
+                </div>
             </div>
-            <span class="sub-banner-pill">مالک مزون (دسترسی کامل)</span>
         </div>
 
         {% for m in team_members %}
-        <div class="team-member-row">
-            <div>
-                <strong style="font-size:14px;">{{ m.full_name }}</strong>
-                <span style="font-size:12px;color:var(--text-muted);margin-right:8px;" dir="ltr">{{ m.phone }}</span>
-                <span class="sub-banner-pill" style="margin-right:6px;">{{ m.get_role_display }}</span>
-                {% if not m.is_active %}
-                <span style="font-size:11px;color:#e05a5a;margin-right:6px;">(غیرفعال)</span>
-                {% endif %}
+        <div class="team-member-card {% if not m.is_active %}is-inactive{% endif %}">
+            <div class="team-member-main">
+                <span class="team-avatar">{{ m.full_name|slice:":1" }}</span>
+                <div class="team-member-info">
+                    <div class="team-member-name-row">
+                        <strong class="team-member-name">{{ m.full_name }}</strong>
+                        <span class="team-role-pill">{{ m.get_role_display }}</span>
+                        {% if m.is_active %}
+                        <span class="team-state-dot is-active">فعال</span>
+                        {% else %}
+                        <span class="team-state-dot is-off">غیرفعال</span>
+                        {% endif %}
+                    </div>
+                    <div class="team-member-sub" dir="ltr">{{ m.phone }}</div>
+                </div>
             </div>
             <div class="team-member-actions">
                 <form method="post" action="{% url 'atelier:team_member_toggle' m.id %}" style="margin:0;">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-outline" style="padding:5px 10px;font-size:12px;">
+                    <button type="submit" class="btn btn-outline team-action-btn">
                         {% if m.is_active %}غیرفعال کردن{% else %}فعال کردن{% endif %}
                     </button>
                 </form>
                 <form method="post" action="{% url 'atelier:team_member_delete' m.id %}" style="margin:0;">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-outline" style="padding:5px 10px;font-size:12px;color:#e05a5a;border-color:rgba(224,90,90,0.35);">حذف</button>
+                    <button type="submit" class="btn btn-outline team-action-btn is-danger">حذف</button>
                 </form>
             </div>
         </div>
         {% empty %}
-        <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">هنوز همکاری به کارگاه اضافه نشده است.</div>
+        <div class="team-empty-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
+            <div>
+                <strong>هنوز همکاری به کارگاه اضافه نشده است</strong>
+                <span>از فرم زیر می‌توانید خیاط، برش‌کار یا منشی خود را با دسترسی جداگانه اضافه کنید.</span>
+            </div>
+        </div>
         {% endfor %}
     </div>
 
     {% if atelier.total_users_count < atelier.max_users_limit %}
-    <form method="post" action="{% url 'atelier:team_member_add' %}" class="settings-form" style="border-top:1px solid var(--border-subtle);padding-top:16px;">
+    <form method="post" action="{% url 'atelier:team_member_add' %}" class="team-add-card">
         {% csrf_token %}
-        <div style="font-size:13px;font-weight:700;margin-bottom:10px;">افزودن همکار جدید</div>
+        <div class="team-add-head">
+            <h3>افزودن همکار جدید</h3>
+            <p>همکار پس از ثبت، می‌تواند با شماره موبایل و رمز زیر وارد پنل مزون شود.</p>
+        </div>
         <div class="modal-grid-2">
             <div class="m-group">
                 <label class="m-label">نام و نام خانوادگی</label>
@@ -184,7 +219,9 @@
                 <input type="password" name="password" class="m-input" dir="ltr" placeholder="••••••" minlength="6">
             </div>
         </div>
-        <button type="submit" class="btn btn-gold" style="width:100%;">افزودن همکار به مزون</button>
+        <div class="team-add-foot">
+            <button type="submit" class="btn btn-gold">+ افزودن همکار به مزون</button>
+        </div>
     </form>
     {% else %}
     <div class="settings-alert is-warning" style="margin-top:8px;">
@@ -230,4 +267,21 @@
         <button type="submit" class="btn btn-outline" style="width:100%;">ثبت رمز عبور جدید</button>
     </form>
 </section>
+
+<script>
+function toggleInfoTip(e, id) {
+    e.preventDefault();
+    e.stopPropagation();
+    const wrap = document.getElementById(id);
+    if (!wrap) return;
+    const isOpen = wrap.classList.contains('open');
+    document.querySelectorAll('.info-tip-wrap.open').forEach(el => el.classList.remove('open'));
+    if (!isOpen) wrap.classList.add('open');
+}
+document.addEventListener('click', function(e) {
+    if (!e.target.closest('.info-tip-wrap')) {
+        document.querySelectorAll('.info-tip-wrap.open').forEach(el => el.classList.remove('open'));
+    }
+});
+</script>
 {% endblock %}

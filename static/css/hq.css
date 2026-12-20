@@ -859,3 +859,213 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+/* HQ Roadmap Tab */
+.hq-roadmap-overall {
+    min-width: 240px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+
+.hq-roadmap-overall-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.hq-roadmap-overall-top strong {
+    color: var(--gold-text);
+    font-weight: 900;
+}
+
+.hq-roadmap-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    overflow: hidden;
+}
+
+.hq-roadmap-bar.is-small {
+    height: 6px;
+    width: 140px;
+}
+
+.hq-roadmap-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--wine) 0%, var(--gold) 100%);
+    transition: width 0.25s ease;
+}
+
+.hq-roadmap-phases {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.hq-roadmap-phase-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.hq-roadmap-version-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.hq-roadmap-version {
+    font-size: 12px;
+    font-weight: 900;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--wine-soft);
+    border: 1px solid var(--wine-border);
+    color: var(--heading);
+    direction: ltr;
+}
+
+.hq-roadmap-subtitle {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 5px;
+}
+
+.hq-roadmap-phase-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.hq-roadmap-items {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.hq-roadmap-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 15px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    transition: border-color 0.18s ease, opacity 0.18s ease;
+}
+
+.hq-roadmap-item.is-done {
+    border-color: rgba(16, 185, 129, 0.32);
+    opacity: 0.88;
+}
+
+.hq-roadmap-check {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 2px solid var(--border);
+    background: var(--surface);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.hq-roadmap-check:hover {
+    border-color: var(--gold);
+}
+
+.hq-roadmap-check.is-checked {
+    background: #10b981;
+    border-color: #10b981;
+}
+
+.hq-roadmap-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.hq-roadmap-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.hq-roadmap-item-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--heading);
+}
+
+.hq-roadmap-item.is-done .hq-roadmap-item-title {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.hq-roadmap-prio {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.hq-roadmap-prio.is-required {
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+}
+
+[data-theme="light"] .hq-roadmap-prio.is-required {
+    color: #047857;
+}
+
+.hq-roadmap-prio.is-high {
+    background: var(--gold-soft);
+    color: var(--gold-text);
+}
+
+.hq-roadmap-prio.is-scale {
+    background: var(--wine-soft);
+    color: var(--pill-wine-text);
+}
+
+.hq-roadmap-steps {
+    margin: 7px 0 0;
+    padding-right: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+
+.hq-roadmap-updated {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+}

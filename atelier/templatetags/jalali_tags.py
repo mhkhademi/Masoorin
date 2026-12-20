@@ -78,6 +78,23 @@ def parse_jalali_or_iso(raw_val: str) -> date | None:
     return date(y, m, d)
 
 
+JALALI_MONTHS = (
+    "",
+    "فروردین",
+    "اردیبهشت",
+    "خرداد",
+    "تیر",
+    "مرداد",
+    "شهریور",
+    "مهر",
+    "آبان",
+    "آذر",
+    "دی",
+    "بهمن",
+    "اسفند",
+)
+
+
 @register.filter
 def to_jalali(value):
     """Format a Python date/datetime as YYYY/MM/DD in Jalali."""
@@ -87,6 +104,17 @@ def to_jalali(value):
         value = value.date()
     jy, jm, jd = gregorian_to_jalali(value.year, value.month, value.day)
     return f"{jy:04d}/{jm:02d}/{jd:02d}"
+
+
+@register.filter
+def to_jalali_short(value):
+    """Format a Python date/datetime as 'DD MonthName' in Jalali (e.g. '27 آذر')."""
+    if not value:
+        return ""
+    if isinstance(value, datetime):
+        value = value.date()
+    _, jm, jd = gregorian_to_jalali(value.year, value.month, value.day)
+    return f"{jd} {JALALI_MONTHS[jm]}"
 
 
 @register.filter
