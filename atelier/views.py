@@ -1279,7 +1279,8 @@ def customers_export_csv(request):
         ]
     )
     for c in qs:
-        m = c.measurements.all()[0] if c.measurements.all() else None
+        ms = list(c.measurements.all())
+        m = ms[0] if ms else None
         writer.writerow(
             [
                 _csv_safe(c.public_id),
@@ -1359,8 +1360,8 @@ def atelier_finance(request):
         for k in month_keys
     }
 
-    recent_cutoff = today - timedelta(days=200)
-    for created_dt, price, dep in all_orders.filter(created_at__date__gte=recent_cutoff).values_list(
+    recent_cutoff_dt = timezone.now() - timedelta(days=200)
+    for created_dt, price, dep in all_orders.filter(created_at__gte=recent_cutoff_dt).values_list(
         "created_at", "total_price", "deposit"
     ):
         local_d = timezone.localtime(created_dt).date()
