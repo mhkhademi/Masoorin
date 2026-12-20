@@ -2862,3 +2862,67 @@ class SecurityHardeningTests(TestCase):
         self.assertNotIn("password", pending)
         self.assertIn("password_hash", pending)
         self.assertNotEqual(pending["password_hash"], "MySecretPassword123")
+
+
+class DatabaseOptimizationTests(TestCase):
+    def test_measurement_deduplication_and_cleanup_db_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from .models import OTPCode
+
+        owner = User.objects.create_user(username="09124449901", password="p1")
+        atelier = Atelier.objects.create(
+            owner=owner,
+            name="مزون دیتابیس",
+            phone="09124449901",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        cust = Customer.objects.create(atelier=atelier, full_name="ندا تست", phone="09124449902")
+        self.client.force_login(owner)
+        detail_url = reverse("atelier:customer_detail", args=[cust.public_id])
+
+        # First save creates 1 measurement
+        self.client.post(detail_url, {"full_name": "ندا تست", "phone": "09124449902", "bust": "92", "notes": "یادداشت"})
+        self.assertEqual(cust.measurements.count(), 1)
+
+        # Identical save does NOT create a duplicate row
+        self.client.post(detail_url, {"full_name": "ندا تست", "phone": "09124449902", "bust": "92", "notes": "یادداشت"})
+        self.assertEqual(cust.measurements.count(), 1)
+
+        # Changed value creates a new row
+        self.client.post(detail_url, {"full_name": "ندا تست", "phone": "09124449902", "bust": "95", "notes": "یادداشت"})
+        self.assertEqual(cust.measurements.count(), 2)
+
+        # cleanup_db removes old OTPs and stale receipt-less payments, keeps fresh/paid ones
+        old_otp = OTPCode.objects.create(phone="09124449902", code="12345", purpose=OTPCode.Purpose.REGISTER)
+        OTPCode.objects.filter(id=old_otp.id).update(created_at=timezone.now() - timedelta(hours=72))
+        fresh_otp = OTPCode.objects.create(phone="09124449902", code="54321", purpose=OTPCode.Purpose.REGISTER)
+
+        stale_pay = SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.PRO,
+            amount=790_000,
+            status=SubscriptionPayment.Status.PENDING,
+        )
+        SubscriptionPayment.objects.filter(id=stale_pay.id).update(created_at=timezone.now() - timedelta(days=10))
+        paid_pay = SubscriptionPayment.objects.create(
+            atelier=atelier,
+            plan=Atelier.Plan.PRO,
+            amount=790_000,
+            status=SubscriptionPayment.Status.PAID,
+        )
+        SubscriptionPayment.objects.filter(id=paid_pay.id).update(created_at=timezone.now() - timedelta(days=10))
+
+        buf = StringIO()
+        call_command("cleanup_db", dry_run=True, stdout=buf)
+        self.assertIn("otp_deleted=1", buf.getvalue())
+        self.assertIn("payments_deleted=1", buf.getvalue())
+        self.assertTrue(OTPCode.objects.filter(id=old_otp.id).exists())
+
+        buf = StringIO()
+        call_command("cleanup_db", stdout=buf)
+        self.assertFalse(OTPCode.objects.filter(id=old_otp.id).exists())
+        self.assertTrue(OTPCode.objects.filter(id=fresh_otp.id).exists())
+        self.assertFalse(SubscriptionPayment.objects.filter(id=stale_pay.id).exists())
+        self.assertTrue(SubscriptionPayment.objects.filter(id=paid_pay.id).exists())
