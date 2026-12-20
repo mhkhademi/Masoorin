@@ -944,25 +944,30 @@ def _dashboard_cockpit_stats(atelier):
     customers = Customer.objects.filter(atelier=atelier)
     all_orders = Order.objects.filter(atelier=atelier).select_related("customer")
     active_qs = all_orders.exclude(status=Order.Status.DELIVERED)
-    pending_balance = active_qs.aggregate(
-        total=Sum(F("total_price") - F("deposit"))
-    )["total"] or 0
-    active_sales_total = active_qs.aggregate(total=Sum("total_price"))["total"] or 0
+    active_totals = active_qs.aggregate(
+        pending_balance=Sum(F("total_price") - F("deposit")),
+        active_sales_total=Sum("total_price"),
+    )
+    pending_balance = active_totals["pending_balance"] or 0
+    active_sales_total = active_totals["active_sales_total"] or 0
     deliveries_this_week = active_qs.filter(
         delivery_date__gte=today,
         delivery_date__lte=today + timedelta(days=7),
     ).count()
 
-    upcoming_fittings = active_qs.filter(
-        status=Order.Status.READY_FOR_FITTING
-    ).order_by("fitting_date")[:4]
     weekly_schedule = _build_weekly_schedule(atelier)
 
+    status_counts = {
+        row["status"]: row["cnt"]
+        for row in Order.objects.filter(atelier=atelier)
+        .values("status")
+        .annotate(cnt=Count("id"))
+    }
     stage_stats = [
         {
             "status": val,
             "label": label,
-            "count": all_orders.filter(status=val).count(),
+            "count": status_counts.get(val, 0),
         }
         for val, label in Order.Status.choices
     ]
@@ -975,7 +980,7 @@ def _dashboard_cockpit_stats(atelier):
         "deliveries_this_week": deliveries_this_week,
         "active_sales_total": active_sales_total,
         "pending_balance": max(pending_balance, 0),
-        "upcoming_fittings": upcoming_fittings,
+        "upcoming_fittings": [],
         "weekly_schedule": weekly_schedule,
         "stage_stats": stage_stats,
         "active_qs": active_qs,

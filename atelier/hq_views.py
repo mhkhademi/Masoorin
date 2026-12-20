@@ -811,8 +811,12 @@ def hq_atelier_detail(request, public_id, extra_ctx=None):
     atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
     orders_qs = Order.objects.filter(atelier=atelier)
     orders_agg = orders_qs.aggregate(total_val=Sum("total_price"), total_dep=Sum("deposit"))
+    status_counts = {
+        row["status"]: row["cnt"]
+        for row in orders_qs.values("status").annotate(cnt=Count("id"))
+    }
     stage_breakdown = [
-        {"label": label, "count": orders_qs.filter(status=val).count()}
+        {"label": label, "count": status_counts.get(val, 0)}
         for val, label in Order.Status.choices
     ]
     payments = SubscriptionPayment.objects.filter(atelier=atelier).select_related("promo_code")[:20]
