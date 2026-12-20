@@ -447,6 +447,12 @@ class Order(models.Model):
         verbose_name = "سفارش"
         verbose_name_plural = "سفارش‌ها"
         ordering = ["fitting_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["atelier", "status"], name="order_at_status_idx"),
+            models.Index(fields=["atelier", "fitting_date"], name="order_at_fit_idx"),
+            models.Index(fields=["atelier", "delivery_date"], name="order_at_del_idx"),
+            models.Index(fields=["atelier", "-created_at"], name="order_at_created_idx"),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.tracking_code:
@@ -559,6 +565,10 @@ class OTPCode(models.Model):
         verbose_name = "کد تایید پیامکی"
         verbose_name_plural = "کدهای تایید پیامکی"
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["phone", "purpose", "is_used"], name="otp_lookup_idx"),
+            models.Index(fields=["created_at"], name="otp_created_idx"),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.expires_at:
@@ -709,6 +719,10 @@ class SubscriptionPayment(models.Model):
         verbose_name = "پرداخت اشتراک"
         verbose_name_plural = "پرداخت‌های اشتراک"
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["atelier", "status", "-paid_at"], name="subpay_at_st_paid_idx"),
+            models.Index(fields=["status", "-created_at"], name="subpay_st_created_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.atelier.name} - {self.get_plan_display()} ({self.get_status_display()})"
