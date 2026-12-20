@@ -2540,7 +2540,13 @@ def customer_detail(request, public_id):
             f: _parse_measurement(request.POST.get(f))
             for f in ("bust", "waist", "hip", "shoulder", "sleeve_length", "garment_length")
         }
-        Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
+        latest_m = customer.measurements.first()
+        has_values = any(v is not None for v in measure_fields.values()) or bool(notes)
+        is_changed = latest_m is None or any(
+            getattr(latest_m, f) != measure_fields[f] for f in measure_fields
+        ) or (latest_m.notes or "") != notes
+        if has_values and is_changed:
+            Measurement.objects.create(customer=customer, notes=notes, **measure_fields)
         customer.full_name = full_name
         customer.phone = phone
         customer.notes = notes
