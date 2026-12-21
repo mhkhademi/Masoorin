@@ -106,12 +106,14 @@
         </div>
         <div class="legal-cta-actions">
             <a href="{% url 'atelier:landing' %}#consultation" class="btn btn-outline">درخواست مشاوره تلفنی</a>
-            {% if request.user.is_authenticated %}
-            <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">بازگشت به پنل مزون</a>
-            {% else %}
+            {% if not request.user.is_authenticated %}
             <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز تست رایگان</a>
             {% endif %}
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block site_footer %}
+{% include "atelier/partials/site_footer.html" %}
 {% endblock %}

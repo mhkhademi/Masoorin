@@ -773,11 +773,72 @@ class PlatformSettings(models.Model):
     sms_pack_250_price = models.PositiveIntegerField(
         default=299_000, verbose_name="قیمت بسته ۲۵۰ پیامک (تومان)"
     )
+    support_telegram_url = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        verbose_name="آیدی یا لینک تلگرام پشتیبانی",
+    )
+    support_phone = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        verbose_name="شماره تماس پشتیبانی ویژه",
+    )
+    support_hours = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        verbose_name="ساعت پاسخ‌گویی پشتیبانی",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "تنظیمات پلتفرم"
         verbose_name_plural = "تنظیمات پلتفرم"
+
+    def get_safe_telegram_url(self) -> str:
+        """Return a strictly validated https://t.me/... URL or empty string."""
+        import re
+
+        raw = (self.support_telegram_url or "").strip()
+        if not raw:
+            return ""
+        if raw.startswith("@"):
+            handle = raw[1:]
+        else:
+            match = re.fullmatch(
+                r"(?:https?://)?(?:t\.me|telegram\.me)/([A-Za-z0-9_]{4,64})/?",
+                raw,
+                flags=re.IGNORECASE,
+            )
+            if match:
+                handle = match.group(1)
+            else:
+                handle = raw
+        if re.fullmatch(r"[A-Za-z0-9_]{4,64}", handle):
+            return f"https://t.me/{handle}"
+        return ""
+
+    def get_safe_telegram_handle(self) -> str:
+        url = self.get_safe_telegram_url()
+        if not url:
+            return ""
+        return "@" + url.rsplit("/", 1)[-1]
+
+    def get_safe_support_phone_href(self) -> str:
+        """Return a sanitized phone string containing only digits and optional leading +."""
+        raw = (self.support_phone or "").strip()
+        if not raw:
+            return ""
+        # Normalize Persian/Arabic digits
+        trans = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+        raw = raw.translate(trans)
+        prefix = "+" if raw.startswith("+") else ""
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        if len(digits) < 6 or len(digits) > 15:
+            return ""
+        return f"{prefix}{digits}"
 
     @classmethod
     def get_solo(cls) -> "PlatformSettings":
@@ -988,3 +1049,126 @@ class RoadmapItemStatus(models.Model):
 
     def __str__(self) -> str:
         return f"{self.item_key} ({'done' if self.is_done else 'pending'})"
+
+
+def _generate_support_public_id() -> str:
+    return f"S-{secrets.token_hex(4).upper()}"
+
+
+class SupportThread(models.Model):
+    """Unified support conversation model for both atelier panel and landing page."""
+
+    class Source(models.TextChoices):
+        PANEL = "panel", "پنل مزون"
+        LANDING = "landing", "صفحه لندینگ"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "در انتظار پاسخ"
+        ANSWERED = "answered", "پاسخ داده شده"
+        CLOSED = "closed", "بسته شده"
+
+    public_id = models.CharField(
+        max_length=16,
+        unique=True,
+        editable=False,
+        default=_generate_support_public_id,
+        verbose_name="کد گفتگو",
+    )
+    source = models.CharField(
+        max_length=12,
+        choices=Source.choices,
+        default=Source.PANEL,
+        verbose_name="مبدا پیام",
+    )
+    atelier = models.ForeignKey(
+        Atelier,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="support_threads",
+        verbose_name="مزون",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="support_threads",
+        verbose_name="کاربر",
+    )
+    guest_name = models.CharField(
+        max_length=120, blank=True, default="", verbose_name="نام مهمان"
+    )
+    guest_phone = models.CharField(
+        max_length=20, blank=True, default="", verbose_name="شماره تماس مهمان"
+    )
+    subject = models.CharField(
+        max_length=140, blank=True, default="", verbose_name="موضوع"
+    )
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.OPEN,
+        verbose_name="وضعیت",
+    )
+    is_read_by_admin = models.BooleanField(default=False, verbose_name="خوانده‌شده توسط مدیر")
+    is_read_by_user = models.BooleanField(default=True, verbose_name="خوانده‌شده توسط کاربر")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="تاریخ ایجاد")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین تغییر")
+    last_message_at = models.DateTimeField(auto_now_add=True, verbose_name="آخرین پیام")
+
+    class Meta:
+        verbose_name = "گفتگوی پشتیبانی"
+        verbose_name_plural = "گفتگوهای پشتیبانی"
+        ordering = ["-last_message_at"]
+
+    def __str__(self) -> str:
+        owner = self.atelier.name if self.atelier else (self.guest_name or self.guest_phone or "مهمان")
+        return f"{self.public_id} - {owner}"
+
+
+class SupportMessage(models.Model):
+    """Plain-text message belonging to a unified SupportThread."""
+
+    class Sender(models.TextChoices):
+        CUSTOMER = "customer", "مشتری"
+        ADMIN = "admin", "پشتیبانی ماسورین"
+
+    thread = models.ForeignKey(
+        SupportThread,
+        on_delete=models.CASCADE,
+        related_name="messages",
+        verbose_name="گفتگو",
+    )
+    sender = models.CharField(
+        max_length=12,
+        choices=Sender.choices,
+        default=Sender.CUSTOMER,
+        verbose_name="فرستنده",
+    )
+    sender_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="support_messages",
+        verbose_name="کاربر فرستنده",
+    )
+    reply_to = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="replies",
+        verbose_name="در پاسخ به",
+    )
+    body = models.TextField(max_length=2000, verbose_name="متن پیام")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ارسال")
+
+    class Meta:
+        verbose_name = "پیام پشتیبانی"
+        verbose_name_plural = "پیام‌های پشتیبانی"
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.thread.public_id} ({self.sender})"

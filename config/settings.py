@@ -87,6 +87,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'atelier.context_processors.support_badge_context',
             ],
         },
     },
@@ -169,6 +170,7 @@ SMSIR_FITTING_REMINDER_TEMPLATE_ID = os.environ.get('SMSIR_FITTING_REMINDER_TEMP
 SMSIR_SUB_TEMPLATE_ID = os.environ.get('SMSIR_SUB_TEMPLATE_ID', '')
 SMSIR_EXPIRY_TEMPLATE_ID = os.environ.get('SMSIR_EXPIRY_TEMPLATE_ID', '')
 SMSIR_DELIVERY_TEMPLATE_ID = os.environ.get('SMSIR_DELIVERY_TEMPLATE_ID', '')
+SMSIR_ADMIN_PAY_TEMPLATE_ID = os.environ.get('SMSIR_ADMIN_PAY_TEMPLATE_ID', '')
 SMSIR_LINE_NUMBER = os.environ.get('SMSIR_LINE_NUMBER', '')
 
 # MeliPayamak

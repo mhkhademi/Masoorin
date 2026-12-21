@@ -87,6 +87,17 @@
             </nav>
 
             <div class="header-actions">
+                {% if request.path|slice:":10" == "/dashboard" %}
+                <a href="{% url 'atelier:support_page' %}"
+                   class="header-icon-btn {% if '/dashboard/support/' in request.path %}is-active{% endif %}"
+                   aria-label="پشتیبانی"
+                   title="پشتیبانی">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    {% if support_unread_count %}<span class="header-unread-dot" aria-label="پاسخ جدید پشتیبانی"></span>{% endif %}
+                </a>
+                {% endif %}
                 <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-label="تغییر تم روشن و تیره" title="تغییر تم">
                     <svg class="icon-sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="5"></circle>
@@ -103,6 +114,17 @@
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
                 </button>
+                {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
+                <button type="button"
+                        class="mobile-menu-toggle"
+                        id="mobile-menu-toggle"
+                        onclick="toggleLandingMenu()"
+                        aria-label="باز کردن منو"
+                        aria-expanded="false">
+                    <svg class="icon-menu" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+                {% endif %}
                 {% if request.user.is_authenticated %}
                 {% if request.user.is_superuser and request.path|slice:":4" != "/hq/" %}
                 <a href="{% url 'atelier:hq_home' %}" class="btn btn-gold">مدیریت کل</a>
@@ -110,13 +132,34 @@
                 {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
                 <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">پنل مزون</a>
                 {% endif %}
-                <a href="{% url 'atelier:logout' %}" class="btn btn-outline">خروج</a>
+                <a href="{% url 'atelier:logout' %}" class="btn btn-danger-outline">خروج</a>
                 {% else %}
                 <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
                 <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع رایگان</a>
                 {% endif %}
             </div>
         </div>
+        {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
+        <div id="landing-mobile-menu" class="landing-mobile-menu" aria-hidden="true">
+            <nav class="landing-mobile-nav">
+                <a href="{% url 'atelier:landing' %}#benefits" onclick="toggleLandingMenu(true)">امکانات کلیدی</a>
+                <a href="{% url 'atelier:landing' %}#preview" onclick="toggleLandingMenu(true)">پیش‌نمایش سامانه</a>
+                <a href="{% url 'atelier:landing' %}#compare" onclick="toggleLandingMenu(true)">قبل و بعد</a>
+                <a href="{% url 'atelier:landing' %}#how" onclick="toggleLandingMenu(true)">روش کار</a>
+                <a href="{% url 'atelier:landing' %}#pricing" onclick="toggleLandingMenu(true)">تعرفه‌ها</a>
+                <a href="{% url 'atelier:landing' %}#faq" onclick="toggleLandingMenu(true)">سوالات متداول</a>
+            </nav>
+            <div class="landing-mobile-actions">
+                {% if request.user.is_authenticated %}
+                <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold" onclick="toggleLandingMenu(true)">پنل مزون</a>
+                <a href="{% url 'atelier:logout' %}" class="btn btn-danger-outline">خروج از حساب</a>
+                {% else %}
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز رایگان</a>
+                <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
     </header>
     {% endblock %}
 
@@ -125,6 +168,8 @@
         {% block content %}{% endblock %}
     </main>
     {% endblock %}
+
+    {% block site_footer %}{% endblock %}
 
     <script>
         function toggleTheme() {
@@ -218,6 +263,25 @@
             const expanded = card.classList.toggle('is-expanded');
             btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         }
+
+        function toggleLandingMenu(forceClose) {
+            const menu = document.getElementById('landing-mobile-menu');
+            const btn = document.getElementById('mobile-menu-toggle');
+            const header = menu ? menu.closest('.site-header') : null;
+            if (!menu || !btn) return;
+            const shouldOpen = forceClose === true ? false : !menu.classList.contains('open');
+            menu.classList.toggle('open', shouldOpen);
+            menu.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+            btn.classList.toggle('is-open', shouldOpen);
+            btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+            if (header) header.classList.toggle('menu-open', shouldOpen);
+        }
+        document.addEventListener('click', function(e) {
+            const menu = document.getElementById('landing-mobile-menu');
+            if (menu && menu.classList.contains('open') && !e.target.closest('.site-header')) {
+                toggleLandingMenu(true);
+            }
+        });
 
         function toggleMobileMoreSheet(forceClose) {
             const backdrop = document.getElementById('mobile-more-sheet');
@@ -324,6 +388,12 @@
                     <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </a>
                 {% endif %}
+                <a href="{% url 'atelier:support_page' %}" class="mobile-more-item {% if '/dashboard/support/' in request.path %}active{% endif %}">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                    <span>پشتیبانی و تماس</span>
+                    {% if support_unread_count %}<span class="support-unread-dot" aria-label="پاسخ جدید"></span>{% endif %}
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </a>
                 <button type="button" id="pwa-install-btn" class="mobile-more-item is-pwa" onclick="installMasoorinPwa()">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>نصب اپلیکیشن ماسورین</span>
@@ -356,7 +426,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
             <span>مشتریان</span>
         </a>
-        <button type="button" class="mobile-nav-item {% if '/dashboard/finance/' in request.path or '/dashboard/subscription/' in request.path or '/dashboard/settings/' in request.path %}active{% endif %}" onclick="toggleMobileMoreSheet()">
+        <button type="button" class="mobile-nav-item {% if '/dashboard/finance/' in request.path or '/dashboard/subscription/' in request.path or '/dashboard/settings/' in request.path or '/dashboard/support/' in request.path %}active{% endif %}" onclick="toggleMobileMoreSheet()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
             <span>بیشتر</span>
         </button>

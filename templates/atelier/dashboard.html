@@ -17,7 +17,7 @@
             خوش آمدید {{ request.user.first_name|default:request.user.username }}{% if member_role_label %} ({{ member_role_label }}){% endif %} | مدیریت مشتریان، اندازه‌ها و نوبت‌های پرو
             {% if atelier and is_atelier_owner %}
             <a href="{% url 'atelier:subscription_page' %}" class="sub-banner-pill">
-                {{ atelier.get_plan_display }} ({{ atelier.days_remaining }} روز · {{ atelier.sms_remaining }} پیامک) ←
+                {{ atelier.get_plan_display }} ({{ atelier.days_remaining }} روز · {{ atelier.sms_remaining }} پیامک) <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg>
             </a>
             {% endif %}
         </div>
@@ -35,16 +35,16 @@
 {% elif atelier and not atelier.has_active_subscription %}
 <div class="settings-alert is-error" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
     <span>دوره اشتراک مزون شما به پایان رسیده است. برای ثبت یا ویرایش سفارش و مشتری جدید، اشتراک خود را تمدید کنید.</span>
-    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید و انتخاب پلن ←</a>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید و انتخاب پلن <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
 </div>
 {% elif atelier and atelier.days_remaining <= 3 %}
 <div class="settings-alert is-warning" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
     {% if atelier.plan == 'trial' %}
     <span>فقط {{ atelier.days_remaining }} روز از دوره آزمایشی رایگان باقی مانده — برای حفظ ثبت پرداخت‌ها و نام مزون در پیامک‌ها، پلن خود را فعال کنید.</span>
-    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">انتخاب پلن و فعال‌سازی ←</a>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">انتخاب پلن و فعال‌سازی <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
     {% else %}
     <span>فقط {{ atelier.days_remaining }} روز تا پایان {{ atelier.get_plan_display }} باقی مانده — برای جلوگیری از وقفه در کارگاه، اشتراک خود را تمدید کنید.</span>
-    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید یا ارتقای اشتراک ←</a>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">تمدید یا ارتقای اشتراک <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
     {% endif %}
 </div>
 {% endif %}
@@ -56,7 +56,7 @@
     {% else %}
     <span>فقط {{ atelier.sms_remaining }} پیامک از سهمیه شما باقی مانده است — برای جلوگیری از توقف اطلاع‌رسانی، بسته پیامکی یا پلن بالاتر تهیه کنید.</span>
     {% endif %}
-    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">ارتقا / خرید بسته پیامک ←</a>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">ارتقا / خرید بسته پیامک <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
 </div>
 {% endif %}
 
@@ -67,7 +67,7 @@
         <span style="font-size:12.5px;">{{ active_banner.message }}</span>
     </div>
     {% if active_banner.cta_label and active_banner.cta_url %}
-    <a href="{{ active_banner.cta_url }}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">{{ active_banner.cta_label }} ←</a>
+    <a href="{{ active_banner.cta_url }}" class="btn btn-gold" style="padding:7px 14px;font-size:12px;">{{ active_banner.cta_label }} <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
     {% endif %}
 </div>
 {% endif %}
@@ -91,7 +91,7 @@
         <section class="panel-card">
             <div class="panel-head-row">
                 <h2 class="panel-head-title">سفارش‌های جاری اخیر</h2>
-                <a href="{% url 'atelier:orders_page' %}" class="panel-link" id="cockpit-all-link">مشاهده همه ({{ active_orders }}) ←</a>
+                <a href="{% url 'atelier:orders_page' %}" class="panel-link" id="cockpit-all-link">مشاهده همه ({{ active_orders }}) <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
             </div>
             <div id="orders-list">
                 {% include "atelier/partials/orders_list.html" %}
@@ -103,7 +103,7 @@
         <section class="panel-card">
             <div class="panel-head-row">
                 <h2 class="panel-head-title">مشتریان اخیر</h2>
-                <a href="{% url 'atelier:customers_page' %}" class="panel-link">همه ({{ total_customers }}) ←</a>
+                <a href="{% url 'atelier:customers_page' %}" class="panel-link">همه ({{ total_customers }}) <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
             </div>
             {% if recent_customers %}
             <div class="recent-cust-list">
@@ -116,7 +116,7 @@
                             <div class="recent-cust-phone">{{ c.phone }}</div>
                         </div>
                     </div>
-                    <span class="recent-cust-arrow">←</span>
+                    <span class="recent-cust-arrow"><svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></span>
                 </a>
                 {% endfor %}
             </div>
@@ -132,20 +132,20 @@
             <div class="quick-nav-list">
                 <a href="{% url 'atelier:schedule_page' %}" class="quick-nav-item">
                     <span>برنامه پرو و تحویل هفته</span>
-                    <span>←</span>
+                    <span><svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></span>
                 </a>
                 <a href="{% url 'atelier:orders_page' %}" class="quick-nav-item">
                     <span>مدیریت همه سفارش‌ها</span>
-                    <span>←</span>
+                    <span><svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></span>
                 </a>
                 <a href="{% url 'atelier:customers_page' %}" class="quick-nav-item">
                     <span>دفترچه مشتریان و اندازه‌ها</span>
-                    <span>←</span>
+                    <span><svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></span>
                 </a>
                 {% if is_atelier_owner %}
                 <a href="{% url 'atelier:atelier_finance' %}" class="quick-nav-item">
                     <span>گزارش مالی و مطالبات</span>
-                    <span>←</span>
+                    <span><svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></span>
                 </a>
                 {% endif %}
             </div>
@@ -208,7 +208,7 @@
                         <textarea name="notes" rows="2" class="m-input" placeholder="مثلاً: افتادگی سرشانه راست یا مدل یقه..."></textarea>
                     </div>
                     <div class="modal-submit-row">
-                        <button type="submit" name="next_action" value="create_order" class="btn btn-gold">ذخیره و ثبت سفارش برای این مشتری ←</button>
+                        <button type="submit" name="next_action" value="create_order" class="btn btn-gold">ذخیره و ثبت سفارش برای این مشتری <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></button>
                         <button type="submit" name="next_action" value="save_only" class="btn btn-outline">فقط ذخیره مشتری</button>
                     </div>
                 </div>

@@ -69,6 +69,35 @@
 
 <section class="hq-panel">
     <div class="hq-panel-head">
+        <h2 class="hq-panel-title">تنظیمات پشتیبانی (تلگرام و تماس تلفنی ویژه)</h2>
+    </div>
+    <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:14px;">
+        آیدی تلگرام، شماره تماس ویژه و ساعت پاسخ‌گویی مستقیماً در صفحه پشتیبانی پنل مزون نمایش داده می‌شوند. برای تغییر هر کدام کافی است همین‌جا ذخیره کنید.
+    </p>
+    <form hx-post="{% url 'atelier:hq_save_support_settings' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-target="#hq-stage"
+          hx-swap="innerHTML">
+        <div class="modal-grid-2">
+            <div class="m-group">
+                <label class="m-label">آیدی یا لینک تلگرام پشتیبانی</label>
+                <input type="text" name="support_telegram_url" class="m-input" dir="ltr" data-no-fa="1" value="{{ card_settings.support_telegram_url }}" placeholder="@masoorin_support" maxlength="200">
+            </div>
+            <div class="m-group">
+                <label class="m-label">شماره تماس پشتیبانی ویژه (مخصوص پلن ویژه)</label>
+                <input type="tel" name="support_phone" class="m-input" dir="ltr" data-no-fa="1" value="{{ card_settings.support_phone }}" placeholder="09123456789" maxlength="20">
+            </div>
+        </div>
+        <div class="m-group">
+            <label class="m-label">ساعت پاسخ‌گویی پشتیبانی (اختیاری)</label>
+            <input type="text" name="support_hours" class="m-input" value="{{ card_settings.support_hours }}" placeholder="مثلاً همه‌روزه از ۹ تا ۲۱" maxlength="120">
+        </div>
+        <button type="submit" class="btn btn-gold">ذخیره تنظیمات پشتیبانی</button>
+    </form>
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
         <h2 class="hq-panel-title">مدیریت تعرفه پلن‌ها و بسته‌های پیامکی (تومان)</h2>
     </div>
     <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:14px;">

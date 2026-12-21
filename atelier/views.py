@@ -177,7 +177,7 @@ def manifest_json(request):
 
 def service_worker(request):
     """Serve root-scoped Service Worker for Masoorin PWA."""
-    js = """const CACHE_NAME = 'masoorin-pwa-v1';
+    js = """const CACHE_NAME = 'masoorin-pwa-v2';
 const STATIC_PREFIX = '/static/';
 
 self.addEventListener('install', (event) => {
@@ -221,7 +221,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req).catch(() =>
         new Response(
-          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>body{font-family:Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.8;opacity:.85;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 20px;font-weight:700;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
+          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>@font-face{font-family:"IRANSansX";src:local("IRANSansXFaNum"),local("IRANSansXFaNum Regular");font-weight:400}@font-face{font-family:"IRANSansX";src:local("IRANSansXFaNum Bold");font-weight:700}@font-face{font-family:"IRANSansX";src:local("IRANSansXFaNum ExtraBold");font-weight:800}body{font-family:"IRANSansX",Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;font-weight:800;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.85;opacity:.88;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
           { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         )
       )

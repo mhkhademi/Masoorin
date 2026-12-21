@@ -737,6 +737,7 @@
 }
 
 .cta-arrow-circle svg {
+    display: block;
     transition: transform 0.25s ease;
 }
 
@@ -1311,5 +1312,765 @@
     }
     .legal-hero h1 {
         font-size: 21px;
+    }
+}
+
+
+/* === Landing Upgrade: Bento Benefits, Deep-Wine iPhone Showcase & Stitched Timeline === */
+
+/* 1. Bento Grid Benefits with real mini-UI previews */
+.bento-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+
+.bento-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: var(--card-shadow);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.bento-card:hover {
+    border-color: var(--wine-border);
+    transform: translateY(-2px);
+}
+
+.bento-preview {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px;
+    min-height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bento-copy h3 {
+    font-size: 16.5px;
+    font-weight: 800;
+    color: var(--heading);
+    margin-bottom: 6px;
+}
+
+.bento-copy p {
+    font-size: 13.5px;
+    line-height: 1.78;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.mini-measure-card {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px;
+}
+
+.mini-measure-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.mini-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--wine-soft);
+    border: 1px solid var(--wine-border);
+    color: var(--pill-wine-text);
+    font-size: 12.5px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mini-name {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--heading);
+    line-height: 1.3;
+}
+
+.mini-sub {
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+
+.mini-pill {
+    margin-inline-start: auto;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--success-bg);
+    color: var(--success);
+}
+
+.mini-measure-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.mini-m-cell {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 4px;
+    text-align: center;
+}
+
+.mini-m-cell span {
+    display: block;
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.mini-m-cell strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 900;
+    color: var(--heading);
+}
+
+.mini-sched-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mini-sched-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-right: 3px solid var(--gold);
+}
+
+.mini-sched-row.is-del {
+    border-right-color: #10B981;
+}
+
+.mini-sched-tag {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+
+.mini-sched-tag.is-fit {
+    background: var(--gold-soft);
+    color: var(--gold-text);
+}
+
+.mini-sched-tag.is-del {
+    background: var(--success-bg);
+    color: var(--success);
+}
+
+.mini-sched-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--heading);
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mini-sched-kind {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.mini-sched-kind.is-ok {
+    color: var(--success);
+}
+
+.mini-sms-bubble {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--wine-border);
+    border-radius: 14px 14px 4px 14px;
+    padding: 12px 13px;
+}
+
+.mini-sms-sender {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--gold-text);
+    margin-bottom: 5px;
+}
+
+.mini-sms-text {
+    font-size: 12px;
+    line-height: 1.75;
+    color: var(--heading);
+}
+
+.mini-sms-link {
+    display: block;
+    direction: ltr;
+    text-align: left;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--pill-wine-text);
+    margin-top: 4px;
+}
+
+/* 2. Deep-Wine Contrasting Showcase Band with Titanium iPhone Mockups */
+.showcase-band {
+    position: relative;
+    max-width: 1140px;
+    margin: 28px auto;
+    border-radius: 28px;
+    padding: 52px 32px 48px;
+    background:
+        radial-gradient(circle at 16% 14%, rgba(212, 175, 55, 0.20) 0%, transparent 44%),
+        radial-gradient(circle at 86% 88%, rgba(168, 50, 76, 0.42) 0%, transparent 50%),
+        linear-gradient(135deg, #5F1427 0%, #3A0B17 55%, #20060D 100%);
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(42, 10, 19, 0.22);
+}
+
+.showcase-stitch {
+    position: absolute;
+    top: 0;
+    left: 32px;
+    right: 32px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, #D4AF37 0px, #D4AF37 8px, transparent 8px, transparent 16px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    opacity: 0.78;
+}
+
+.showcase-inner {
+    max-width: 1020px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 0.92fr 1.18fr;
+    gap: 34px;
+    align-items: center;
+}
+
+.showcase-kicker {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 800;
+    color: #F3D37A;
+    margin-bottom: 10px;
+}
+
+.showcase-header h2 {
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1.4;
+    color: #FFFFFF;
+    margin-bottom: 12px;
+}
+
+.showcase-header p {
+    font-size: 14.5px;
+    line-height: 1.85;
+    color: rgba(255, 249, 242, 0.82);
+    margin: 0;
+}
+
+.phone-switcher {
+    display: none;
+    margin-top: 18px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    width: fit-content;
+    gap: 4px;
+}
+
+.phone-switch-btn {
+    border: none;
+    background: transparent;
+    color: rgba(255, 249, 242, 0.85);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.phone-switch-btn.active {
+    background: #D4AF37;
+    color: #1F0B10;
+}
+
+.phones-stage {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 22px;
+}
+
+.iphone-wrap {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.iphone-frame {
+    position: relative;
+    width: 248px;
+    border-radius: 42px;
+    padding: 9px;
+    background: linear-gradient(155deg, #5A5A66 0%, #1D1D24 44%, #3E3E49 100%);
+    box-shadow:
+        0 30px 60px rgba(0, 0, 0, 0.48),
+        0 8px 20px rgba(0, 0, 0, 0.30),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
+}
+
+.iphone-wrap.is-secondary {
+    margin-top: 0;
+}
+
+.iphone-island {
+    position: absolute;
+    top: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 66px;
+    height: 17px;
+    border-radius: 999px;
+    background: #09090B;
+    z-index: 4;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.iphone-screen-shot {
+    border-radius: 34px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #141418 0%, #141418 50%, #1D1D24 50%, #1D1D24 100%);
+    width: 100%;
+    padding-top: 26px;
+    padding-bottom: 18px;
+}
+
+.iphone-frame.is-vip .iphone-screen-shot {
+    background: #F5F6F8;
+}
+
+.iphone-screen-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.iphone-home {
+    position: absolute;
+    bottom: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 78px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.38);
+    z-index: 4;
+}
+
+.iphone-frame.is-vip .iphone-home {
+    background: rgba(15, 23, 42, 0.22);
+}
+
+.iphone-caption {
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 249, 242, 0.8);
+}
+
+.mock-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.iphone-frame.is-vip .mock-topbar {
+    border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+.mock-brand {
+    font-size: 11.5px;
+    font-weight: 900;
+}
+
+.mock-date,
+.mock-code {
+    font-size: 10px;
+    opacity: 0.72;
+    font-weight: 700;
+}
+
+.mock-hero-stat {
+    background: linear-gradient(135deg, #6B172C 0%, #3E0D19 100%);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    border-radius: 13px;
+    padding: 10px 11px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.mock-kicker {
+    font-size: 9.5px;
+    color: #F3D37A;
+    font-weight: 700;
+}
+
+.mock-big {
+    font-size: 14px;
+    font-weight: 900;
+    color: #FFFFFF;
+}
+
+.mock-badge-gold {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(212, 175, 55, 0.22);
+    color: #F3D37A;
+}
+
+.mock-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+}
+
+.mock-row {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 3px solid #D4AF37;
+    border-radius: 10px;
+    padding: 8px 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.mock-row.is-del {
+    border-right-color: #10B981;
+}
+
+.mock-row-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #FFFFFF;
+}
+
+.mock-row-sub {
+    font-size: 9.5px;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.mock-chip {
+    font-size: 8.8px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.09);
+    color: #E5E7EB;
+    white-space: nowrap;
+}
+
+.mock-chip.is-gold {
+    background: rgba(212, 175, 55, 0.2);
+    color: #F3D37A;
+}
+
+.mock-chip.is-ok {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6EE7B7;
+}
+
+.mock-tabbar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: center;
+    font-size: 9.2px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.mock-tabbar .is-on {
+    color: #F3D37A;
+    font-weight: 800;
+}
+
+.mock-vip-card {
+    background: linear-gradient(135deg, #6B172C 0%, #3E0D19 100%);
+    color: #fff;
+    border-radius: 14px;
+    padding: 12px;
+}
+
+.mock-vip-greet {
+    font-size: 10px;
+    color: #F3D37A;
+    font-weight: 700;
+}
+
+.mock-vip-garment {
+    font-size: 13.5px;
+    font-weight: 900;
+    margin: 2px 0 10px;
+}
+
+.mock-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+    text-align: center;
+    font-size: 8.8px;
+}
+
+.mock-steps span {
+    padding: 3px 0;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.mock-steps .is-done {
+    background: rgba(16, 185, 129, 0.28);
+    color: #A7F3D0;
+    font-weight: 700;
+}
+
+.mock-steps .is-now {
+    background: #D4AF37;
+    color: #1F0B10;
+    font-weight: 900;
+}
+
+.mock-slot-box {
+    background: #FFFFFF;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 12px;
+    padding: 10px;
+    flex: 1;
+}
+
+.mock-slot-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #111827;
+    margin-bottom: 8px;
+}
+
+.mock-slot-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.mock-slot {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-align: center;
+    padding: 6px 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(15, 23, 42, 0.10);
+}
+
+.mock-slot.is-taken {
+    opacity: 0.45;
+    text-decoration: line-through;
+    background: #F1F5F9;
+}
+
+.mock-slot.is-free {
+    color: #334155;
+    background: #FFFFFF;
+}
+
+.mock-slot.is-picked {
+    background: #8B263E;
+    border-color: #8B263E;
+    color: #FFFFFF;
+}
+
+.mock-fin-bar {
+    background: #F4EFE6;
+    border: 1px solid rgba(200, 159, 40, 0.35);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: #4B5563;
+}
+
+.mock-fin-bar strong {
+    color: #6B172C;
+    font-weight: 900;
+}
+
+/* 3. Stitched Open Timeline (#how) */
+.stitch-timeline {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 28px;
+    margin-top: 12px;
+}
+
+.stitch-timeline-line {
+    position: absolute;
+    top: 26px;
+    right: 12%;
+    left: 12%;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0px, var(--gold) 8px, transparent 8px, transparent 16px);
+    opacity: 0.72;
+    pointer-events: none;
+}
+
+.timeline-step {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 0 10px;
+}
+
+.timeline-node {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 14px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 2px solid var(--gold);
+    box-shadow: 0 8px 22px rgba(139, 38, 62, 0.12);
+    color: var(--wine);
+    font-size: 17px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+:root:not([data-theme="light"]) .timeline-node {
+    color: var(--gold-light);
+}
+
+.timeline-body h3 {
+    font-size: 16.5px;
+    font-weight: 800;
+    color: var(--heading);
+    margin-bottom: 6px;
+}
+
+.timeline-body p {
+    font-size: 13.5px;
+    line-height: 1.8;
+    color: var(--text-muted);
+    max-width: 290px;
+    margin: 0 auto;
+}
+
+/* Mobile-First Compact Responsive Rules */
+@media (max-width: 920px) {
+    .bento-grid {
+        grid-template-columns: 1fr;
+    }
+    .showcase-inner {
+        grid-template-columns: 1fr;
+        text-align: center;
+        gap: 24px;
+    }
+    .phone-switcher {
+        display: inline-flex;
+    }
+    .phones-stage {
+        gap: 0;
+    }
+    .iphone-wrap {
+        display: none;
+    }
+    .iphone-wrap.is-secondary {
+        margin-top: 0;
+    }
+    .iphone-wrap.is-active {
+        display: flex;
+    }
+    .showcase-band {
+        margin: 20px 16px;
+        padding: 36px 18px 34px;
+        border-radius: 24px;
+    }
+    .showcase-header h2 {
+        font-size: 22px;
+    }
+    .stitch-timeline {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+    .stitch-timeline-line {
+        top: 24px;
+        bottom: 24px;
+        left: auto;
+        right: 26px;
+        width: 2px;
+        height: auto;
+        background: repeating-linear-gradient(180deg, var(--gold) 0px, var(--gold) 7px, transparent 7px, transparent 14px);
+    }
+    .timeline-step {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        text-align: right;
+        padding: 0;
+    }
+    .timeline-node {
+        margin: 0;
+        width: 48px;
+        height: 48px;
+        font-size: 15px;
+        flex-shrink: 0;
+    }
+    .timeline-body p {
+        margin: 0;
+        max-width: none;
     }
 }

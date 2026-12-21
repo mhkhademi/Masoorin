@@ -2019,6 +2019,7 @@ class SmsIrDispatchTests(TestCase):
 class RateLimitAndErrorPagesTests(TestCase):
     def setUp(self):
         from django.core.cache import cache
+        from .models import PlatformSettings
 
         cache.clear()
 
@@ -2926,3 +2927,250 @@ class DatabaseOptimizationTests(TestCase):
         self.assertTrue(OTPCode.objects.filter(id=fresh_otp.id).exists())
         self.assertFalse(SubscriptionPayment.objects.filter(id=stale_pay.id).exists())
         self.assertTrue(SubscriptionPayment.objects.filter(id=paid_pay.id).exists())
+
+
+class SupportSystemSecurityTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from .models import PlatformSettings
+
+        cache.clear()
+        self.user_a = User.objects.create_user(username="09120001111", password="pw")
+        self.atelier_a = Atelier.objects.create(
+            owner=self.user_a,
+            name="مزون الف",
+            phone="09120001111",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.user_b = User.objects.create_user(username="09120002222", password="pw")
+        self.atelier_b = Atelier.objects.create(
+            owner=self.user_b,
+            name="مزون ب",
+            phone="09120002222",
+            plan=Atelier.Plan.BUSINESS,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        self.admin = User.objects.create_superuser(
+            username="09129999999", password="pw", email="admin@masoorin.ir"
+        )
+        self.cfg = PlatformSettings.get_solo()
+        self.cfg.support_telegram_url = "https://t.me/masoorin_support"
+        self.cfg.support_phone = "09123456789"
+        self.cfg.support_hours = "۹ تا ۲۱"
+        self.cfg.save()
+
+    def test_auth_required(self):
+        res = self.client.get(reverse("atelier:support_page"))
+        self.assertEqual(res.status_code, 302)
+
+    def test_create_reply_xss_and_idor(self):
+        from .models import SupportMessage, SupportThread
+
+        self.client.force_login(self.user_a)
+        xss_body = "سلام <script>alert(1)</script> تست"
+        res = self.client.post(
+            reverse("atelier:support_create_thread"),
+            {"subject": "مشکل پیامک", "body": xss_body},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertNotIn(b"<script>alert(1)</script>", res.content)
+        self.assertIn(b"&lt;script&gt;alert(1)&lt;/script&gt;", res.content)
+
+        thread = SupportThread.objects.get(atelier=self.atelier_a)
+        self.assertEqual(thread.source, SupportThread.Source.PANEL)
+        self.assertFalse(thread.is_read_by_admin)
+        self.assertTrue(thread.is_read_by_user)
+        self.assertEqual(SupportMessage.objects.filter(thread=thread).count(), 1)
+
+        # Atelier B MUST NOT access or reply to Atelier A's thread (IDOR protection)
+        self.client.force_login(self.user_b)
+        res_get = self.client.get(reverse("atelier:support_thread_partial", args=[thread.public_id]))
+        self.assertEqual(res_get.status_code, 404)
+        res_reply = self.client.post(
+            reverse("atelier:support_reply_thread", args=[thread.public_id]),
+            {"body": "hijack"},
+        )
+        self.assertEqual(res_reply.status_code, 404)
+
+    def test_phone_gating_and_safe_telegram_validation(self):
+        # Pro plan does NOT get tel: link
+        self.client.force_login(self.user_a)
+        res_pro = self.client.get(reverse("atelier:support_page"))
+        self.assertEqual(res_pro.status_code, 200)
+        self.assertNotIn(b"tel:09123456789", res_pro.content)
+        self.assertIn(b"https://t.me/masoorin_support", res_pro.content)
+
+        # Business plan gets tel: link
+        self.client.force_login(self.user_b)
+        res_biz = self.client.get(reverse("atelier:support_page"))
+        self.assertEqual(res_biz.status_code, 200)
+        self.assertIn(b"tel:09123456789", res_biz.content)
+
+        # Malicious Telegram URL rejected
+        self.cfg.support_telegram_url = "javascript:alert(1)"
+        self.assertEqual(self.cfg.get_safe_telegram_url(), "")
+        self.cfg.support_telegram_url = "@valid_handle"
+        self.assertEqual(self.cfg.get_safe_telegram_url(), "https://t.me/valid_handle")
+
+    def test_hq_access_control_and_reply_flow(self):
+        from .models import SupportThread
+
+        self.client.force_login(self.user_a)
+        self.client.post(
+            reverse("atelier:support_create_thread"),
+            {"subject": "سؤال مالی", "body": "راهنمایی می‌خواستم"},
+        )
+        thread = SupportThread.objects.get(atelier=self.atelier_a)
+
+        # Non-superuser blocked from HQ endpoints
+        res_forbid = self.client.post(
+            reverse("atelier:hq_support_reply", args=[thread.public_id]),
+            {"body": "fake admin"},
+        )
+        self.assertEqual(res_forbid.status_code, 403)
+        res_cfg_forbid = self.client.post(
+            reverse("atelier:hq_save_support_settings"),
+            {"support_telegram_url": "@hacked"},
+        )
+        self.assertEqual(res_cfg_forbid.status_code, 403)
+
+        # Superuser replies and updates unread flag
+        self.client.force_login(self.admin)
+        res_hq = self.client.post(
+            reverse("atelier:hq_support_reply", args=[thread.public_id]),
+            {"body": "پاسخ پشتیبانی آماده است."},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(res_hq.status_code, 200)
+        thread.refresh_from_db()
+        self.assertEqual(thread.status, SupportThread.Status.ANSWERED)
+        self.assertFalse(thread.is_read_by_user)
+
+        # Atelier views support page -> clears unread flag
+        self.client.force_login(self.user_a)
+        res_view = self.client.get(reverse("atelier:support_page"))
+        self.assertEqual(res_view.status_code, 200)
+        self.assertIn("پاسخ پشتیبانی آماده است.".encode("utf-8"), res_view.content)
+        thread.refresh_from_db()
+        self.assertTrue(thread.is_read_by_user)
+
+        # Superuser closes thread -> customer cannot reply
+        self.client.force_login(self.admin)
+        self.client.post(reverse("atelier:hq_support_toggle_status", args=[thread.public_id]))
+        thread.refresh_from_db()
+        self.assertEqual(thread.status, SupportThread.Status.CLOSED)
+
+        self.client.force_login(self.user_a)
+        res_closed = self.client.post(
+            reverse("atelier:support_reply_thread", args=[thread.public_id]),
+            {"body": "پیام روی ترد بسته"},
+        )
+        self.assertEqual(res_closed.status_code, 400)
+        self.assertEqual(thread.messages.count(), 2)
+
+    def test_hq_save_support_settings_validation(self):
+        self.client.force_login(self.admin)
+        res_bad = self.client.post(
+            reverse("atelier:hq_save_support_settings"),
+            {"support_telegram_url": "javascript:alert(1)", "support_phone": "09123456789"},
+        )
+        self.assertEqual(res_bad.status_code, 200)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.support_telegram_url, "https://t.me/masoorin_support")
+
+        res_ok = self.client.post(
+            reverse("atelier:hq_save_support_settings"),
+            {
+                "support_telegram_url": "@new_masoorin",
+                "support_phone": "02188776655",
+                "support_hours": "۱۰ تا ۲۰",
+            },
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.support_telegram_url, "https://t.me/new_masoorin")
+        self.assertEqual(self.cfg.support_phone, "02188776655")
+        self.assertEqual(self.cfg.support_hours, "۱۰ تا ۲۰")
+
+    def test_sql_template_html_and_null_byte_injection_neutralized(self):
+        from .models import SupportThread
+
+        self.client.force_login(self.user_a)
+        payload = "'; DROP TABLE atelier_order; -- {{ 7*7 }} {% load static %} <img src=x onerror=alert(1)>\x00"
+        res = self.client.post(
+            reverse("atelier:support_create_thread"),
+            {"subject": "تست<svg onload=alert(1)>\x00", "body": payload},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(res.status_code, 200)
+        # SQLi stored literally, no tables dropped
+        self.assertTrue(SupportThread.objects.filter(atelier=self.atelier_a).exists())
+        # SSTI NOT evaluated (still literal {{ 7*7 }})
+        self.assertIn(b"{{ 7*7 }}", res.content)
+        # HTML/JS strictly escaped
+        self.assertNotIn(b"<img src=x onerror=alert(1)>", res.content)
+        self.assertIn(b"&lt;img src=x onerror=alert(1)&gt;", res.content)
+        self.assertNotIn(b"<svg onload=alert(1)>", res.content)
+        # Null byte stripped before saving
+        thread = SupportThread.objects.get(atelier=self.atelier_a)
+        self.assertNotIn("\x00", thread.subject)
+        self.assertNotIn("\x00", thread.messages.first().body)
+
+        # Also verify HQ renders the payload escaped (no admin XSS!)
+        self.client.force_login(self.admin)
+        res_hq = self.client.get(reverse("atelier:hq_home") + f"?tab=support&thread={thread.public_id}")
+        self.assertEqual(res_hq.status_code, 200)
+        self.assertNotIn(b"<img src=x onerror=alert(1)>", res_hq.content)
+        self.assertIn(b"&lt;img src=x onerror=alert(1)&gt;", res_hq.content)
+        self.assertNotIn(b"<svg onload=alert(1)>", res_hq.content)
+        self.assertIn(b"{{ 7*7 }}", res_hq.content)
+
+    def test_quote_reply_and_cross_thread_idor_blocked(self):
+        from .models import SupportMessage, SupportThread
+
+        # Atelier A creates a thread with two messages
+        self.client.force_login(self.user_a)
+        self.client.post(
+            reverse("atelier:support_create_thread"),
+            {"subject": "دو سؤال", "body": "سؤال اول"},
+        )
+        thread_a = SupportThread.objects.get(atelier=self.atelier_a)
+        msg_1 = thread_a.messages.first()
+        self.client.post(
+            reverse("atelier:support_reply_thread", args=[thread_a.public_id]),
+            {"body": "سؤال دوم"},
+        )
+        msg_2 = thread_a.messages.order_by("id").last()
+
+        # Atelier B creates its own thread
+        self.client.force_login(self.user_b)
+        self.client.post(
+            reverse("atelier:support_create_thread"),
+            {"subject": "گفتگوی ب", "body": "پیام ب"},
+        )
+        thread_b = SupportThread.objects.get(atelier=self.atelier_b)
+
+        # Admin quotes msg_1 specifically
+        self.client.force_login(self.admin)
+        res_hq = self.client.post(
+            reverse("atelier:hq_support_reply", args=[thread_a.public_id]),
+            {"body": "پاسخ به سؤال اول", "reply_to_id": str(msg_1.id)},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(res_hq.status_code, 200)
+        admin_reply = thread_a.messages.order_by("id").last()
+        self.assertEqual(admin_reply.reply_to_id, msg_1.id)
+        self.assertIn("سؤال اول".encode("utf-8"), res_hq.content)
+
+        # Cross-thread IDOR: Atelier B tries to quote Atelier A's msg_2 -> ignored (reply_to=None)
+        self.client.force_login(self.user_b)
+        res_idor = self.client.post(
+            reverse("atelier:support_reply_thread", args=[thread_b.public_id]),
+            {"body": "تلاش برای نقل قول نامجاز", "reply_to_id": str(msg_2.id)},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(res_idor.status_code, 200)
+        b_reply = SupportMessage.objects.filter(thread=thread_b).order_by("id").last()
+        self.assertIsNone(b_reply.reply_to_id)

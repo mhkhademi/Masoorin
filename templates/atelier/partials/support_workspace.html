@@ -1,0 +1,200 @@
+{% load jalali_tags %}
+<div id="support-workspace" class="support-workspace">
+    <aside class="support-sidebar">
+        <div class="support-sidebar-head">
+            <h2>گفتگوهای شما</h2>
+            <button type="button"
+                    class="btn btn-gold support-new-btn"
+                    onclick="document.getElementById('new-support-box').classList.toggle('is-open'); var t=document.getElementById('new-support-body'); if(t) t.focus();">
+                + پیام جدید
+            </button>
+        </div>
+
+        {% if threads %}
+        <div class="support-thread-list">
+            {% for t in threads %}
+            <button type="button"
+                    class="support-thread-item {% if active_thread and active_thread.public_id == t.public_id %}is-active{% endif %}"
+                    hx-get="{% url 'atelier:support_thread_partial' t.public_id %}"
+                    hx-target="#support-workspace"
+                    hx-swap="outerHTML"
+                    hx-push-url="{% url 'atelier:support_page' %}?thread={{ t.public_id }}">
+                <div class="support-thread-top">
+                    <span class="support-thread-subject">{{ t.subject|default:t.public_id|truncatechars:34 }}</span>
+                    {% if not t.is_read_by_user %}
+                    <span class="support-unread-dot" aria-label="پاسخ جدید"></span>
+                    {% endif %}
+                </div>
+                <div class="support-thread-meta">
+                    <span dir="ltr" data-no-fa="1">{{ t.public_id }}</span>
+                    <span class="support-status-pill is-{{ t.status }}">{{ t.get_status_display }}</span>
+                </div>
+            </button>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="support-empty-list">
+            هنوز پیامی ثبت نکرده‌اید. از فرم مقابل اولین پیام خود را ارسال کنید.
+        </div>
+        {% endif %}
+    </aside>
+
+    <div class="support-main">
+        {% if support_flash %}
+        <div class="settings-alert is-success">{{ support_flash }}</div>
+        {% endif %}
+        {% if support_error %}
+        <div class="settings-alert is-error">{{ support_error }}</div>
+        {% endif %}
+
+        <div id="new-support-box" class="support-new-box {% if not active_thread %}is-open{% endif %}">
+            <div class="support-new-head">
+                <h3>ارسال پیام جدید به پشتیبانی</h3>
+                <span class="support-auto-info">مزون: {{ atelier.name }} · <span dir="ltr" data-no-fa="1">{{ atelier.public_id }}</span> · {{ atelier.get_plan_display }}</span>
+            </div>
+            <form hx-post="{% url 'atelier:support_create_thread' %}"
+                  hx-target="#support-workspace"
+                  hx-swap="outerHTML"
+                  class="support-form">
+                {% csrf_token %}
+                <div class="m-group">
+                    <label class="m-label" for="new-support-subject">موضوع (اختیاری)</label>
+                    <input type="text"
+                           id="new-support-subject"
+                           name="subject"
+                           class="m-input"
+                           maxlength="140"
+                           placeholder="مثلاً: راهنمایی درباره ارسال پیامک یا ثبت سفارش">
+                </div>
+                <div class="m-group">
+                    <label class="m-label" for="new-support-body">متن پیام</label>
+                    <textarea id="new-support-body"
+                              name="body"
+                              class="m-input support-textarea"
+                              rows="3"
+                              maxlength="{{ max_message_length }}"
+                              required
+                              placeholder="سؤال یا مشکل خود را کوتاه و شفاف بنویسید..."></textarea>
+                </div>
+                <div class="support-form-foot">
+                    <span class="support-hint">فقط پیام متنی ساده • مشخصات مزون خودکار ارسال می‌شود</span>
+                    <button type="submit" class="btn btn-gold">ارسال پیام</button>
+                </div>
+            </form>
+        </div>
+
+        {% if active_thread %}
+        <div class="support-chat-card">
+            <div class="support-chat-head">
+                <div>
+                    <div class="support-chat-title">{{ active_thread.subject|default:active_thread.public_id }}</div>
+                    <div class="support-chat-sub">
+                        کد <span dir="ltr" data-no-fa="1">{{ active_thread.public_id }}</span>
+                        · {{ active_thread.created_at|to_jalali }}
+                    </div>
+                </div>
+                <span class="support-status-pill is-{{ active_thread.status }}">{{ active_thread.get_status_display }}</span>
+            </div>
+
+            <div class="support-messages">
+                {% for msg in thread_messages %}
+                <div id="msg-{{ msg.id }}" class="support-bubble {% if msg.sender == 'customer' %}is-me{% else %}is-admin{% endif %}">
+                    <div class="support-bubble-meta">
+                        <span>{% if msg.sender == 'customer' %}شما{% else %}پشتیبانی ماسورین{% endif %}</span>
+                        <span class="support-bubble-meta-end">
+                            <span>{{ msg.created_at|to_jalali }} · {{ msg.created_at|date:"H:i" }}</span>
+                            {% if active_thread.status != 'closed' %}
+                            <button type="button"
+                                    class="support-reply-chip"
+                                    data-reply-id="{{ msg.id }}"
+                                    data-reply-sender="{% if msg.sender == 'customer' %}شما{% else %}پشتیبانی ماسورین{% endif %}"
+                                    data-reply-preview="{{ msg.body|truncatechars:90 }}"
+                                    onclick="setSupportReply(this, 'support')">پاسخ</button>
+                            {% endif %}
+                        </span>
+                    </div>
+                    {% if msg.reply_to %}
+                    <button type="button"
+                            class="support-quote-box"
+                            onclick="scrollToSupportMsg('msg-{{ msg.reply_to_id }}')">
+                        <span class="support-quote-sender">{% if msg.reply_to.sender == 'customer' %}شما{% else %}پشتیبانی ماسورین{% endif %}</span>
+                        <span class="support-quote-text">{{ msg.reply_to.body|truncatechars:90 }}</span>
+                    </button>
+                    {% endif %}
+                    <div class="support-bubble-body">{{ msg.body|linebreaksbr }}</div>
+                </div>
+                {% empty %}
+                <div class="support-empty-list">هنوز پیامی در این گفتگو ثبت نشده است.</div>
+                {% endfor %}
+            </div>
+
+            {% if active_thread.status != 'closed' %}
+            <form hx-post="{% url 'atelier:support_reply_thread' active_thread.public_id %}"
+                  hx-target="#support-workspace"
+                  hx-swap="outerHTML"
+                  class="support-reply-form">
+                {% csrf_token %}
+                <input type="hidden" name="reply_to_id" id="support-reply-to-id" value="">
+                <div id="support-reply-bar" class="support-reply-bar" hidden>
+                    <div class="support-reply-bar-body">
+                        <span class="support-reply-bar-label">پاسخ به <strong id="support-reply-bar-sender"></strong>:</span>
+                        <span class="support-reply-bar-text" id="support-reply-bar-text"></span>
+                    </div>
+                    <button type="button" class="support-reply-cancel" onclick="clearSupportReply('support')" aria-label="لغو پاسخ">×</button>
+                </div>
+                <textarea id="support-reply-textarea"
+                          name="body"
+                          class="m-input support-textarea"
+                          rows="2"
+                          maxlength="{{ max_message_length }}"
+                          required
+                          placeholder="پاسخ خود را بنویسید..."></textarea>
+                <div class="support-form-foot">
+                    <span class="support-hint">حداکثر {{ max_message_length }} کاراکتر</span>
+                    <button type="submit" class="btn btn-gold">ارسال پاسخ</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="support-closed-bar">
+                این گفتگو بسته شده است. برای پیگیری موضوع جدید از دکمه «پیام جدید» استفاده کنید.
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+function setSupportReply(btn, prefix) {
+    var idInput = document.getElementById(prefix + '-reply-to-id');
+    var bar = document.getElementById(prefix + '-reply-bar');
+    var senderEl = document.getElementById(prefix + '-reply-bar-sender');
+    var textEl = document.getElementById(prefix + '-reply-bar-text');
+    var textarea = document.getElementById(prefix + '-reply-textarea');
+    if (!idInput || !bar || !senderEl || !textEl) return;
+    idInput.value = btn.dataset.replyId || '';
+    senderEl.textContent = btn.dataset.replySender || '';
+    textEl.textContent = (btn.dataset.replyPreview || '').replace(/\s+/g, ' ').trim();
+    bar.hidden = false;
+    if (textarea) textarea.focus();
+}
+function clearSupportReply(prefix) {
+    var idInput = document.getElementById(prefix + '-reply-to-id');
+    var bar = document.getElementById(prefix + '-reply-bar');
+    if (idInput) idInput.value = '';
+    if (bar) bar.hidden = true;
+}
+function scrollToSupportMsg(elId) {
+    var el = document.getElementById(elId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('is-highlighted');
+    void el.offsetWidth;
+    el.classList.add('is-highlighted');
+}
+(function() {
+    var box = document.querySelector('.support-messages');
+    if (box) {
+        requestAnimationFrame(function() { box.scrollTop = box.scrollHeight; });
+    }
+})();
+</script>

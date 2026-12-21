@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% load static jalali_tags %}
+
+{% block title %}پشتیبانی | ماسورین{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<link rel="stylesheet" href="{% static 'css/support.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell">
+    <section class="cockpit-banner">
+        <div class="cockpit-banner-body">
+            <div class="cockpit-kicker">مرکز پشتیبانی اختصاصی مزون</div>
+            <h1 class="cockpit-title">پشتیبانی ماسورین</h1>
+            <p class="cockpit-sub">
+                پیام‌های آنلاین شما به‌صورت خودکار همراه با مشخصات مزون
+                <strong>{{ atelier.name }}</strong>
+                (<span dir="ltr" data-no-fa="1">{{ atelier.public_id }}</span>)
+                ثبت می‌شوند.
+                {% if support_hours %}
+                <span class="support-hours-inline">ساعت پاسخ‌گویی: {{ support_hours }}</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="cockpit-banner-actions">
+            <span class="support-code-chip" dir="ltr" data-no-fa="1">{{ atelier.public_id }}</span>
+        </div>
+    </section>
+
+    <section class="support-channels-grid" aria-label="روش‌های ارتباط با پشتیبانی">
+        <a href="#support-chat-section" class="support-channel-card is-primary">
+            <div class="support-channel-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+            <div class="support-channel-body">
+                <div class="support-channel-title">پشتیبانی آنلاین</div>
+                <p class="support-channel-desc">ارسال پیام متنی مستقیم داخل پنل و دریافت پاسخ در همین صفحه</p>
+            </div>
+            <span class="support-channel-action">شروع گفتگو</span>
+        </a>
+
+        {% if telegram_url %}
+        <a href="{{ telegram_url }}" target="_blank" rel="noopener noreferrer" class="support-channel-card is-telegram">
+            <div class="support-channel-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </div>
+            <div class="support-channel-body">
+                <div class="support-channel-title">تلگرام</div>
+                <p class="support-channel-desc">ارتباط مستقیم در تلگرام پشتیبانی (<span dir="ltr">{{ telegram_handle }}</span>)</p>
+            </div>
+            <span class="support-channel-action">ورود به تلگرام ↗</span>
+        </a>
+        {% else %}
+        <div class="support-channel-card is-disabled" aria-disabled="true">
+            <div class="support-channel-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </div>
+            <div class="support-channel-body">
+                <div class="support-channel-title">تلگرام</div>
+                <p class="support-channel-desc">آیدی تلگرام پشتیبانی به‌زودی از تنظیمات سامانه فعال می‌شود.</p>
+            </div>
+            <span class="support-channel-badge">به‌زودی</span>
+        </div>
+        {% endif %}
+
+        {% if can_call_support %}
+            {% if support_phone_href %}
+            <a href="tel:{{ support_phone_href }}" class="support-channel-card is-phone">
+                <div class="support-channel-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                </div>
+                <div class="support-channel-body">
+                    <div class="support-channel-title">تماس تلفنی اختصاصی</div>
+                    <p class="support-channel-desc">خط مستقیم ویژه پلن شما: <strong dir="ltr">{{ support_phone }}</strong></p>
+                </div>
+                <span class="support-channel-action">تماس مستقیم</span>
+            </a>
+            {% else %}
+            <div class="support-channel-card is-disabled" aria-disabled="true">
+                <div class="support-channel-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                </div>
+                <div class="support-channel-body">
+                    <div class="support-channel-title">تماس تلفنی اختصاصی</div>
+                    <p class="support-channel-desc">شماره تماس مستقیم هنوز در تنظیمات سامانه ثبت نشده است.</p>
+                </div>
+                <span class="support-channel-badge">در حال تنظیم</span>
+            </div>
+            {% endif %}
+        {% else %}
+        <a href="{% url 'atelier:subscription_page' %}" class="support-channel-card is-locked">
+            <div class="support-channel-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            </div>
+            <div class="support-channel-body">
+                <div class="support-channel-title">تماس تلفنی اختصاصی</div>
+                <p class="support-channel-desc">پشتیبانی تلفنی مخصوص <strong>پلن ویژه</strong> است. برای ارتقا کلیک کنید.</p>
+            </div>
+            <span class="support-channel-badge is-gold">ویژه پلن ویژه</span>
+        </a>
+        {% endif %}
+    </section>
+
+    <section id="support-chat-section">
+        {% include "atelier/partials/support_workspace.html" %}
+    </section>
+</div>
+{% endblock %}

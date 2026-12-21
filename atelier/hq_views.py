@@ -39,6 +39,8 @@ from .models import (
     PromoCode,
     RoadmapItemStatus,
     SubscriptionPayment,
+    SupportMessage,
+    SupportThread,
 )
 from .roadmap import ROADMAP_ITEM_MAP, ROADMAP_PHASES
 from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms, send_subscription_sms
@@ -144,6 +146,7 @@ def _hq_shell_badges():
         "hq_waiting_payments": SubscriptionPayment.objects.filter(
             status=SubscriptionPayment.Status.WAITING_REVIEW
         ).count(),
+        "hq_unread_support": SupportThread.objects.filter(is_read_by_admin=False).count(),
         "hq_roadmap_pct": roadmap["roadmap_pct"],
     }
 
@@ -522,6 +525,61 @@ def _build_support_context(request):
                 .order_by("-created_at")[:10]
             )
 
+    thread_filter = request.GET.get("thread_filter", "all").strip()
+    if thread_filter not in {"all", "open", "answered", "closed"}:
+        thread_filter = "all"
+
+    thread_q = (request.GET.get("thread_q") or "").replace("\x00", "").strip()[:100]
+    thread_q_ascii = _to_ascii_digits(thread_q)
+    thread_q_phone = normalize_phone(thread_q).strip()
+
+    try:
+        thread_limit = int(request.GET.get("thread_limit", "20"))
+    except (TypeError, ValueError):
+        thread_limit = 20
+    thread_limit = max(20, min(thread_limit, 200))
+
+    threads_qs = SupportThread.objects.select_related("atelier", "user").order_by("-last_message_at")
+    if thread_filter != "all":
+        threads_qs = threads_qs.filter(status=thread_filter)
+    if thread_q:
+        search_q = (
+            Q(public_id__icontains=thread_q_ascii)
+            | Q(subject__icontains=thread_q)
+            | Q(atelier__name__icontains=thread_q)
+            | Q(atelier__public_id__icontains=thread_q_ascii)
+            | Q(guest_name__icontains=thread_q)
+            | Q(messages__body__icontains=thread_q)
+        )
+        if thread_q_phone:
+            search_q |= Q(atelier__phone__icontains=thread_q_phone) | Q(guest_phone__icontains=thread_q_phone)
+        threads_qs = threads_qs.filter(search_q).distinct()
+
+    support_threads_total = threads_qs.count()
+    support_threads = list(threads_qs[:thread_limit])
+    support_threads_has_more = support_threads_total > len(support_threads)
+    support_threads_remaining = max(0, support_threads_total - len(support_threads))
+    next_thread_limit = min(thread_limit + 20, 200)
+
+    selected_thread_id = request.GET.get("thread", "").strip().upper()
+    active_thread = None
+    if selected_thread_id:
+        active_thread = SupportThread.objects.select_related("atelier", "user").filter(
+            public_id=selected_thread_id
+        ).first()
+    elif support_threads:
+        active_thread = support_threads[0]
+
+    active_messages = []
+    if active_thread is not None:
+        if not active_thread.is_read_by_admin:
+            active_thread.is_read_by_admin = True
+            active_thread.save(update_fields=["is_read_by_admin"])
+            for t in support_threads:
+                if t.public_id == active_thread.public_id:
+                    t.is_read_by_admin = True
+        active_messages = list(active_thread.messages.select_related("sender_user", "reply_to").all())
+
     return {
         "support_q": raw_q,
         "searched": searched,
@@ -529,6 +587,21 @@ def _build_support_context(request):
         "support_orders": orders,
         "support_customers": customers,
         "support_ateliers": ateliers,
+        "support_threads": support_threads,
+        "support_threads_total": support_threads_total,
+        "support_threads_has_more": support_threads_has_more,
+        "support_threads_remaining": support_threads_remaining,
+        "support_thread_limit": thread_limit,
+        "support_next_thread_limit": next_thread_limit,
+        "support_thread_q": thread_q,
+        "support_thread_filter": thread_filter,
+        "active_support_thread": active_thread,
+        "active_support_messages": active_messages,
+        "support_stats": {
+            "open": SupportThread.objects.filter(status=SupportThread.Status.OPEN).count(),
+            "unread": SupportThread.objects.filter(is_read_by_admin=False).count(),
+            "total": SupportThread.objects.count(),
+        },
     }
 
 
@@ -987,6 +1060,105 @@ def hq_save_card_settings(request):
     cfg.admin_notify_phone = admin_phone
     cfg.save(update_fields=["card_number", "card_holder_name", "bank_name", "admin_notify_phone", "updated_at"])
     return _render_hq_tab(request, "system", {"hq_flash": "تنظیمات کارت‌به‌کارت و شماره اطلاع‌رسانی مدیر ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_save_support_settings(request):
+    """Save Telegram support ID/link, VIP phone number, and support hours from HQ."""
+    telegram_raw = (request.POST.get("support_telegram_url") or "").strip()
+    phone_raw = (request.POST.get("support_phone") or "").strip()
+    hours_raw = (request.POST.get("support_hours") or "").strip()[:120]
+
+    cfg = PlatformSettings.get_solo()
+    old_tg, old_phone = cfg.support_telegram_url, cfg.support_phone
+    cfg.support_telegram_url = telegram_raw
+    cfg.support_phone = phone_raw
+    cfg.support_hours = hours_raw
+
+    if telegram_raw and not cfg.get_safe_telegram_url():
+        cfg.support_telegram_url = old_tg
+        cfg.support_phone = old_phone
+        return _render_hq_tab(
+            request,
+            "system",
+            {"hq_error": "آیدی یا لینک تلگرام معتبر نیست (مثال: @masoorin_support یا https://t.me/masoorin_support)."},
+        )
+    if phone_raw and not cfg.get_safe_support_phone_href():
+        cfg.support_telegram_url = old_tg
+        cfg.support_phone = old_phone
+        return _render_hq_tab(
+            request,
+            "system",
+            {"hq_error": "شماره تماس پشتیبانی معتبر نیست (مثلاً 09123456789 یا 02188000000)."},
+        )
+
+    cfg.support_telegram_url = cfg.get_safe_telegram_url() if telegram_raw else ""
+    cfg.save(update_fields=["support_telegram_url", "support_phone", "support_hours", "updated_at"])
+    return _render_hq_tab(request, "system", {"hq_flash": "تنظیمات پشتیبانی (تلگرام، تماس ویژه و ساعت پاسخ‌گویی) ذخیره شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_support_reply(request, public_id):
+    """Post an admin plain-text reply to a unified SupportThread."""
+    thread = get_object_or_404(SupportThread, public_id=public_id.upper())
+    body = (request.POST.get("body") or "").replace("\x00", "").strip()
+
+    if not body:
+        return _render_hq_tab(request, "support", {"hq_error": "متن پاسخ نمی‌تواند خالی باشد."})
+    if len(body) > 2000:
+        return _render_hq_tab(request, "support", {"hq_error": "متن پاسخ نباید بیشتر از ۲۰۰۰ کاراکتر باشد."})
+
+    raw_reply_to = (request.POST.get("reply_to_id") or "").strip()
+    reply_to = None
+    if raw_reply_to.isdigit():
+        reply_to = SupportMessage.objects.filter(id=int(raw_reply_to), thread=thread).first()
+
+    now = timezone.now()
+    with transaction.atomic():
+        SupportMessage.objects.create(
+            thread=thread,
+            sender=SupportMessage.Sender.ADMIN,
+            sender_user=request.user,
+            reply_to=reply_to,
+            body=body,
+        )
+        thread.status = SupportThread.Status.ANSWERED
+        thread.is_read_by_admin = True
+        thread.is_read_by_user = False
+        thread.last_message_at = now
+        thread.save(
+            update_fields=[
+                "status",
+                "is_read_by_admin",
+                "is_read_by_user",
+                "last_message_at",
+                "updated_at",
+            ]
+        )
+
+    request.GET = request.GET.copy()
+    request.GET["thread"] = thread.public_id
+    return _render_hq_tab(request, "support", {"hq_flash": f"پاسخ شما برای گفتگوی {thread.public_id} ثبت شد."})
+
+
+@_superuser_required
+@require_POST
+def hq_support_toggle_status(request, public_id):
+    """Toggle a SupportThread between closed and open."""
+    thread = get_object_or_404(SupportThread, public_id=public_id.upper())
+    if thread.status == SupportThread.Status.CLOSED:
+        thread.status = SupportThread.Status.OPEN
+        msg = f"گفتگوی {thread.public_id} دوباره باز شد."
+    else:
+        thread.status = SupportThread.Status.CLOSED
+        msg = f"گفتگوی {thread.public_id} بسته شد."
+    thread.save(update_fields=["status", "updated_at"])
+
+    request.GET = request.GET.copy()
+    request.GET["thread"] = thread.public_id
+    return _render_hq_tab(request, "support", {"hq_flash": msg})
 
 
 @_superuser_required

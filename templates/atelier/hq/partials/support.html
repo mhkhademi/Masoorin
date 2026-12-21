@@ -1,13 +1,276 @@
 {% load jalali_tags %}
 <section class="hq-hero">
     <div>
-        <div class="hq-hero-kicker">پشتیبانی سریع و رهگیری کدها</div>
-        <h1 class="hq-hero-title">جست‌وجوی سفارش، مشتری و مزون</h1>
-        <div class="hq-hero-sub">کد سفارش (M-)، کد مشتری (C-)، کد مزون (A-)، شماره موبایل یا نام را وارد کنید.</div>
+        <div class="hq-hero-kicker">صندوق پیام‌های پشتیبانی و رهگیری کدها</div>
+        <h1 class="hq-hero-title">پشتیبانی یکپارچه ماسورین</h1>
+        <div class="hq-hero-sub">پاسخ به گفتگوهای آنلاین مزون‌ها (و لندینگ در آینده) به‌همراه جست‌وجوی سریع کد سفارش (M-)، مشتری (C-) و مزون (A-).</div>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+<section class="hq-kpi-grid">
+    <div class="hq-kpi-card {% if support_stats.unread %}is-accent{% endif %}">
+        <div class="hq-kpi-top"><span>پیام‌های خوانده‌نشده</span></div>
+        <div class="hq-kpi-val">{{ support_stats.unread }}</div>
+        <div class="hq-kpi-sub">نیازمند بررسی شما</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>در انتظار پاسخ</span></div>
+        <div class="hq-kpi-val">{{ support_stats.open }}</div>
+        <div class="hq-kpi-sub">از مجموع {{ support_stats.total }} گفتگو</div>
+    </div>
+    <div class="hq-kpi-card">
+        <div class="hq-kpi-top"><span>تنظیمات تلگرام و تماس</span></div>
+        <div class="hq-kpi-val" style="font-size:15px;">
+            <a href="{% url 'atelier:hq_home' %}?tab=system"
+               hx-get="{% url 'atelier:hq_home' %}?tab=system"
+               hx-target="#hq-stage"
+               hx-swap="innerHTML"
+               hx-push-url="true"
+               style="color:var(--gold);text-decoration:none;">ویرایش در تنظیمات سامانه ←</a>
+        </div>
+        <div class="hq-kpi-sub">آیدی تلگرام، شماره ویژه و ساعت کاری</div>
     </div>
 </section>
 
 <section class="hq-panel">
+    <div class="panel-toolbar" style="margin-bottom:12px;">
+        <h2 class="hq-panel-title" style="margin:0;">گفتگوهای آنلاین</h2>
+        <div class="filter-pills">
+            <button type="button"
+                    class="filter-pill {% if support_thread_filter == 'all' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter=all&thread_q={{ support_thread_q|urlencode }}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">همه</button>
+            <button type="button"
+                    class="filter-pill {% if support_thread_filter == 'open' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter=open&thread_q={{ support_thread_q|urlencode }}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">در انتظار پاسخ</button>
+            <button type="button"
+                    class="filter-pill {% if support_thread_filter == 'answered' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter=answered&thread_q={{ support_thread_q|urlencode }}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">پاسخ داده شده</button>
+            <button type="button"
+                    class="filter-pill {% if support_thread_filter == 'closed' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter=closed&thread_q={{ support_thread_q|urlencode }}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">بسته شده</button>
+        </div>
+    </div>
+
+    <form hx-get="{% url 'atelier:hq_home' %}"
+          hx-target="#hq-stage"
+          hx-swap="innerHTML"
+          hx-push-url="true"
+          style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+        <input type="hidden" name="tab" value="support">
+        <input type="hidden" name="thread_filter" value="{{ support_thread_filter }}">
+        <div class="search-box" style="flex:1;min-width:220px;">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search"
+                   name="thread_q"
+                   value="{{ support_thread_q }}"
+                   maxlength="100"
+                   class="search-input"
+                   placeholder="جست‌وجو در گفتگوها: نام مزون، کد S- / A-، موبایل یا متن پیام...">
+        </div>
+        <button type="submit" class="btn btn-outline">جست‌وجو</button>
+        {% if support_thread_q %}
+        <button type="button"
+                class="btn btn-outline"
+                hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter={{ support_thread_filter }}"
+                hx-target="#hq-stage"
+                hx-swap="innerHTML"
+                hx-push-url="true">پاک کردن</button>
+        {% endif %}
+    </form>
+
+    {% if support_threads %}
+    <div class="hq-support-grid">
+        <div class="hq-support-list">
+            {% for t in support_threads %}
+            <button type="button"
+                    class="hq-support-item {% if active_support_thread and active_support_thread.public_id == t.public_id %}is-active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter={{ support_thread_filter }}&thread_q={{ support_thread_q|urlencode }}&thread_limit={{ support_thread_limit }}&thread={{ t.public_id }}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML"
+                    hx-push-url="true">
+                <div class="hq-support-item-top">
+                    <strong>
+                        {% if t.atelier %}{{ t.atelier.name }}{% else %}{{ t.guest_name|default:t.guest_phone|default:"مهمان لندینگ" }}{% endif %}
+                    </strong>
+                    {% if not t.is_read_by_admin %}<span class="hq-unread-dot" aria-label="خوانده نشده"></span>{% endif %}
+                </div>
+                <div class="hq-support-item-sub">{{ t.subject|default:t.public_id|truncatechars:38 }}</div>
+                <div class="hq-support-item-meta">
+                    <span dir="ltr" data-no-fa="1">{{ t.public_id }}</span>
+                    <span class="hq-pill {% if t.source == 'panel' %}is-gold{% endif %}">{{ t.get_source_display }}</span>
+                    <span class="hq-pill {% if t.status == 'open' %}is-danger{% elif t.status == 'answered' %}is-green{% endif %}">{{ t.get_status_display }}</span>
+                </div>
+            </button>
+            {% endfor %}
+
+            {% if support_threads_has_more %}
+            <button type="button"
+                    class="btn btn-outline"
+                    style="width:100%;justify-content:center;font-size:12.5px;padding:9px 12px;"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=support&thread_filter={{ support_thread_filter }}&thread_q={{ support_thread_q|urlencode }}&thread_limit={{ support_next_thread_limit }}{% if active_support_thread %}&thread={{ active_support_thread.public_id }}{% endif %}"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML"
+                    hx-push-url="true">
+                نمایش بیشتر ({{ support_threads_remaining }} گفتگوی دیگر)
+            </button>
+            {% endif %}
+        </div>
+
+        {% if active_support_thread %}
+        <div class="hq-support-chat">
+            <div class="hq-support-chat-head">
+                <div>
+                    <div class="hq-entity-title">
+                        <span>{{ active_support_thread.subject|default:active_support_thread.public_id }}</span>
+                        <span class="hq-pill is-gold" dir="ltr" data-no-fa="1">{{ active_support_thread.public_id }}</span>
+                    </div>
+                    <div class="hq-entity-sub" style="margin-top:4px;">
+                        {% if active_support_thread.atelier %}
+                        مزون:
+                        <a href="{% url 'atelier:hq_atelier_detail' active_support_thread.atelier.public_id %}"
+                           hx-get="{% url 'atelier:hq_atelier_detail' active_support_thread.atelier.public_id %}"
+                           hx-target="#hq-stage"
+                           hx-swap="innerHTML"
+                           hx-push-url="true"
+                           style="color:var(--gold);font-weight:700;text-decoration:none;">{{ active_support_thread.atelier.name }}</a>
+                        (<span dir="ltr" data-no-fa="1">{{ active_support_thread.atelier.public_id }}</span> · {{ active_support_thread.atelier.get_plan_display }} · <span dir="ltr" data-no-fa="1">{{ active_support_thread.atelier.phone }}</span>)
+                        {% else %}
+                        مهمان لندینگ: <strong>{{ active_support_thread.guest_name|default:"—" }}</strong> (<span dir="ltr" data-no-fa="1">{{ active_support_thread.guest_phone|default:"—" }}</span>)
+                        {% endif %}
+                    </div>
+                </div>
+                <form hx-post="{% url 'atelier:hq_support_toggle_status' active_support_thread.public_id %}"
+                      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                      hx-target="#hq-stage"
+                      hx-swap="innerHTML">
+                    <button type="submit" class="hq-mini-btn">
+                        {% if active_support_thread.status == 'closed' %}باز کردن گفتگو{% else %}بستن گفتگو{% endif %}
+                    </button>
+                </form>
+            </div>
+
+            <div class="hq-support-messages">
+                {% for msg in active_support_messages %}
+                <div id="hq-msg-{{ msg.id }}" class="hq-msg-bubble {% if msg.sender == 'admin' %}is-admin{% else %}is-customer{% endif %}">
+                    <div class="hq-msg-meta">
+                        <span>{% if msg.sender == 'admin' %}پاسخ شما{% else %}مشتری{% endif %}</span>
+                        <span class="support-bubble-meta-end">
+                            <span>{{ msg.created_at|to_jalali }} · {{ msg.created_at|date:"H:i" }}</span>
+                            <button type="button"
+                                    class="support-reply-chip"
+                                    data-reply-id="{{ msg.id }}"
+                                    data-reply-sender="{% if msg.sender == 'admin' %}پاسخ شما{% else %}مشتری{% endif %}"
+                                    data-reply-preview="{{ msg.body|truncatechars:90 }}"
+                                    onclick="setSupportReply(this, 'hq')">پاسخ</button>
+                        </span>
+                    </div>
+                    {% if msg.reply_to %}
+                    <button type="button"
+                            class="support-quote-box"
+                            onclick="scrollToSupportMsg('hq-msg-{{ msg.reply_to_id }}')">
+                        <span class="support-quote-sender">{% if msg.reply_to.sender == 'admin' %}پاسخ شما{% else %}مشتری{% endif %}</span>
+                        <span class="support-quote-text">{{ msg.reply_to.body|truncatechars:90 }}</span>
+                    </button>
+                    {% endif %}
+                    <div class="hq-msg-body">{{ msg.body|linebreaksbr }}</div>
+                </div>
+                {% empty %}
+                <div style="font-size:13px;color:var(--text-muted);">پیامی در این گفتگو ثبت نشده است.</div>
+                {% endfor %}
+            </div>
+
+            <form hx-post="{% url 'atelier:hq_support_reply' active_support_thread.public_id %}"
+                  hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                  hx-target="#hq-stage"
+                  hx-swap="innerHTML"
+                  class="hq-support-reply">
+                <input type="hidden" name="reply_to_id" id="hq-reply-to-id" value="">
+                <div id="hq-reply-bar" class="support-reply-bar" hidden>
+                    <div class="support-reply-bar-body">
+                        <span class="support-reply-bar-label">پاسخ به <strong id="hq-reply-bar-sender"></strong>:</span>
+                        <span class="support-reply-bar-text" id="hq-reply-bar-text"></span>
+                    </div>
+                    <button type="button" class="support-reply-cancel" onclick="clearSupportReply('hq')" aria-label="لغو پاسخ">×</button>
+                </div>
+                <textarea id="hq-reply-textarea"
+                          name="body"
+                          class="m-input"
+                          rows="2"
+                          maxlength="2000"
+                          required
+                          placeholder="پاسخ پشتیبانی را بنویسید..."></textarea>
+                <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                    <button type="submit" class="btn btn-gold">ارسال پاسخ</button>
+                </div>
+            </form>
+            <script>
+            if (!window.setSupportReply) {
+                window.setSupportReply = function(btn, prefix) {
+                    var idInput = document.getElementById(prefix + '-reply-to-id');
+                    var bar = document.getElementById(prefix + '-reply-bar');
+                    var senderEl = document.getElementById(prefix + '-reply-bar-sender');
+                    var textEl = document.getElementById(prefix + '-reply-bar-text');
+                    var textarea = document.getElementById(prefix + '-reply-textarea');
+                    if (!idInput || !bar || !senderEl || !textEl) return;
+                    idInput.value = btn.dataset.replyId || '';
+                    senderEl.textContent = btn.dataset.replySender || '';
+                    textEl.textContent = (btn.dataset.replyPreview || '').replace(/\s+/g, ' ').trim();
+                    bar.hidden = false;
+                    if (textarea) textarea.focus();
+                };
+                window.clearSupportReply = function(prefix) {
+                    var idInput = document.getElementById(prefix + '-reply-to-id');
+                    var bar = document.getElementById(prefix + '-reply-bar');
+                    if (idInput) idInput.value = '';
+                    if (bar) bar.hidden = true;
+                };
+                window.scrollToSupportMsg = function(elId) {
+                    var el = document.getElementById(elId);
+                    if (!el) return;
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.classList.remove('is-highlighted');
+                    void el.offsetWidth;
+                    el.classList.add('is-highlighted');
+                };
+            }
+            </script>
+            <script>
+            (function() {
+                var box = document.querySelector('.hq-support-messages');
+                if (box) {
+                    requestAnimationFrame(function() { box.scrollTop = box.scrollHeight; });
+                }
+            })();
+            </script>
+        </div>
+        {% endif %}
+    </div>
+    {% else %}
+    <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">
+        هنوز گفتگوی پشتیبانی ثبت نشده است.
+    </div>
+    {% endif %}
+</section>
+
+<section class="hq-panel">
+    <div class="hq-panel-head">
+        <h2 class="hq-panel-title">جست‌وجوی سریع سفارش، مشتری و مزون</h2>
+    </div>
     <form hx-get="{% url 'atelier:hq_home' %}"
           hx-target="#hq-stage"
           hx-swap="innerHTML"

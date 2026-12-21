@@ -1,0 +1,62 @@
+<footer class="site-footer">
+    <div class="footer-inner">
+        <div>
+            <div class="brand">
+                <div class="brand-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="6" cy="6" r="3"></circle>
+                        <circle cx="6" cy="18" r="3"></circle>
+                        <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+                        <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+                        <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+                    </svg>
+                </div>
+                <div>
+                    <div class="brand-name">ماسورین</div>
+                    <div class="brand-sub">دستیار هوشمند خیاطی و مزون</div>
+                </div>
+            </div>
+            <p class="footer-brand-desc">
+                نرم‌افزار ابری و موبایلی برای مدیریت اندازه‌ها، نوبت‌های پرو و ارسال خودکار پیامک به مشتریان مزون‌ها و خیاطی‌های سفارشی‌دوز.
+            </p>
+        </div>
+
+        <div class="footer-col">
+            <h3>دسترسی سریع</h3>
+            <ul class="footer-links">
+                <li><a href="{% url 'atelier:landing' %}#benefits">امکانات کلیدی</a></li>
+                <li><a href="{% url 'atelier:landing' %}#compare">قبل و بعد از ماسورین</a></li>
+                <li><a href="{% url 'atelier:landing' %}#how">روش کار</a></li>
+                <li><a href="{% url 'atelier:landing' %}#pricing">تعرفه‌ها و پلن‌ها</a></li>
+                <li><a href="{% url 'atelier:landing' %}#faq">سوالات متداول</a></li>
+            </ul>
+        </div>
+
+        <div class="footer-col">
+            <h3>حساب کاربری و قوانین</h3>
+            <ul class="footer-links">
+                <li><a href="{% url 'atelier:register' %}">شروع رایگان (۱۴ روز تست)</a></li>
+                <li><a href="{% url 'atelier:login' %}">ورود به پنل مزون</a></li>
+                <li><a href="{% url 'atelier:privacy' %}#security">امنیت اطلاعات مزون‌ها</a></li>
+                <li><a href="{% url 'atelier:privacy' %}">قوانین و حریم خصوصی</a></li>
+            </ul>
+        </div>
+
+        <div class="footer-col">
+            <h3>پشتیبانی و ارتباط</h3>
+            <ul class="footer-links">
+                <li>پاسخگویی: شنبه تا پنج‌شنبه (۹ تا ۱۸)</li>
+                <li>همدان و سراسر ایران</li>
+                <li><a href="{% url 'atelier:landing' %}#consultation">درخواست مشاوره تلفنی</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="footer-bottom">
+        <span>© ۱۴۰۵ ماسورین — تمامی حقوق محفوظ است.</span>
+        <span>
+            <a href="{% url 'atelier:privacy' %}" style="color:inherit;text-decoration:underline;text-underline-offset:4px;">قوانین و حریم خصوصی</a>
+            · ساخته شده با عشق برای مزون‌های ایران
+        </span>
+    </div>
+</footer>
