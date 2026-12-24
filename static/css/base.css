@@ -1,10 +1,10 @@
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Light'); font-weight: 300; }
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum'), local('IRANSansXFaNum Regular'); font-weight: 400; }
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Medium'); font-weight: 500; }
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum DemiBold'); font-weight: 600; }
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Bold'); font-weight: 700; }
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum ExtraBold'); font-weight: 800; }
-@font-face { font-family: 'IRANSansX'; src: local('IRANSansXFaNum Black'); font-weight: 900; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-Light.woff2') format('woff2'); font-weight: 300; font-style: normal; font-display: swap; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-Medium.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-DemiBold.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-ExtraBold.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'IRANSansX'; src: url('../fonts/IRANSansXFaNum-Black.woff2') format('woff2'); font-weight: 900; font-style: normal; font-display: swap; }
 
 :root {
     /* 60-30-10 Brand Tokens - Dark Theme (Default) */
@@ -1210,4 +1210,449 @@ input[type="number"] {
 .is-highlighted {
     animation: supportMsgFlash 1s ease;
     border-color: var(--gold) !important;
+}
+
+
+/* === Global UX Polish: HTMX Gold Progress Bar, Copy-Code Button, Guided Empty State & 360px Mobile === */
+.htmx-progress-bar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 3px;
+    width: 0;
+    z-index: 9999;
+    pointer-events: none;
+    background: linear-gradient(90deg, #8b263e 0%, #d4af37 55%, #f6e29c 100%);
+    box-shadow: 0 0 10px rgba(212, 175, 55, 0.55);
+    opacity: 0;
+    transition: width 0.35s ease, opacity 0.25s ease;
+}
+
+.htmx-progress-bar.is-loading {
+    opacity: 1;
+    width: 78%;
+    animation: htmxGoldPulse 1.4s ease-in-out infinite;
+}
+
+.htmx-progress-bar.is-done {
+    opacity: 0;
+    width: 100%;
+    transition: width 0.18s ease, opacity 0.32s ease 0.08s;
+}
+
+@keyframes htmxGoldPulse {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.22); }
+}
+
+#hq-stage.htmx-request,
+#orders-list.htmx-request,
+#customers-list.htmx-request,
+#support-workspace.htmx-request {
+    opacity: 0.62;
+    transition: opacity 0.18s ease;
+}
+
+/* One-click Copy Button next to A- / S- / M- codes */
+.copy-code-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    margin-inline-start: 4px;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+    vertical-align: middle;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.copy-code-btn:hover {
+    border-color: var(--gold);
+    color: var(--heading);
+    background: var(--gold-soft);
+}
+
+.copy-code-btn.is-copied {
+    border-color: var(--success);
+    color: var(--success);
+    background: var(--success-bg);
+}
+
+.copy-code-btn.is-on-banner {
+    color: #F8E9B8;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(248, 233, 184, 0.38);
+}
+
+.copy-code-btn.is-on-banner:hover {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+}
+
+.copy-code-btn.is-on-banner.is-copied {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(167, 243, 208, 0.6);
+    color: #D1FAE5;
+}
+
+/* Guided Welcome Empty State Card */
+.empty-state-card {
+    max-width: 480px;
+    margin: 12px auto;
+    padding: 34px 22px;
+    border-radius: 22px;
+    border: 1.5px dashed var(--border-strong);
+    background: var(--surface-2);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.empty-state-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--wine-soft);
+    border: 1px solid var(--wine-border);
+    color: var(--pill-wine-text);
+    margin-bottom: 4px;
+}
+
+.empty-state-title {
+    font-size: 16.5px;
+    font-weight: 800;
+    color: var(--heading);
+    margin: 0;
+}
+
+.empty-state-desc {
+    font-size: 13.5px;
+    line-height: 1.8;
+    color: var(--text-muted);
+    max-width: 360px;
+    margin: 0 0 8px;
+}
+
+/* Extra Polish for Small Mobile Screens (360px) */
+@media (max-width: 390px) {
+    .site-header .header-inner {
+        padding: 0 12px;
+        gap: 8px;
+    }
+    .brand-name {
+        font-size: 16px;
+    }
+    .site-footer {
+        padding: 34px 14px 22px;
+        margin-top: 48px;
+    }
+    .footer-inner {
+        gap: 22px;
+    }
+    .footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        font-size: 12px;
+    }
+    .landing-mobile-menu {
+        padding: 12px 14px 18px;
+    }
+    .mobile-more-sheet {
+        padding: 16px 12px 24px;
+    }
+    .mobile-more-item {
+        padding: 12px 12px;
+        font-size: 13.5px;
+    }
+    .empty-state-card {
+        padding: 26px 16px;
+    }
+}
+
+
+/* === Quick VIP Share Trigger & Responsive Modal / Bottom Sheet === */
+body.vip-sheet-locked {
+    overflow: hidden;
+}
+
+.vip-share-trigger {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 9px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--gold-text);
+    background: var(--gold-soft);
+    border: 1px solid rgba(212, 175, 55, 0.36);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+}
+
+.vip-share-trigger:hover {
+    border-color: var(--gold);
+    transform: translateY(-1px);
+}
+
+:root:not([data-theme="light"]) .vip-share-trigger {
+    color: var(--gold-light);
+}
+
+.vip-share-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(10, 6, 10, 0.72);
+    backdrop-filter: blur(5px);
+}
+
+.vip-share-backdrop.open {
+    display: flex;
+}
+
+.vip-share-dialog {
+    width: 100%;
+    max-width: 470px;
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 24px;
+    padding: 22px 22px 24px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.42);
+    animation: vipSheetIn 0.2s ease;
+}
+
+@keyframes vipSheetIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.vip-share-handle {
+    display: none;
+    width: 42px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 0 auto 14px;
+}
+
+.vip-share-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.vip-share-kicker {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--gold-text);
+    margin-bottom: 3px;
+}
+
+:root:not([data-theme="light"]) .vip-share-kicker {
+    color: var(--gold-light);
+}
+
+.vip-share-title {
+    font-size: 17.5px;
+    font-weight: 900;
+    color: var(--heading);
+    margin: 0;
+}
+
+.vip-share-sub {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 3px;
+}
+
+.vip-share-close {
+    appearance: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.vip-share-close:hover {
+    color: var(--danger-text);
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+}
+
+.vip-share-url-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.vip-share-url-input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--heading);
+    font-family: inherit;
+    font-size: 12.5px;
+}
+
+.vip-share-copy-btn {
+    padding: 10px 15px;
+    font-size: 12.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.vip-share-copy-btn.is-copied {
+    background: var(--success) !important;
+    color: #fff !important;
+    border-color: transparent !important;
+}
+
+.vip-share-msg-box {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: 14px;
+    padding: 11px 13px;
+    margin-bottom: 16px;
+}
+
+.vip-share-msg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--text-muted);
+    margin-bottom: 7px;
+}
+
+.vip-share-msg-text {
+    margin: 0;
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.8;
+    color: var(--heading);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 140px;
+    overflow-y: auto;
+}
+
+.vip-share-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 9px;
+}
+
+.vip-share-channel {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--heading);
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.vip-share-channel:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+}
+
+.vip-share-channel.is-whatsapp {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.38);
+    color: #059669;
+}
+
+:root:not([data-theme="light"]) .vip-share-channel.is-whatsapp {
+    color: #34D399;
+}
+
+.vip-share-channel.is-telegram {
+    background: rgba(38, 165, 228, 0.14);
+    border-color: rgba(38, 165, 228, 0.38);
+    color: #0284C7;
+}
+
+:root:not([data-theme="light"]) .vip-share-channel.is-telegram {
+    color: #38BDF8;
+}
+
+.vip-share-channel.is-native {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    .vip-share-backdrop {
+        align-items: flex-end;
+        padding: 0;
+    }
+    .vip-share-dialog {
+        max-width: none;
+        border-radius: 24px 24px 0 0;
+        padding: 12px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+        border-bottom: none;
+        animation: vipSheetSlideUp 0.22s ease;
+    }
+    .vip-share-handle {
+        display: block;
+    }
+    .vip-share-url-row {
+        flex-direction: column;
+    }
+    .vip-share-copy-btn {
+        width: 100%;
+    }
+    .vip-share-actions {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@keyframes vipSheetSlideUp {
+    from { opacity: 0.7; transform: translateY(100%); }
+    to { opacity: 1; transform: translateY(0); }
 }

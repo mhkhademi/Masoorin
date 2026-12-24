@@ -126,6 +126,16 @@ def sitemap_xml(request):
     return HttpResponse(xml, content_type="application/xml; charset=utf-8")
 
 
+def custom_400(request, exception=None):
+    """Render branded Persian 400 page."""
+    return render(request, "400.html", status=400)
+
+
+def custom_403(request, exception=None):
+    """Render branded Persian 403 page."""
+    return render(request, "403.html", status=403)
+
+
 def custom_404(request, exception=None):
     """Render branded Persian 404 page."""
     return render(request, "404.html", status=404)
@@ -177,7 +187,7 @@ def manifest_json(request):
 
 def service_worker(request):
     """Serve root-scoped Service Worker for Masoorin PWA."""
-    js = """const CACHE_NAME = 'masoorin-pwa-v2';
+    js = """const CACHE_NAME = 'masoorin-pwa-v3';
 const STATIC_PREFIX = '/static/';
 
 self.addEventListener('install', (event) => {
@@ -221,7 +231,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req).catch(() =>
         new Response(
-          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>@font-face{font-family:"IRANSansX";src:local("IRANSansXFaNum"),local("IRANSansXFaNum Regular");font-weight:400}@font-face{font-family:"IRANSansX";src:local("IRANSansXFaNum Bold");font-weight:700}@font-face{font-family:"IRANSansX";src:local("IRANSansXFaNum ExtraBold");font-weight:800}body{font-family:"IRANSansX",Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;font-weight:800;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.85;opacity:.88;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
+          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-Regular.woff2") format("woff2");font-weight:400;font-display:swap}@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-Bold.woff2") format("woff2");font-weight:700;font-display:swap}@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-ExtraBold.woff2") format("woff2");font-weight:800;font-display:swap}body{font-family:"IRANSansX",Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;font-weight:800;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.85;opacity:.88;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
           { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         )
       )
@@ -1969,7 +1979,10 @@ def card_payment_submit(request, authority):
             )
         if payment.receipt_image:
             payment.receipt_image.delete(save=False)
-        payment.receipt_image = receipt_file
+        from .images import compress_uploaded_image
+
+        compressed_receipt = compress_uploaded_image(receipt_file, max_side=1400, quality=82)
+        payment.receipt_image = compressed_receipt or receipt_file
 
     payment.receipt_note = receipt_note[:120]
     payment.status = SubscriptionPayment.Status.WAITING_REVIEW
@@ -2195,7 +2208,9 @@ def _extract_valid_image(uploaded_file):
         return None
     if not _is_valid_image_bytes(uploaded_file):
         return None
-    return uploaded_file
+    from .images import compress_uploaded_image
+
+    return compress_uploaded_image(uploaded_file, max_side=1400, quality=82)
 
 
 @login_required

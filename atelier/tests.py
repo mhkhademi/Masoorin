@@ -3174,3 +3174,75 @@ class SupportSystemSecurityTests(TestCase):
         self.assertEqual(res_idor.status_code, 200)
         b_reply = SupportMessage.objects.filter(thread=thread_b).order_by("id").last()
         self.assertIsNone(b_reply.reply_to_id)
+
+
+class InfrastructureDiagnosticsTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="09128887766", password="pw", email="ops@masoorin.ir"
+        )
+        self.user = User.objects.create_user(username="09128880011", password="pw")
+
+    def test_request_id_header_and_log_viewer_access(self):
+        res = self.client.get(reverse("atelier:landing"))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.headers.get("X-Request-ID"))
+
+        # Non-superuser cannot access HQ system logs
+        self.client.force_login(self.user)
+        res_forbid = self.client.get(reverse("atelier:hq_home") + "?tab=system&log=errors")
+        self.assertEqual(res_forbid.status_code, 403)
+
+        # Superuser can view allowlisted logs safely; unknown/traversal values fall back to errors
+        self.client.force_login(self.admin)
+        res_ok = self.client.get(reverse("atelier:hq_home") + "?tab=system&log=../../etc/passwd")
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertIn("لاگ‌ها و عیب‌یابی سیستم".encode("utf-8"), res_ok.content)
+
+    def test_read_log_tail_blocks_traversal(self):
+        from .hq_views import _read_log_tail
+
+        lines, size_kb = _read_log_tail("../../config/settings.py")
+        self.assertEqual(lines, [])
+        self.assertEqual(size_kb, 0)
+
+    def test_compress_uploaded_image_safe_fallback(self):
+        from .images import compress_uploaded_image
+
+        tiny_png = SimpleUploadedFile(
+            "test.png",
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde",
+            content_type="image/png",
+        )
+        out = compress_uploaded_image(tiny_png)
+        self.assertIsNotNone(out)
+
+    def test_vip_portal_ref_and_share_sheet_render(self):
+        from .models import Customer, Order
+
+        atelier = Atelier.objects.create(
+            owner=self.user,
+            name="مزون رز",
+            phone="09123334455",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        cust = Customer.objects.create(atelier=atelier, full_name="سارا تست", phone="09121112233")
+        order = Order.objects.create(
+            atelier=atelier,
+            customer=cust,
+            garment_type="مانتو مجلسی",
+            total_price=2_000_000,
+        )
+
+        # VIP portal contains subtle branding link with ?ref=vip_portal
+        res_track = self.client.get(reverse("atelier:track_order", args=[order.tracking_code]))
+        self.assertEqual(res_track.status_code, 200)
+        self.assertIn(b"?ref=vip_portal", res_track.content)
+
+        # Orders page renders VIP share trigger and modal markup
+        self.client.force_login(self.user)
+        res_orders = self.client.get(reverse("atelier:orders_page"))
+        self.assertEqual(res_orders.status_code, 200)
+        self.assertIn(b"openVipShareSheet(this)", res_orders.content)
+        self.assertIn(b"vip-share-sheet", res_orders.content)

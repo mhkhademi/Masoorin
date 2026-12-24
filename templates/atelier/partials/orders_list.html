@@ -15,6 +15,14 @@
                         {{ order.get_status_display }}
                     </span>
                     <span class="order-code-tag">{{ order.tracking_code }}</span>
+                    <button type="button"
+                            class="copy-code-btn"
+                            title="کپی کد سفارش"
+                            aria-label="کپی کد سفارش"
+                            onclick="event.stopPropagation(); copyMasoorinCode(this, '{{ order.tracking_code|escapejs }}');">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <span class="copy-code-label">کپی</span>
+                    </button>
                 </div>
                 <div class="order-compact-meta">
                     <span dir="ltr">{{ order.customer.phone }}</span>
@@ -99,6 +107,21 @@
                     <a href="{% url 'atelier:track_order' order.tracking_code %}" target="_blank" class="order-vip-btn">
                         پرتال VIP
                     </a>
+                    <button type="button"
+                            class="vip-share-trigger"
+                            title="اشتراک‌گذاری سریع لینک پرتال VIP"
+                            data-vip-url="{% url 'atelier:track_order' order.tracking_code %}"
+                            data-vip-customer="{{ order.customer.full_name }}"
+                            data-vip-phone="{{ order.customer.phone }}"
+                            data-vip-atelier="{{ order.atelier.name }}"
+                            data-vip-garment="{{ order.garment_type }}"
+                            data-vip-code="{{ order.tracking_code }}"
+                            data-vip-fitting="{% if order.fitting_date %}{{ order.fitting_date|to_jalali }}{% if order.fitting_time_slot %} ({{ order.get_fitting_time_slot_display }}){% endif %}{% endif %}"
+                            data-vip-delivery="{% if order.delivery_date %}{{ order.delivery_date|to_jalali }}{% endif %}"
+                            onclick="openVipShareSheet(this)">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                        <span>اشتراک</span>
+                    </button>
                     <button type="button"
                             class="order-del-btn"
                             title="حذف سفارش"
@@ -276,7 +299,12 @@
     {% endfor %}
 </div>
 {% else %}
-<div class="empty-state">
-    هنوز سفارشی مطابق این فیلتر ثبت نشده است. از دکمه «+ ثبت سفارش جدید» اولین سفارش را ثبت کنید.
+<div class="empty-state-card">
+    <div class="empty-state-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+    </div>
+    <h3 class="empty-state-title">سفارشی مطابق این فیلتر پیدا نشد</h3>
+    <p class="empty-state-desc">برای شروع مدیریت دوخت، نوبت‌های پرو و ارسال خودکار پیامک به مشتری، اولین سفارش مزون را ثبت کنید.</p>
+    <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">ثبت اولین سفارش در میز کار</a>
 </div>
 {% endif %}

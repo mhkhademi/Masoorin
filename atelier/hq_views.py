@@ -82,7 +82,7 @@ def _superuser_required(view_func):
         if not request.user.is_authenticated:
             return redirect(f"{reverse('atelier:login')}?next={request.path}")
         if not request.user.is_superuser:
-            return HttpResponse("دسترسی غیرمجاز", status=403)
+            return render(request, "403.html", status=403)
         return view_func(request, *args, **kwargs)
 
     return _wrapped
@@ -438,13 +438,53 @@ def _build_consultations_context(request):
     }
 
 
-def _build_system_context():
+_ALLOWED_LOG_FILES = {
+    "errors": "errors.log",
+    "app": "app.log",
+    "security": "security.log",
+}
+
+
+def _read_log_tail(filename: str, max_lines: int = 80) -> tuple[list[str], int]:
+    """Safely read the last N lines of an allowlisted log file in settings.LOG_DIR."""
+    from collections import deque
+
+    log_dir = getattr(settings, "LOG_DIR", None)
+    if not log_dir or filename not in _ALLOWED_LOG_FILES.values():
+        return [], 0
+    path = (log_dir / filename).resolve()
+    if not path.exists() or path.parent != log_dir.resolve():
+        return [], 0
+    try:
+        size_kb = max(1, (path.stat().st_size + 1023) // 1024) if path.stat().st_size > 0 else 0
+        with path.open("r", encoding="utf-8", errors="replace") as f:
+            lines = list(deque((line.rstrip("\r\n") for line in f), maxlen=max_lines))
+        return lines, size_kb
+    except OSError:
+        return [], 0
+
+
+def _build_system_context(request=None):
+    import importlib.util
+
+    log_key = (request.GET.get("log", "errors") if request is not None else "errors").strip()
+    if log_key not in _ALLOWED_LOG_FILES:
+        log_key = "errors"
+    log_lines, log_size_kb = _read_log_tail(_ALLOWED_LOG_FILES[log_key], max_lines=80)
+    err_lines, err_size_kb = _read_log_tail("errors.log", max_lines=20)
     return {
         "otp_logs": OTPCode.objects.all()[:30],
         "gateway_name": get_active_gateway_name(),
         "sms_provider": getattr(settings, "SMS_PROVIDER", "") or "dev-console",
         "debug_mode": settings.DEBUG,
         "card_settings": PlatformSettings.get_solo(),
+        "has_whitenoise": importlib.util.find_spec("whitenoise") is not None,
+        "has_pillow": importlib.util.find_spec("PIL") is not None,
+        "active_log": log_key,
+        "log_lines": log_lines,
+        "log_size_kb": log_size_kb,
+        "error_log_count": len(err_lines),
+        "error_log_size_kb": err_size_kb,
     }
 
 
@@ -751,7 +791,7 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
         "consultations": lambda: _build_consultations_context(request),
         "marketing": lambda: _build_marketing_context(request),
         "support": lambda: _build_support_context(request),
-        "system": lambda: _build_system_context(),
+        "system": lambda: _build_system_context(request),
         "roadmap": lambda: _build_roadmap_context(),
     }
     if tab not in builders:

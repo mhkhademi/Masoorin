@@ -269,4 +269,40 @@
     <div class="empty-state">هنوز کد OTP ثبت نشده است.</div>
     {% endif %}
 </section>
+
+<section class="hq-panel">
+    <div class="panel-toolbar" style="margin-bottom:12px;">
+        <div>
+            <h2 class="hq-panel-title" style="margin:0;">لاگ‌ها و عیب‌یابی سیستم</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                WhiteNoise: <strong>{% if has_whitenoise %}فعال{% else %}نصب‌نشده{% endif %}</strong>
+                · فشرده‌سازی عکس (Pillow): <strong>{% if has_pillow %}فعال{% else %}نصب‌نشده{% endif %}</strong>
+                · حجم فایل انتخاب‌شده: <strong dir="ltr">{{ log_size_kb }} KB</strong>
+            </div>
+        </div>
+        <div class="filter-pills">
+            <button type="button"
+                    class="filter-pill {% if active_log == 'errors' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=system&log=errors"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">خطاها (errors.log)</button>
+            <button type="button"
+                    class="filter-pill {% if active_log == 'security' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=system&log=security"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">امنیت و کندی (security.log)</button>
+            <button type="button"
+                    class="filter-pill {% if active_log == 'app' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=system&log=app"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML">رویدادهای عمومی (app.log)</button>
+        </div>
+    </div>
+    {% if log_lines %}
+    <pre dir="ltr" data-no-fa="1" style="background:var(--surface-deep);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:11.5px;line-height:1.65;max-height:360px;overflow:auto;color:var(--text);white-space:pre-wrap;word-break:break-word;">{% for line in log_lines %}{{ line }}
+{% endfor %}</pre>
+    {% else %}
+    <div class="empty-state">این فایل لاگ فعلاً خالی است.</div>
+    {% endif %}
+</section>
 <script>if (window.localizePersianDigits) localizePersianDigits(document.getElementById('hq-stage'));</script>

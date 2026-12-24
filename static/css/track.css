@@ -517,14 +517,65 @@
 
 .vip-powered {
     text-align: center;
-    margin-top: 24px;
-    font-size: 12px;
-    color: var(--text-muted);
+    margin-top: 26px;
 }
 
-.vip-powered a {
+.vip-powered-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    text-decoration: none;
+    box-shadow: var(--card-shadow);
+    transition: border-color 0.2s ease, transform 0.2s ease, color 0.2s ease;
+}
+
+.vip-powered-link:hover {
+    border-color: var(--gold);
+    transform: translateY(-1px);
+    color: var(--heading);
+}
+
+.vip-powered-link strong {
     color: var(--gold-text);
-    font-weight: 700;
+    font-weight: 800;
+}
+
+:root:not([data-theme="light"]) .vip-powered-link strong {
+    color: var(--gold-light);
+}
+
+.vip-powered-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--gold);
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.vip-powered-sep {
+    opacity: 0.45;
+}
+
+.vip-powered-cta {
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.vip-powered-link:hover .vip-powered-cta {
+    color: var(--wine);
+}
+
+:root:not([data-theme="light"]) .vip-powered-link:hover .vip-powered-cta {
+    color: var(--gold-light);
 }
 
 @media (max-width: 560px) {

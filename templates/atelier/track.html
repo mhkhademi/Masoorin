@@ -193,9 +193,14 @@
                 <a href="tel:{{ order.atelier.phone }}" class="btn btn-gold">تماس با مزون</a>
             </section>
 
-            <div class="vip-powered">
-                ارائه‌شده توسط <a href="{% url 'atelier:landing' %}">ماسورین</a>
-            </div>
+            <footer class="vip-powered" aria-label="معرفی ماسورین">
+                <a href="{% url 'atelier:landing' %}?ref=vip_portal" class="vip-powered-link" target="_blank" rel="noopener">
+                    <span class="vip-powered-dot" aria-hidden="true"></span>
+                    <span>قدرت‌گرفته از <strong>ماسورین</strong></span>
+                    <span class="vip-powered-sep">·</span>
+                    <span class="vip-powered-cta">مدیریت هوشمند مزون شما ↗</span>
+                </a>
+            </footer>
         </div>
     </main>
 
