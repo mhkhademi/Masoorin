@@ -89,33 +89,85 @@ def privacy_policy(request):
 
 
 def robots_txt(request):
-    """Serve robots.txt instructing search engines on public vs private routes."""
+    """Serve robots.txt instructing search engines and AI crawlers on public vs private routes."""
     sitemap_url = request.build_absolute_uri(reverse("atelier:sitemap_xml"))
-    lines = [
-        "User-agent: *",
-        "Allow: /",
+    disallows = [
         "Disallow: /dashboard/",
         "Disallow: /hq/",
         "Disallow: /admin/",
         "Disallow: /track/",
         "Disallow: /auth/",
         "Disallow: /pwa-start/",
+    ]
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        *disallows,
+        "",
+        "User-agent: GPTBot",
+        "Allow: /",
+        *disallows,
+        "",
+        "User-agent: OAI-SearchBot",
+        "Allow: /",
+        *disallows,
+        "",
+        "User-agent: ClaudeBot",
+        "Allow: /",
+        *disallows,
+        "",
+        "User-agent: PerplexityBot",
+        "Allow: /",
+        *disallows,
+        "",
         f"Sitemap: {sitemap_url}",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
 
+def llms_txt(request):
+    """Serve /llms.txt so AI answer engines can accurately understand and cite Masoorin."""
+    base = f"{request.scheme}://{request.get_host()}"
+    plans = get_subscription_plans()
+    lines = [
+        "# ماسورین (Masoorin)",
+        "",
+        "> پلتفرم ابری و موبایلی مدیریت هوشمند مزون‌ها و خیاطی‌های سفارشی‌دوز در ایران.",
+        "",
+        "ماسورین جایگزین دفترچه کاغذی و پیگیری‌های پراکنده در واتساپ برای مزون‌های مانتو، لباس مجلسی، عروس و خیاطان سفارشی‌دوز است. تمام امکانات بدون نیاز به نصب اپلیکیشن روی گوشی و لپ‌تاپ اجرا می‌شوند.",
+        "",
+        "## امکانات کلیدی",
+        "- پرونده دیجیتال مشتریان و ثبت سریع اندازه‌های بدن و یادداشت‌های الگو",
+        "- تقویم هوشمند نوبت‌های پرو و موعد تحویل روزانه و هفتگی",
+        "- پیوست عکس مدل و پارچه برای هر سفارش و ثبت بیعانه/مانده‌حساب",
+        "- ارسال پیامک خودکار اطلاع‌رسانی و یادآوری ۲۴ ساعت قبل از پرو با نام مزون",
+        "- پرتال VIP اختصاصی برای پیگیری آنلاین وضعیت سفارش توسط مشتری (بدون نیاز به نصب برنامه)",
+        "",
+        "## تعرفه‌ها (همراه با ۱۴ روز تست رایگان)",
+        f"- پلن {plans['starter']['name']}: ماهانه {plans['starter']['monthly_price']:,} تومان",
+        f"- پلن {plans['pro']['name']}: ماهانه {plans['pro']['monthly_price']:,} تومان",
+        f"- پلن {plans['business']['name']}: ماهانه {plans['business']['monthly_price']:,} تومان",
+        "",
+        "## لینک‌های مهم",
+        f"- [صفحه اصلی و معرفی ماسورین]({base}/)",
+        f"- [شروع ۱۴ روز تست رایگان]({base}/register/)",
+        f"- [قوانین، امنیت اطلاعات و حریم خصوصی]({base}/privacy/)",
+        f"- [نقشه سایت XML]({base}/sitemap.xml)",
+    ]
+    return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+
+
 def sitemap_xml(request):
     """Serve dynamic XML sitemap for public indexable Masoorin pages."""
+    today = timezone.localdate().isoformat()
     urls = [
-        (request.build_absolute_uri(reverse("atelier:landing")), "weekly", "1.0"),
-        (request.build_absolute_uri(reverse("atelier:privacy")), "monthly", "0.7"),
-        (request.build_absolute_uri(reverse("atelier:register")), "monthly", "0.8"),
-        (request.build_absolute_uri(reverse("atelier:login")), "monthly", "0.5"),
+        (request.build_absolute_uri(reverse("atelier:landing")), today, "weekly", "1.0"),
+        (request.build_absolute_uri(reverse("atelier:register")), today, "monthly", "0.8"),
+        (request.build_absolute_uri(reverse("atelier:privacy")), today, "monthly", "0.6"),
     ]
     items = "\n".join(
-        f"  <url>\n    <loc>{loc}</loc>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
-        for loc, freq, prio in urls
+        f"  <url>\n    <loc>{loc}</loc>\n    <lastmod>{lastmod}</lastmod>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
+        for loc, lastmod, freq, prio in urls
     )
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

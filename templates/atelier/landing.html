@@ -2,6 +2,11 @@
 {% load static jalali_tags %}
 
 {% block title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی (اندازه، پرو و پیامک){% endblock %}
+{% block meta_description %}نرم‌افزار ابری و موبایلی مدیریت مزون و خیاطی ماسورین: ثبت دیجیتال اندازه‌ها، تقویم هوشمند پرو و تحویل، پیگیری بیعانه و پیامک خودکار با ۱۴ روز تست رایگان.{% endblock %}
+{% block og_title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی{% endblock %}
+{% block og_description %}دفترچه کاغذی خیاطی را کنار بگذارید. ثبت دیجیتال اندازه‌ها، تقویم نوبت پرو، بیعانه و ارسال پیامک خودکار ویژه مزون‌ها و کارگاه‌های خیاطی با ۱۴ روز تست رایگان.{% endblock %}
+{% block twitter_title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی{% endblock %}
+{% block twitter_description %}دفترچه کاغذی خیاطی را کنار بگذارید. ثبت دیجیتال اندازه‌ها، تقویم نوبت پرو و پیامک خودکار با ۱۴ روز تست رایگان.{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/landing.css' %}">
@@ -25,6 +30,10 @@
         "height": 512
       },
       "description": "پلتفرم هوشمند مدیریت مزون و خیاطی سفارشی‌دوز؛ ثبت دیجیتال اندازه‌ها، تقویم نوبت پرو و تحویل، و ارسال پیامک خودکار به مشتری.",
+      "areaServed": {
+        "@type": "Country",
+        "name": "Iran"
+      },
       "contactPoint": {
         "@type": "ContactPoint",
         "contactType": "customer support",
@@ -49,7 +58,7 @@
       "operatingSystem": "Web, Android, iOS",
       "inLanguage": "fa-IR",
       "url": "{{ request.scheme }}://{{ request.get_host }}/",
-      "image": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.png' %}",
+      "image": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.jpg' %}",
       "publisher": {
         "@id": "{{ request.scheme }}://{{ request.get_host }}/#organization"
       },
@@ -67,7 +76,15 @@
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "آیا مشتری باید اپلیکیشن یا برنامه‌ای نصب کند؟",
+          "name": "آیا برای استفاده حتماً باید لپ‌تاپ یا کامپیوتر داشته باشم؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "خیر. ماسورین کاملاً برای کار با گوشی موبایل طراحی شده و به راحتی در مرورگر گوشی باز می‌شود."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "آیا مشتریان من هم باید برنامه‌ای نصب کنند؟",
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "خیر. مشتری فقط یک پیامک اطلاع‌رسانی دریافت می‌کند و بدون نیاز به نصب هیچ برنامه‌ای، نوبت پرو و وضعیت لباسش را می‌بیند."
@@ -278,7 +295,10 @@
                 <div class="iphone-frame">
                     <span class="iphone-island" aria-hidden="true"></span>
                     <div class="iphone-screen-shot">
-                        <img src="{% static 'images/preview-dashboard-mobile.png' %}" alt="نمای واقعی پنل مدیریت مزون ماسورین در موبایل" loading="lazy" width="390" height="844">
+                        <picture>
+                            <source srcset="{% static 'images/preview-dashboard-mobile.webp' %}" type="image/webp">
+                            <img src="{% static 'images/preview-dashboard-mobile.png' %}" alt="نمای واقعی پنل مدیریت مزون ماسورین در موبایل" loading="lazy" width="390" height="844">
+                        </picture>
                     </div>
                     <span class="iphone-home" aria-hidden="true"></span>
                 </div>
@@ -289,7 +309,10 @@
                 <div class="iphone-frame is-vip">
                     <span class="iphone-island" aria-hidden="true"></span>
                     <div class="iphone-screen-shot">
-                        <img src="{% static 'images/preview-vip-mobile.png' %}" alt="نمای واقعی پرتال VIP پیگیری سفارش مشتری در ماسورین" loading="lazy" width="390" height="844">
+                        <picture>
+                            <source srcset="{% static 'images/preview-vip-mobile.webp' %}" type="image/webp">
+                            <img src="{% static 'images/preview-vip-mobile.png' %}" alt="نمای واقعی پرتال VIP پیگیری سفارش مشتری در ماسورین" loading="lazy" width="390" height="844">
+                        </picture>
                     </div>
                     <span class="iphone-home" aria-hidden="true"></span>
                 </div>

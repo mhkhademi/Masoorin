@@ -38,11 +38,14 @@ from .models import (
     PlatformSettings,
     PromoCode,
     RoadmapItemStatus,
+    SeoActionItem,
+    SeoAuditSnapshot,
     SubscriptionPayment,
     SupportMessage,
     SupportThread,
 )
 from .roadmap import ROADMAP_ITEM_MAP, ROADMAP_PHASES
+from .seo_audit import list_available_reports, run_seo_audit
 from .sms import is_valid_iran_mobile, normalize_phone, send_marketing_sms, send_subscription_sms
 from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, to_jalali
 
@@ -139,6 +142,7 @@ def _compute_roadmap_summary():
 def _hq_shell_badges():
     """Return live badge counts for the HQ navigation rail."""
     roadmap = _compute_roadmap_summary()
+    latest_seo = SeoAuditSnapshot.objects.order_by("-created_at", "-id").first()
     return {
         "hq_total_ateliers": Atelier.objects.count(),
         "hq_pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
@@ -148,6 +152,7 @@ def _hq_shell_badges():
         ).count(),
         "hq_unread_support": SupportThread.objects.filter(is_read_by_admin=False).count(),
         "hq_roadmap_pct": roadmap["roadmap_pct"],
+        "hq_seo_score": latest_seo.overall_score if latest_seo else None,
     }
 
 
@@ -782,6 +787,107 @@ def _build_roadmap_context():
     return _compute_roadmap_summary()
 
 
+def _persist_seo_scan(user, host="masoorin.ir"):
+    """Execute a live SEO/GEO audit, persist snapshot, and sync action queue."""
+    result = run_seo_audit(host=host)
+    snapshot = SeoAuditSnapshot.objects.create(
+        overall_score=result["overall_score"],
+        technical_score=result["technical_score"],
+        onpage_score=result["onpage_score"],
+        geo_score=result["geo_score"],
+        perf_score=result["perf_score"],
+        pages_checked=result["pages_checked"],
+        critical_count=result["critical_count"],
+        high_count=result["high_count"],
+        medium_count=result["medium_count"],
+        pass_count=result["pass_count"],
+        pages_json=result["pages"],
+        findings_json=result["findings"],
+        assets_json=result["assets"],
+        created_by=user if user and user.is_authenticated else None,
+    )
+
+    for finding in result["findings"]:
+        is_passed = finding["status"] == "pass"
+        row, created = SeoActionItem.objects.get_or_create(
+            item_key=finding["key"],
+            defaults={
+                "category": finding["category"],
+                "severity": finding["severity"],
+                "title": finding["title"],
+                "detail": finding["detail"],
+                "recommendation": finding["recommendation"],
+                "is_done": is_passed,
+                "is_manual": False,
+                "updated_by": user if user and user.is_authenticated else None,
+            },
+        )
+        if not created and not row.is_manual:
+            row.category = finding["category"]
+            row.severity = finding["severity"]
+            row.title = finding["title"]
+            row.detail = finding["detail"]
+            row.recommendation = finding["recommendation"]
+            # Auto-mark passed technical checks done; never silently uncheck manual overrides unless failing
+            if is_passed:
+                row.is_done = True
+            elif not is_passed and row.is_done:
+                row.is_done = False
+            row.save(update_fields=["category", "severity", "title", "detail", "recommendation", "is_done", "updated_at"])
+
+    return snapshot
+
+
+def _build_seo_context(request):
+    snapshots = list(SeoAuditSnapshot.objects.select_related("created_by").order_by("-created_at", "-id")[:12])
+    latest = snapshots[0] if snapshots else None
+    previous = snapshots[1] if len(snapshots) > 1 else None
+    score_delta = (latest.overall_score - previous.overall_score) if (latest and previous) else None
+
+    sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    actions = sorted(
+        list(SeoActionItem.objects.select_related("updated_by").all()),
+        key=lambda x: (1 if x.is_done else 0, sev_rank.get(x.severity, 9), -x.id),
+    )
+    actions_open = sum(1 for a in actions if not a.is_done)
+    actions_done = sum(1 for a in actions if a.is_done)
+    actions_critical = sum(1 for a in actions if not a.is_done and a.severity == "critical")
+    actions_high = sum(1 for a in actions if not a.is_done and a.severity == "high")
+
+    reports = list_available_reports()
+
+    score_cards = []
+    if latest:
+        def _tone(val):
+            if val >= 80:
+                return "ok"
+            if val >= 55:
+                return "warn"
+            return "bad"
+
+        score_cards = [
+            {"label": "سئو تکنیکال", "score": latest.technical_score, "weight": "۳۰٪", "tone": _tone(latest.technical_score)},
+            {"label": "سئو آن‌پیج", "score": latest.onpage_score, "weight": "۳۰٪", "tone": _tone(latest.onpage_score)},
+            {"label": "هوش مصنوعی (GEO)", "score": latest.geo_score, "weight": "۲۰٪", "tone": _tone(latest.geo_score)},
+            {"label": "سرعت و دارایی‌ها", "score": latest.perf_score, "weight": "۲۰٪", "tone": _tone(latest.perf_score)},
+        ]
+
+    return {
+        "seo_latest": latest,
+        "seo_previous": previous,
+        "seo_delta": score_delta,
+        "seo_snapshots": snapshots,
+        "seo_score_cards": score_cards,
+        "seo_actions": actions,
+        "seo_actions_open": actions_open,
+        "seo_actions_done": actions_done,
+        "seo_actions_critical": actions_critical,
+        "seo_actions_high": actions_high,
+        "seo_reports": reports,
+        "seo_active_subtab": (request.GET.get("sub") or "overview").strip(),
+    }
+
+
 def _render_hq_tab(request, tab: str, extra_ctx=None):
     builders = {
         "overview": lambda: _build_overview_context(),
@@ -790,6 +896,7 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
         "promos": lambda: _build_promos_context(),
         "consultations": lambda: _build_consultations_context(request),
         "marketing": lambda: _build_marketing_context(request),
+        "seo": lambda: _build_seo_context(request),
         "support": lambda: _build_support_context(request),
         "system": lambda: _build_system_context(request),
         "roadmap": lambda: _build_roadmap_context(),
@@ -1765,4 +1872,85 @@ def hq_roadmap_toggle(request):
         request,
         "roadmap",
         {"hq_flash": f"«{item_def['title']}» به حالت {state_label} تغییر یافت."},
+    )
+
+
+@_superuser_required
+@require_POST
+def hq_seo_run_scan(request):
+    """Run a fresh in-process SEO/GEO audit and persist the snapshot."""
+    prev = SeoAuditSnapshot.objects.order_by("-created_at", "-id").first()
+    host = request.get_host().split(":")[0] or "masoorin.ir"
+    snap = _persist_seo_scan(request.user, host=host)
+    if prev:
+        diff = snap.overall_score - prev.overall_score
+        diff_label = f"+{diff}" if diff > 0 else str(diff)
+        msg = f"اسکن زنده سئو انجام شد: امتیاز {snap.overall_score}/100 ({diff_label} نسبت به اسکن قبل)."
+    else:
+        msg = f"اولین اسکن زنده سئو با موفقیت انجام شد: امتیاز {snap.overall_score}/100."
+    return _render_hq_tab(request, "seo", {"hq_flash": msg})
+
+
+@_superuser_required
+@require_POST
+def hq_seo_action_toggle(request):
+    """Toggle completion status of an SEO action item."""
+    item_id = _parse_int(request.POST.get("item_id"), 0)
+    item = get_object_or_404(SeoActionItem, id=item_id)
+    item.is_done = not item.is_done
+    item.updated_by = request.user
+    item.save(update_fields=["is_done", "updated_by", "updated_at"])
+    state_label = "انجام‌شده" if item.is_done else "در انتظار"
+    return _render_hq_tab(
+        request,
+        "seo",
+        {"hq_flash": f"«{item.title}» به حالت {state_label} تغییر یافت.", "seo_active_subtab": "actions"},
+    )
+
+
+@_superuser_required
+@require_POST
+def hq_seo_action_add(request):
+    """Create a custom SEO or growth task inside HQ."""
+    title = (request.POST.get("title") or "").strip()[:220]
+    category = (request.POST.get("category") or SeoActionItem.Category.CONTENT).strip()
+    severity = (request.POST.get("severity") or SeoActionItem.Severity.MEDIUM).strip()
+    recommendation = (request.POST.get("recommendation") or "").strip()[:1000]
+
+    if len(title) < 3:
+        return _render_hq_tab(request, "seo", {"hq_error": "عنوان اقدام را حداقل ۳ کاراکتر وارد کنید.", "seo_active_subtab": "actions"})
+    if category not in SeoActionItem.Category.values:
+        category = SeoActionItem.Category.CONTENT
+    if severity not in SeoActionItem.Severity.values:
+        severity = SeoActionItem.Severity.MEDIUM
+
+    SeoActionItem.objects.create(
+        item_key=f"manual_{secrets.token_hex(6)}",
+        category=category,
+        severity=severity,
+        title=title,
+        detail="اقدام ثبت‌شده توسط مدیر کل",
+        recommendation=recommendation,
+        is_done=False,
+        is_manual=True,
+        updated_by=request.user,
+    )
+    return _render_hq_tab(
+        request,
+        "seo",
+        {"hq_flash": f"اقدام «{title}» به چک‌لیست سئو اضافه شد.", "seo_active_subtab": "actions"},
+    )
+
+
+@_superuser_required
+@require_POST
+def hq_seo_action_delete(request, item_id):
+    """Delete a manually added SEO action item."""
+    item = get_object_or_404(SeoActionItem, id=item_id, is_manual=True)
+    title = item.title
+    item.delete()
+    return _render_hq_tab(
+        request,
+        "seo",
+        {"hq_flash": f"اقدام دستی «{title}» حذف شد.", "seo_active_subtab": "actions"},
     )

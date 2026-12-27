@@ -3,6 +3,7 @@
 
 {% block title %}قوانین استفاده، حریم خصوصی و امنیت اطلاعات مزون‌ها | ماسورین{% endblock %}
 {% block meta_description %}تعهدنامه امنیتی و حریم خصوصی ماسورین: مالکیت ۱۰۰٪ داده‌های مشتریان متعلق به مزون است، جداسازی کامل اطلاعات، عدم استفاده تبلیغاتی از شماره‌ها و شرایط استفاده.{% endblock %}
+{% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:privacy' %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/landing.css' %}">

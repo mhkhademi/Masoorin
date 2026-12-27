@@ -1172,3 +1172,93 @@ class SupportMessage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.thread.public_id} ({self.sender})"
+
+
+class SeoAuditSnapshot(models.Model):
+    """Persisted snapshot of an in-process SEO, GEO, and asset audit run from /hq/."""
+
+    overall_score = models.PositiveSmallIntegerField(default=0, verbose_name="امتیاز کل")
+    technical_score = models.PositiveSmallIntegerField(default=0, verbose_name="امتیاز تکنیکال")
+    onpage_score = models.PositiveSmallIntegerField(default=0, verbose_name="امتیاز آن‌پیج")
+    geo_score = models.PositiveSmallIntegerField(default=0, verbose_name="امتیاز GEO")
+    perf_score = models.PositiveSmallIntegerField(default=0, verbose_name="امتیاز سرعت و دارایی")
+    pages_checked = models.PositiveSmallIntegerField(default=0, verbose_name="تعداد صفحات بررسی‌شده")
+    critical_count = models.PositiveSmallIntegerField(default=0, verbose_name="خطای بحرانی")
+    high_count = models.PositiveSmallIntegerField(default=0, verbose_name="اولویت بالا")
+    medium_count = models.PositiveSmallIntegerField(default=0, verbose_name="اولویت متوسط")
+    pass_count = models.PositiveSmallIntegerField(default=0, verbose_name="موارد قبول‌شده")
+    pages_json = models.JSONField(default=list, blank=True, verbose_name="جزئیات صفحات")
+    findings_json = models.JSONField(default=list, blank=True, verbose_name="یافته‌ها")
+    assets_json = models.JSONField(default=dict, blank=True, verbose_name="دارایی‌های استاتیک")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="seo_snapshots",
+        verbose_name="اجرا شده توسط",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان اسکن")
+
+    class Meta:
+        verbose_name = "اسنپ‌شات آدیت سئو"
+        verbose_name_plural = "اسنپ‌شات‌های آدیت سئو"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"SEO {self.overall_score}/100 ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+class SeoActionItem(models.Model):
+    """Actionable SEO/GEO task synced from audit runs or added manually in /hq/."""
+
+    class Category(models.TextChoices):
+        TECHNICAL = "technical", "تکنیکال"
+        ONPAGE = "onpage", "آن‌پیج"
+        GEO = "geo", "GEO / هوش مصنوعی"
+        PERF = "perf", "سرعت و دارایی‌ها"
+        CONTENT = "content", "محتوا و کلمات کلیدی"
+        OFFPAGE = "offpage", "آف‌پیج و اعتمادسازی"
+
+    class Severity(models.TextChoices):
+        CRITICAL = "critical", "بحرانی"
+        HIGH = "high", "مهم"
+        MEDIUM = "medium", "فرصت رشد"
+        LOW = "low", "بهبود تکمیلی"
+
+    item_key = models.CharField(max_length=100, unique=True, verbose_name="شناسه یکتا")
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.ONPAGE,
+        verbose_name="دسته‌بندی",
+    )
+    severity = models.CharField(
+        max_length=16,
+        choices=Severity.choices,
+        default=Severity.MEDIUM,
+        verbose_name="اولویت",
+    )
+    title = models.CharField(max_length=220, verbose_name="عنوان اقدام")
+    detail = models.TextField(blank=True, default="", verbose_name="شرح وضعیت")
+    recommendation = models.TextField(blank=True, default="", verbose_name="پیشنهاد اجرایی")
+    is_done = models.BooleanField(default=False, verbose_name="انجام‌شده")
+    is_manual = models.BooleanField(default=False, verbose_name="ثبت دستی")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="seo_action_updates",
+        verbose_name="آخرین ویرایش توسط",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ایجاد")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین تغییر")
+
+    class Meta:
+        verbose_name = "اقدام سئو"
+        verbose_name_plural = "اقدامات سئو"
+        ordering = ["is_done", "severity", "-updated_at"]
+
+    def __str__(self) -> str:
+        return f"[{self.severity}] {self.title}"
