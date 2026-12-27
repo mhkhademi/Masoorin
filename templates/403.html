@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,7 +7,9 @@
     <title>دسترسی غیرمجاز (۴۰۳) | ماسورین</title>
     <script>
         (function() {
-            if (localStorage.getItem('masoorin-theme') === 'light') {
+            if (localStorage.getItem('masoorin-theme') === 'dark') {
+                document.documentElement.removeAttribute('data-theme');
+            } else {
                 document.documentElement.setAttribute('data-theme', 'light');
             }
         })();
