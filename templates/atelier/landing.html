@@ -405,8 +405,21 @@
         </div>
     </div>
 
-    <div class="grid-3">
-        <div class="price-card">
+    <div class="plan-switcher" role="tablist" aria-label="انتخاب پلن اشتراک">
+        <button type="button" class="plan-switch-btn" role="tab" aria-selected="false" data-plan="starter" onclick="switchPricingPlan('starter', this)">
+            <span>{{ plans.starter.name }}</span>
+        </button>
+        <button type="button" class="plan-switch-btn active" role="tab" aria-selected="true" data-plan="pro" onclick="switchPricingPlan('pro', this)">
+            <span>{{ plans.pro.name }}</span>
+            <span class="plan-tab-star" aria-hidden="true">★</span>
+        </button>
+        <button type="button" class="plan-switch-btn" role="tab" aria-selected="false" data-plan="business" onclick="switchPricingPlan('business', this)">
+            <span>{{ plans.business.name }}</span>
+        </button>
+    </div>
+
+    <div class="grid-3 pricing-grid">
+        <div class="price-card" data-plan-card="starter">
             <div class="price-top">
                 <div class="price-kicker-row">
                     <span class="price-audience">برای خیاطی‌های تک‌نفره</span>
@@ -434,7 +447,7 @@
             </div>
         </div>
 
-        <div class="price-card featured">
+        <div class="price-card featured is-plan-active" data-plan-card="pro">
             <div class="price-top">
                 <div class="price-kicker-row">
                     <span class="price-audience">برای مزون‌های فعال و عروس</span>
@@ -464,7 +477,7 @@
             </div>
         </div>
 
-        <div class="price-card">
+        <div class="price-card" data-plan-card="business">
             <div class="price-top">
                 <div class="price-kicker-row">
                     <span class="price-audience">برای مزون‌های چندنفره</span>
@@ -582,6 +595,17 @@ function switchShowcasePhone(which, btn) {
     const vip = document.getElementById('showcase-phone-vip');
     if (panel) panel.classList.toggle('is-active', which === 'panel');
     if (vip) vip.classList.toggle('is-active', which === 'vip');
+}
+
+function switchPricingPlan(planKey, btn) {
+    document.querySelectorAll('.plan-switch-btn').forEach(b => {
+        const isActive = b === btn || b.dataset.plan === planKey;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-plan-card]').forEach(card => {
+        card.classList.toggle('is-plan-active', card.dataset.planCard === planKey);
+    });
 }
 
 const LANDING_PLANS = {
