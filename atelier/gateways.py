@@ -273,12 +273,16 @@ def request_gateway_payment(amount_toman: int, description: str, callback_url: s
         return False, "", "", "امکان برقراری ارتباط با درگاه پرداخت وجود ندارد."
 
 
-def verify_gateway_payment(amount_toman: int, authority: str):
+def verify_gateway_payment(amount_toman: int, authority: str, gateway: str | None = None):
     """Verify a completed gateway transaction and return (ok, ref_id, error_msg)."""
-    gateway = get_active_gateway_name()
-    if gateway == "disabled":
-        return False, "", "پرداخت آنلاین در حال حاضر غیرفعال است."
-    if gateway == "sandbox":
+    if not authority:
+        return False, "", "کد پیگیری تراکنش نامعتبر است."
+    active_gateway = gateway if gateway is not None else get_active_gateway_name()
+    if active_gateway == "disabled" or active_gateway not in {"zarinpal", "sandbox"}:
+        return False, "", "پرداخت آنلاین برای این تراکنش مجاز نیست."
+    if active_gateway == "sandbox":
+        if not authority.startswith("SBX-") or get_active_gateway_name() != "sandbox":
+            return False, "", "تراکنش تستی نامعتبر است."
         return True, f"TEST-{secrets.token_hex(4).upper()}", ""
 
     merchant_id = settings.ZARINPAL_MERCHANT_ID.strip()

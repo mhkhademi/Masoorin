@@ -22,12 +22,17 @@ def compress_uploaded_image(uploaded_file, *, max_side: int = 1400, quality: int
         return uploaded_file
 
     try:
+        Image.MAX_IMAGE_PIXELS = 40_000_000
         uploaded_file.seek(0)
-        with Image.open(uploaded_file) as img:
-            img = ImageOps.exif_transpose(img)
-            # Guard against huge decompression bombs
+        with Image.open(uploaded_file, formats=("JPEG", "PNG", "WEBP")) as img:
+            # Guard against huge decompression bombs BEFORE decoding/transposing pixels
             if img.width * img.height > 40_000_000:
                 logger.warning("Rejected oversized image dimensions: %sx%s", img.width, img.height)
+                return None
+
+            img = ImageOps.exif_transpose(img)
+            if img.width * img.height > 40_000_000:
+                logger.warning("Rejected oversized transposed image dimensions: %sx%s", img.width, img.height)
                 return None
 
             if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
@@ -44,8 +49,8 @@ def compress_uploaded_image(uploaded_file, *, max_side: int = 1400, quality: int
 
         orig_size = getattr(uploaded_file, "size", 0) or 0
         if not optimized_bytes:
-            uploaded_file.seek(0)
-            return uploaded_file
+            logger.warning("Image compression produced empty output for %r", os.path.basename(getattr(uploaded_file, "name", "")))
+            return None
 
         # Keep optimized WebP with a clean random filename (never trusting user filename)
         new_name = f"{secrets.token_hex(12)}.webp"
@@ -57,9 +62,5 @@ def compress_uploaded_image(uploaded_file, *, max_side: int = 1400, quality: int
         )
         return SimpleUploadedFile(new_name, optimized_bytes, content_type="image/webp")
     except Exception:
-        logger.exception("Failed to compress uploaded image %r", os.path.basename(getattr(uploaded_file, "name", "")))
-        try:
-            uploaded_file.seek(0)
-        except Exception:
-            pass
-        return uploaded_file
+        logger.exception("Rejected invalid/corrupt uploaded image %r", os.path.basename(getattr(uploaded_file, "name", "")))
+        return None

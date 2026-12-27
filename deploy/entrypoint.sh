@@ -4,6 +4,9 @@ set -e
 echo "[masoorin] Running migrations..."
 python manage.py migrate --noinput
 
+echo "[masoorin] Ensuring cache table exists..."
+python manage.py createcachetable || true
+
 echo "[masoorin] Collecting static files..."
 python manage.py collectstatic --noinput
 

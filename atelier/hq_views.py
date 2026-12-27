@@ -477,8 +477,11 @@ def _build_system_context(request=None):
         log_key = "errors"
     log_lines, log_size_kb = _read_log_tail(_ALLOWED_LOG_FILES[log_key], max_lines=80)
     err_lines, err_size_kb = _read_log_tail("errors.log", max_lines=20)
+    otp_qs = OTPCode.objects.all()
+    if not settings.DEBUG:
+        otp_qs = otp_qs.defer("code")
     return {
-        "otp_logs": OTPCode.objects.all()[:30],
+        "otp_logs": otp_qs[:30],
         "gateway_name": get_active_gateway_name(),
         "sms_provider": getattr(settings, "SMS_PROVIDER", "") or "dev-console",
         "debug_mode": settings.DEBUG,
@@ -1096,16 +1099,26 @@ def hq_atelier_save_notes(request, public_id):
 @require_POST
 def hq_atelier_reset_password(request, public_id):
     """Set a new temporary password for an atelier owner from HQ support."""
+    import logging
+    from .ratelimit import get_client_ip
+
     atelier = get_object_or_404(Atelier.objects.select_related("owner"), public_id=public_id.upper())
     new_pw = request.POST.get("new_password", "").strip()
-    if len(new_pw) < 6:
+    if len(new_pw) < 8:
         return hq_atelier_detail(
             request,
             atelier.public_id,
-            extra_ctx={"hq_error": "رمز عبور جدید باید حداقل ۶ کاراکتر باشد."},
+            extra_ctx={"hq_error": "رمز عبور جدید باید حداقل ۸ کاراکتر باشد."},
         )
     atelier.owner.set_password(new_pw)
     atelier.owner.save(update_fields=["password"])
+    logging.getLogger("django.security").warning(
+        "HQ password reset: actor_id=%s target_atelier=%s target_user_id=%s ip=%s",
+        request.user.id,
+        atelier.public_id,
+        atelier.owner_id,
+        get_client_ip(request),
+    )
     return hq_atelier_detail(
         request,
         atelier.public_id,

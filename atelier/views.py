@@ -444,6 +444,13 @@ def login_submit(request):
 
     is_phone = is_valid_iran_mobile(phone)
     username = phone if is_phone else raw_identifier
+    acct_key = username.lower()
+    ok_acct, wait_acct = check_rate_limit("login_acct", acct_key, limit=8, window_seconds=900)
+    if not ok_acct:
+        return HttpResponse(
+            f'<div class="auth-alert auth-alert-error">تلاش‌های ناموفق برای این حساب زیاد بوده است. لطفاً {format_wait_fa(wait_acct)} دیگر تلاش کنید.</div>'
+        )
+
     user = authenticate(request, username=username, password=password)
     if user is None:
         return HttpResponse(
@@ -454,7 +461,7 @@ def login_submit(request):
             '<div class="auth-alert auth-alert-error">لطفاً شماره موبایل معتبر خود را وارد کنید.</div>'
         )
 
-    reset_rate_limit("login_ip", ip)
+    reset_rate_limit("login_acct", acct_key)
     login(request, user)
     resp = HttpResponse("")
     resp["HX-Redirect"] = "/dashboard/"
@@ -480,9 +487,9 @@ def register_send_otp(request):
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">شماره موبایل معتبر نیست (مثال: 09123456789).</div>'
         )
-    if len(password) < 6:
+    if len(password) < 8:
         return HttpResponse(
-            '<div class="auth-alert auth-alert-error">رمز عبور باید حداقل ۶ کاراکتر باشد.</div>'
+            '<div class="auth-alert auth-alert-error">رمز عبور باید حداقل ۸ کاراکتر باشد.</div>'
         )
     if User.objects.filter(username=phone).exists():
         return HttpResponse(
@@ -624,9 +631,9 @@ def reset_verify_otp(request):
 
     code_input = normalize_phone(request.POST.get("code", ""))
     new_password = request.POST.get("new_password", "")
-    if len(new_password) < 6:
+    if len(new_password) < 8:
         return HttpResponse(
-            '<div class="auth-alert auth-alert-error">رمز عبور جدید باید حداقل ۶ کاراکتر باشد.</div>'
+            '<div class="auth-alert auth-alert-error">رمز عبور جدید باید حداقل ۸ کاراکتر باشد.</div>'
         )
 
     with transaction.atomic():
@@ -658,9 +665,7 @@ def reset_verify_otp(request):
         user = User.objects.get(username=phone)
         user.set_password(new_password)
         user.save(update_fields=["password"])
-    reset_rate_limit("login_ip", get_client_ip(request))
-    otp.is_used = True
-    otp.save(update_fields=["is_used"])
+    reset_rate_limit("login_acct", phone.lower())
     request.session.pop("pending_reset_phone", None)
 
     return HttpResponse(
@@ -1683,8 +1688,8 @@ def change_password(request):
     if not request.user.check_password(current_pw):
         messages.error(request, "رمز عبور فعلی اشتباه است.")
         return redirect("atelier:atelier_settings")
-    if len(new_pw) < 6:
-        messages.error(request, "رمز عبور جدید باید حداقل ۶ کاراکتر باشد.")
+    if len(new_pw) < 8:
+        messages.error(request, "رمز عبور جدید باید حداقل ۸ کاراکتر باشد.")
         return redirect("atelier:atelier_settings")
     if new_pw != confirm_pw:
         messages.error(request, "رمز عبور جدید و تکرار آن مطابقت ندارند.")
@@ -1739,8 +1744,8 @@ def team_member_add(request):
         return redirect("atelier:atelier_settings")
 
     existing_user = User.objects.filter(username=phone).first()
-    if not existing_user and len(password) < 6:
-        messages.error(request, "برای همکار جدید رمز عبور حداقل ۶ کاراکتری تعیین کنید.")
+    if not existing_user and len(password) < 8:
+        messages.error(request, "برای همکار جدید رمز عبور حداقل ۸ کاراکتری تعیین کنید.")
         return redirect("atelier:atelier_settings")
 
     with transaction.atomic():
@@ -2103,7 +2108,19 @@ def card_payment_submit(request, authority):
         from .images import compress_uploaded_image
 
         compressed_receipt = compress_uploaded_image(receipt_file, max_side=1400, quality=82)
-        payment.receipt_image = compressed_receipt or receipt_file
+        if not compressed_receipt:
+            return render(
+                request,
+                "atelier/card_payment.html",
+                {
+                    "atelier": atelier,
+                    "payment": payment,
+                    "item_label": _payment_item_label(payment),
+                    "card_settings": PlatformSettings.get_solo(),
+                    "error_msg": "فایل تصویر فیش قابل پردازش نیست. لطفاً یک تصویر سالم JPG، PNG یا WebP انتخاب کنید.",
+                },
+            )
+        payment.receipt_image = compressed_receipt
 
     payment.receipt_note = receipt_note[:120]
     payment.status = SubscriptionPayment.Status.WAITING_REVIEW
@@ -2143,9 +2160,14 @@ def subscription_callback(request):
     atelier = _get_user_atelier(request.user, request)
     if not atelier:
         return redirect("atelier:dashboard")
+    if not _is_atelier_owner(request.user, atelier):
+        return HttpResponse(status=403)
 
     authority = request.GET.get("Authority", "").strip()
     gw_status = request.GET.get("Status", "").strip()
+    if not authority:
+        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=کد+پیگیری+تراکنش+نامعتبر+است.")
+
     with transaction.atomic():
         payment = (
             SubscriptionPayment.objects.select_for_update()
@@ -2157,13 +2179,17 @@ def subscription_callback(request):
 
         if payment.status == SubscriptionPayment.Status.PAID:
             return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+        if payment.status != SubscriptionPayment.Status.PENDING:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=این+تراکنش+در+وضعیت+قابل+تایید+نیست.")
+        if payment.gateway not in {"zarinpal", "sandbox"}:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=روش+پرداخت+این+تراکنش+آنلاین+نیست.")
 
         if gw_status != "OK":
             payment.status = SubscriptionPayment.Status.FAILED
             payment.save(update_fields=["status"])
             return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پرداخت+لغو+شد.")
 
-        ok, ref_id, err_msg = verify_gateway_payment(payment.amount, authority)
+        ok, ref_id, err_msg = verify_gateway_payment(payment.amount, authority, gateway=payment.gateway)
         if not ok:
             payment.status = SubscriptionPayment.Status.FAILED
             payment.save(update_fields=["status"])

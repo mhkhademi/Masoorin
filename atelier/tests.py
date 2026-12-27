@@ -1192,7 +1192,7 @@ class MultiUserTeamTests(TestCase):
         # Blocked on PRO plan
         resp_pro = self.client.post(
             reverse("atelier:team_member_add"),
-            {"full_name": "زهرا", "phone": "09121110001", "role": "tailor", "password": "pass123"},
+            {"full_name": "زهرا", "phone": "09121110001", "role": "tailor", "password": "pass12345"},
             follow=True,
         )
         self.assertEqual(AtelierMember.objects.count(), 0)
@@ -1210,7 +1210,7 @@ class MultiUserTeamTests(TestCase):
                     "full_name": f"همکار {i}",
                     "phone": f"0912111000{i}",
                     "role": AtelierMember.Role.TAILOR,
-                    "password": "pass123",
+                    "password": "pass12345",
                 },
             )
         self.assertEqual(self.atelier.total_users_count, 5)
@@ -1218,7 +1218,7 @@ class MultiUserTeamTests(TestCase):
         # Adding 5th staff member (6th user) is blocked
         resp_limit = self.client.post(
             reverse("atelier:team_member_add"),
-            {"full_name": "نفر ششم", "phone": "09121110009", "role": "cutter", "password": "pass123"},
+            {"full_name": "نفر ششم", "phone": "09121110009", "role": "cutter", "password": "pass12345"},
             follow=True,
         )
         self.assertEqual(AtelierMember.objects.count(), 4)
@@ -1228,7 +1228,7 @@ class MultiUserTeamTests(TestCase):
         self.client.logout()
         login_resp = self.client.post(
             reverse("atelier:login_submit"),
-            {"phone": "09121110001", "password": "pass123"},
+            {"phone": "09121110001", "password": "pass12345"},
         )
         self.assertEqual(login_resp.headers.get("HX-Redirect"), "/dashboard/")
 
