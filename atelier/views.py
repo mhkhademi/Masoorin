@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .ratelimit import check_rate_limit, format_wait_fa, get_client_ip, reset_rate_limit
+from .feature_pages import ALL_MARKETING_PAGES, COMPARE_PAGE, FEATURE_PAGES
 from .gateways import (
     SMS_PACKS,
     SUBSCRIPTION_PLANS,
@@ -39,6 +40,7 @@ from .models import (
     Measurement,
     OTPCode,
     Order,
+    PageVisitStat,
     PlatformSettings,
     PromoCode,
     SubscriptionPayment,
@@ -57,20 +59,76 @@ from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, 
 User = get_user_model()
 
 
-def _capture_acq_source(request):
-    raw = (
+_BOT_UA_MARKERS = ("bot", "spider", "crawl", "slurp", "headless", "lighthouse", "curl/", "python-requests")
+
+
+def _capture_acq_source(request, track_visit=False):
+    """Capture full UTM attribution, first landing page, and optional daily visit stat."""
+    raw_source = (
         request.GET.get("ref")
         or request.GET.get("utm_source")
         or request.GET.get("source")
         or ""
     ).strip()[:60]
-    if raw:
-        request.session["acq_source"] = raw
+    raw_medium = (request.GET.get("utm_medium") or "").strip()[:60]
+    raw_campaign = (request.GET.get("utm_campaign") or "").strip()[:80]
+    clean_path = (request.path or "/")[:120]
+
+    if raw_source:
+        request.session["acq_source"] = raw_source
+    if raw_medium:
+        request.session["utm_medium"] = raw_medium
+    if raw_campaign:
+        request.session["utm_campaign"] = raw_campaign
+    if not request.session.get("landing_page"):
+        request.session["landing_page"] = clean_path
+
+    if track_visit and request.method == "GET":
+        ua = (request.META.get("HTTP_USER_AGENT") or "").lower()
+        if not any(m in ua for m in _BOT_UA_MARKERS):
+            # Classify source cleanly without storing any PII
+            if raw_source:
+                src_label = raw_source
+            elif request.session.get("acq_source"):
+                src_label = request.session["acq_source"][:60]
+            else:
+                ref_hdr = (request.META.get("HTTP_REFERER") or "").strip()
+                if ref_hdr:
+                    ref_host = (urlparse(ref_hdr).hostname or "").lower()
+                    own_host = (request.get_host() or "").split(":")[0].lower()
+                    if ref_host and ref_host != own_host:
+                        if "google." in ref_host:
+                            src_label = "google"
+                        elif "bing." in ref_host:
+                            src_label = "bing"
+                        elif "instagram." in ref_host:
+                            src_label = "instagram"
+                        elif "t.me" in ref_host or "telegram" in ref_host:
+                            src_label = "telegram"
+                        elif "aparat." in ref_host:
+                            src_label = "aparat"
+                        else:
+                            src_label = ref_host[:60]
+                    else:
+                        src_label = "internal"
+                else:
+                    src_label = "direct"
+
+            if src_label != "internal":
+                today = timezone.localdate()
+                stat, created = PageVisitStat.objects.get_or_create(
+                    day=today,
+                    path=clean_path,
+                    source=src_label,
+                    defaults={"hits": 1},
+                )
+                if not created:
+                    PageVisitStat.objects.filter(pk=stat.pk).update(hits=F("hits") + 1)
 
 
 def landing(request):
     """Render the public landing page for Masoorin."""
-    _capture_acq_source(request)
+    _capture_acq_source(request, track_visit=True)
     plans = get_subscription_plans()
     return render(
         request,
@@ -83,8 +141,28 @@ def landing(request):
     )
 
 
+def feature_page(request, slug):
+    """Render an SEO-optimized feature landing page."""
+    from django.http import Http404
+
+    page = FEATURE_PAGES.get(slug)
+    if not page:
+        raise Http404("صفحه مورد نظر یافت نشد.")
+    _capture_acq_source(request, track_visit=True)
+    related = [ALL_MARKETING_PAGES[s] for s in page["related_slugs"] if s in ALL_MARKETING_PAGES]
+    return render(request, "atelier/feature_page.html", {"page": page, "related_pages": related})
+
+
+def compare_notebook_page(request):
+    """Render the dedicated comparison page (notebook & WhatsApp vs Masoorin)."""
+    _capture_acq_source(request, track_visit=True)
+    related = [ALL_MARKETING_PAGES[s] for s in COMPARE_PAGE["related_slugs"] if s in ALL_MARKETING_PAGES]
+    return render(request, "atelier/feature_page.html", {"page": COMPARE_PAGE, "related_pages": related})
+
+
 def privacy_policy(request):
     """Render the dedicated privacy, data security, and terms of service page."""
+    _capture_acq_source(request, track_visit=True)
     return render(request, "atelier/privacy.html")
 
 
@@ -150,6 +228,10 @@ def llms_txt(request):
         "",
         "## لینک‌های مهم",
         f"- [صفحه اصلی و معرفی ماسورین]({base}/)",
+        f"- [دفترچه دیجیتال اندازه‌های خیاطی]({base}/features/measurements/)",
+        f"- [تقویم هوشمند نوبت پرو و تحویل]({base}/features/fitting-calendar/)",
+        f"- [پیامک خودکار و کوک‌نما]({base}/features/sms-tracking/)",
+        f"- [مقایسه دفترچه کاغذی در برابر ماسورین]({base}/compare/notebook-vs-masoorin/)",
         f"- [شروع ۱۴ روز تست رایگان]({base}/register/)",
         f"- [قوانین، امنیت اطلاعات و حریم خصوصی]({base}/privacy/)",
         f"- [نقشه سایت XML]({base}/sitemap.xml)",
@@ -162,6 +244,10 @@ def sitemap_xml(request):
     today = timezone.localdate().isoformat()
     urls = [
         (request.build_absolute_uri(reverse("atelier:landing")), today, "weekly", "1.0"),
+        (request.build_absolute_uri(reverse("atelier:feature_measurements")), today, "monthly", "0.9"),
+        (request.build_absolute_uri(reverse("atelier:feature_fitting_calendar")), today, "monthly", "0.9"),
+        (request.build_absolute_uri(reverse("atelier:feature_sms_tracking")), today, "monthly", "0.9"),
+        (request.build_absolute_uri(reverse("atelier:compare_notebook")), today, "monthly", "0.8"),
         (request.build_absolute_uri(reverse("atelier:register")), today, "monthly", "0.8"),
         (request.build_absolute_uri(reverse("atelier:privacy")), today, "monthly", "0.6"),
     ]
@@ -406,6 +492,9 @@ def request_consultation(request):
     ConsultationRequest.objects.create(
         phone=phone,
         acquisition_source=request.session.get("acq_source", ""),
+        utm_medium=request.session.get("utm_medium", ""),
+        utm_campaign=request.session.get("utm_campaign", ""),
+        landing_page=request.session.get("landing_page", ""),
     )
     return HttpResponse(
         '<div class="consult-msg consult-success">شماره شما ثبت شد. همکاران ما در اسرع وقت با شما تماس می‌گیرند.</div>'
@@ -414,10 +503,10 @@ def request_consultation(request):
 
 def auth_page(request, default_tab="login"):
     """Render unified Login, Register, and Forgot Password page."""
-    _capture_acq_source(request)
+    tab = request.GET.get("tab", default_tab)
+    _capture_acq_source(request, track_visit=(tab == "register"))
     if request.user.is_authenticated:
         return redirect("atelier:dashboard")
-    tab = request.GET.get("tab", default_tab)
     if tab not in ("login", "register", "forgot"):
         tab = "login"
     return render(
@@ -585,6 +674,9 @@ def register_verify_otp(request):
             phone=phone,
             province=pending.get("province", ""),
             acquisition_source=acq_source,
+            utm_medium=request.session.get("utm_medium", ""),
+            utm_campaign=request.session.get("utm_campaign", ""),
+            landing_page=request.session.get("landing_page", ""),
             referred_by=referrer,
         )
 

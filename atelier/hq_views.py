@@ -35,6 +35,7 @@ from .models import (
     MarketingContactList,
     OTPCode,
     Order,
+    PageVisitStat,
     PlatformSettings,
     PromoCode,
     RoadmapItemStatus,
@@ -859,6 +860,87 @@ def _build_seo_context(request):
 
     reports = list_available_reports()
 
+    # Traffic, Landing Pages & UTM Attribution (today, yesterday, daily, monthly)
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    since_30 = today - timedelta(days=29)
+    since_14 = today - timedelta(days=13)
+    all_visits_qs = PageVisitStat.objects.all()
+    visits_qs = all_visits_qs.filter(day__gte=since_30)
+    total_visits_30d = visits_qs.aggregate(total=Sum("hits"))["total"] or 0
+    visits_today = all_visits_qs.filter(day=today).aggregate(total=Sum("hits"))["total"] or 0
+    visits_yesterday = all_visits_qs.filter(day=yesterday).aggregate(total=Sum("hits"))["total"] or 0
+    visits_all_time = all_visits_qs.aggregate(total=Sum("hits"))["total"] or 0
+
+    daily_raw = list(
+        all_visits_qs.filter(day__gte=since_14)
+        .values("day")
+        .annotate(hits=Sum("hits"))
+        .order_by("-day")
+    )
+    daily_visits_rows = []
+    max_daily = max((r["hits"] for r in daily_raw), default=0)
+    for r in daily_raw:
+        jy, jm, jd = gregorian_to_jalali(r["day"].year, r["day"].month, r["day"].day)
+        daily_visits_rows.append({
+            "label": f"{jd} {_JALALI_MONTHS[jm]} {jy}",
+            "is_today": r["day"] == today,
+            "hits": r["hits"],
+            "pct": int(round((r["hits"] / max_daily) * 100)) if max_daily else 0,
+        })
+
+    # Monthly Jalali rollup (tiny — max a few hundred rows)
+    monthly_map = {}
+    for r in all_visits_qs.values("day").annotate(hits=Sum("hits")):
+        jy, jm, _ = gregorian_to_jalali(r["day"].year, r["day"].month, r["day"].day)
+        key = (jy, jm)
+        monthly_map[key] = monthly_map.get(key, 0) + (r["hits"] or 0)
+    monthly_visits_rows = [
+        {"label": f"{_JALALI_MONTHS[jm]} {jy}", "hits": hits}
+        for (jy, jm), hits in sorted(monthly_map.items(), reverse=True)[:12]
+    ]
+
+    page_visits_rows = list(
+        visits_qs.values("path").annotate(hits=Sum("hits")).order_by("-hits")[:15]
+    )
+    consult_by_lp = {
+        r["landing_page"]: r["cnt"]
+        for r in ConsultationRequest.objects.exclude(landing_page="").values("landing_page").annotate(cnt=Count("id"))
+    }
+    atelier_by_lp = {
+        r["landing_page"]: r["cnt"]
+        for r in Atelier.objects.exclude(landing_page="").values("landing_page").annotate(cnt=Count("id"))
+    }
+    for row in page_visits_rows:
+        p = row["path"]
+        row["consults"] = consult_by_lp.get(p, 0)
+        row["signups"] = atelier_by_lp.get(p, 0)
+        row["share_pct"] = int(round((row["hits"] / total_visits_30d) * 100)) if total_visits_30d else 0
+
+    source_visits_rows = list(
+        visits_qs.values("source").annotate(hits=Sum("hits")).order_by("-hits")[:12]
+    )
+    consult_by_src = {
+        (r["acquisition_source"] or "direct"): r["cnt"]
+        for r in ConsultationRequest.objects.values("acquisition_source").annotate(cnt=Count("id"))
+    }
+    atelier_by_src = {
+        (r["acquisition_source"] or "direct"): r["cnt"]
+        for r in Atelier.objects.values("acquisition_source").annotate(cnt=Count("id"))
+    }
+    for row in source_visits_rows:
+        s = row["source"] or "direct"
+        row["consults"] = consult_by_src.get(s, 0)
+        row["signups"] = atelier_by_src.get(s, 0)
+        row["share_pct"] = int(round((row["hits"] / total_visits_30d) * 100)) if total_visits_30d else 0
+
+    campaign_rows = list(
+        Atelier.objects.exclude(utm_campaign="")
+        .values("acquisition_source", "utm_medium", "utm_campaign")
+        .annotate(signups=Count("id"))
+        .order_by("-signups")[:10]
+    )
+
     score_cards = []
     if latest:
         def _tone(val):
@@ -887,6 +969,15 @@ def _build_seo_context(request):
         "seo_actions_critical": actions_critical,
         "seo_actions_high": actions_high,
         "seo_reports": reports,
+        "seo_visits_30d": total_visits_30d,
+        "seo_visits_today": visits_today,
+        "seo_visits_yesterday": visits_yesterday,
+        "seo_visits_all_time": visits_all_time,
+        "seo_daily_visits": daily_visits_rows,
+        "seo_monthly_visits": monthly_visits_rows,
+        "seo_page_visits": page_visits_rows,
+        "seo_source_visits": source_visits_rows,
+        "seo_campaigns": campaign_rows,
         "seo_active_subtab": (request.GET.get("sub") or "overview").strip(),
     }
 

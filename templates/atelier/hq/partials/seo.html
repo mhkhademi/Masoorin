@@ -81,6 +81,10 @@
         چک‌لیست اقدامات
         <span class="hq-seo-count">{{ seo_actions_open }}</span>
     </button>
+    <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'traffic' %}active{% endif %}" onclick="switchSeoSubtab('traffic', this)">
+        ورودی و UTM
+        <span class="hq-seo-count">{{ seo_visits_30d }}</span>
+    </button>
     <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'assets' %}active{% endif %}" onclick="switchSeoSubtab('assets', this)">سرعت و دارایی‌ها</button>
     <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'history' %}active{% endif %}" onclick="switchSeoSubtab('history', this)">تاریخچه اسکن‌ها</button>
     <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'reports' %}active{% endif %}" onclick="switchSeoSubtab('reports', this)">گزارش‌های اسکیل‌ها</button>
@@ -277,6 +281,187 @@
             <div class="hq-seo-muted-empty">فعلاً اقدامی ثبت نشده است. با اجرای اولین اسکن زنده، چک‌لیست خودکار پر می‌شود.</div>
             {% endfor %}
         </div>
+    </section>
+</div>
+
+<!-- SUBTAB: Traffic & UTM -->
+<div class="hq-seo-pane {% if seo_active_subtab == 'traffic' %}is-active{% endif %}" data-seo-pane="traffic">
+    <div class="hq-seo-kpi-grid" style="margin-bottom:16px;">
+        <div class="hq-seo-kpi-card is-ok">
+            <div class="hq-seo-kpi-top">
+                <span class="hq-seo-kpi-label">بازدید امروز</span>
+                <span class="hq-seo-kpi-weight">امروز</span>
+            </div>
+            <div class="hq-seo-kpi-val">{{ seo_visits_today }}</div>
+        </div>
+        <div class="hq-seo-kpi-card is-warn">
+            <div class="hq-seo-kpi-top">
+                <span class="hq-seo-kpi-label">بازدید دیروز</span>
+                <span class="hq-seo-kpi-weight">روز قبل</span>
+            </div>
+            <div class="hq-seo-kpi-val">{{ seo_visits_yesterday }}</div>
+        </div>
+        <div class="hq-seo-kpi-card is-ok">
+            <div class="hq-seo-kpi-top">
+                <span class="hq-seo-kpi-label">۳۰ روز گذشته</span>
+                <span class="hq-seo-kpi-weight">ماهانه</span>
+            </div>
+            <div class="hq-seo-kpi-val">{{ seo_visits_30d }}</div>
+        </div>
+        <div class="hq-seo-kpi-card is-warn">
+            <div class="hq-seo-kpi-top">
+                <span class="hq-seo-kpi-label">کل بازدیدها</span>
+                <span class="hq-seo-kpi-weight">از ابتدا</span>
+            </div>
+            <div class="hq-seo-kpi-val">{{ seo_visits_all_time }}</div>
+        </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px;">
+        <section class="hq-panel">
+            <div class="hq-seo-pane-head">
+                <div>
+                    <h2 class="hq-panel-title" style="margin:0;">بازدید روزانه (۱۴ روز اخیر)</h2>
+                    <p class="hq-seo-pane-sub">آمار سبک و تجمعی بدون ذخیره IP یا اطلاعات شخصی.</p>
+                </div>
+            </div>
+            {% if seo_daily_visits %}
+            <div class="hq-table-wrap">
+                <table class="hq-table" style="min-width:260px;">
+                    <thead>
+                        <tr>
+                            <th>تاریخ</th>
+                            <th class="is-num">بازدید</th>
+                            <th style="width:38%;">نمودار</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in seo_daily_visits %}
+                        <tr>
+                            <td style="white-space:nowrap;">
+                                {{ d.label }}
+                                {% if d.is_today %}<span class="hq-seo-chip is-ok" style="margin-right:4px;">امروز</span>{% endif %}
+                            </td>
+                            <td class="is-num"><strong>{{ d.hits }}</strong></td>
+                            <td>
+                                <div class="hq-seo-bar">
+                                    <div class="hq-seo-bar-fill is-ok" style="width: {{ d.pct }}%;"></div>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="hq-seo-muted-empty">هنوز بازدید روزانه‌ای ثبت نشده است.</div>
+            {% endif %}
+        </section>
+
+        <section class="hq-panel">
+            <div class="hq-seo-pane-head">
+                <div>
+                    <h2 class="hq-panel-title" style="margin:0;">بازدید ماهانه (۱۲ ماه اخیر)</h2>
+                    <p class="hq-seo-pane-sub">مقایسه رشد بازدید سایت در ماه‌های گذشته.</p>
+                </div>
+            </div>
+            {% if seo_monthly_visits %}
+            <div class="hq-table-wrap">
+                <table class="hq-table" style="min-width:240px;">
+                    <thead>
+                        <tr>
+                            <th>ماه</th>
+                            <th class="is-num">مجموع بازدید</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in seo_monthly_visits %}
+                        <tr>
+                            <td>{{ m.label }}</td>
+                            <td class="is-num"><strong>{{ m.hits }}</strong></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="hq-seo-muted-empty">هنوز بازدید ماهانه‌ای ثبت نشده است.</div>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="hq-panel">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">آمار ورودی صفحات عمومی (۳۰ روز گذشته)</h2>
+                <p class="hq-seo-pane-sub">ثبت‌شده مستقیم روی سرور (بدون نیاز به کوکی، بدون مسدود شدن با AdBlocker) — مجموع بازدیدها: <strong>{{ seo_visits_30d }}</strong></p>
+            </div>
+        </div>
+        {% if seo_page_visits %}
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead>
+                    <tr>
+                        <th>مسیر صفحه</th>
+                        <th class="is-num">بازدید (۳۰ روز)</th>
+                        <th class="is-num">سهم ورودی</th>
+                        <th class="is-num">درخواست مشاوره</th>
+                        <th class="is-num">ثبت‌نام مزون</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in seo_page_visits %}
+                    <tr>
+                        <td><code dir="ltr" class="hq-seo-path">{{ row.path }}</code></td>
+                        <td class="is-num"><strong>{{ row.hits }}</strong></td>
+                        <td class="is-num"><span class="hq-seo-chip is-neutral">{{ row.share_pct }}٪</span></td>
+                        <td class="is-num">{{ row.consults }}</td>
+                        <td class="is-num"><span class="hq-seo-chip {% if row.signups %}is-ok{% else %}is-neutral{% endif %}">{{ row.signups }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="hq-seo-muted-empty">هنوز بازدیدی ثبت نشده است. با اولین بازدید کاربران واقعی از صفحات عمومی، آمار این جدول خودکار پر می‌شود.</div>
+        {% endif %}
+    </section>
+
+    <section class="hq-panel" style="margin-top:16px;">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">تفکیک منابع ورودی و UTM</h2>
+                <p class="hq-seo-pane-sub">پشتیبانی خودکار از <code>utm_source</code>، <code>utm_medium</code>، <code>utm_campaign</code>، <code>ref</code> و تشخیص گوگل/اینستاگرام/تلگرام.</p>
+            </div>
+        </div>
+        {% if seo_source_visits %}
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead>
+                    <tr>
+                        <th>منبع (source)</th>
+                        <th class="is-num">بازدید (۳۰ روز)</th>
+                        <th class="is-num">سهم</th>
+                        <th class="is-num">مشاوره</th>
+                        <th class="is-num">ثبت‌نام</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in seo_source_visits %}
+                    <tr>
+                        <td><code dir="ltr" class="hq-seo-path">{{ row.source }}</code></td>
+                        <td class="is-num"><strong>{{ row.hits }}</strong></td>
+                        <td class="is-num"><span class="hq-seo-chip is-neutral">{{ row.share_pct }}٪</span></td>
+                        <td class="is-num">{{ row.consults }}</td>
+                        <td class="is-num"><span class="hq-seo-chip {% if row.signups %}is-ok{% else %}is-neutral{% endif %}">{{ row.signups }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="hq-seo-muted-empty">هنوز منبع ورودی ثبت نشده است.</div>
+        {% endif %}
     </section>
 </div>
 

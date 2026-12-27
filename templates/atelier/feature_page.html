@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block meta_description %}{{ page.meta_description }}{% endblock %}
+{% block og_title %}{{ page.title }}{% endblock %}
+{% block og_description %}{{ page.meta_description }}{% endblock %}
+{% block twitter_title %}{{ page.title }}{% endblock %}
+{% block twitter_description %}{{ page.meta_description }}{% endblock %}
+{% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}{{ page.path }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/landing.css' %}">
+<link rel="stylesheet" href="{% static 'css/feature_page.css' %}">
+{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "ماسورین",
+          "item": "{{ request.scheme }}://{{ request.get_host }}/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "{{ page.eyebrow }}",
+          "item": "{{ request.scheme }}://{{ request.get_host }}{{ page.path }}"
+        }
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "ماسورین — {{ page.eyebrow }}",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web, Android, iOS",
+      "inLanguage": "fa-IR",
+      "url": "{{ request.scheme }}://{{ request.get_host }}{{ page.path }}",
+      "description": "{{ page.meta_description }}",
+      "image": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.jpg' %}"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {% for f in page.faqs %}
+        {
+          "@type": "Question",
+          "name": "{{ f.q|escapejs }}",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "{{ f.a|escapejs }}"
+          }
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block full_content %}
+<main class="fp-shell">
+    <nav class="fp-breadcrumb" aria-label="مسیر صفحه">
+        <a href="{% url 'atelier:landing' %}">صفحه اصلی ماسورین</a>
+        <span aria-hidden="true">/</span>
+        <span>{{ page.eyebrow }}</span>
+    </nav>
+
+    <section class="fp-hero">
+        <div class="fp-hero-copy">
+            <div class="hero-pill">
+                <span class="hero-pill-dot"></span>
+                <span>{{ page.eyebrow }}</span>
+            </div>
+            <h1>
+                {{ page.h1 }}
+                <span>{{ page.h1_accent }}</span>
+            </h1>
+            <p class="fp-hero-desc">{{ page.hero_desc }}</p>
+            <div class="hero-ctas">
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز تست رایگان</a>
+                <a href="{% url 'atelier:landing' %}#pricing" class="btn btn-outline">مشاهده تعرفه‌ها</a>
+            </div>
+            <div class="fp-trust-row">
+                {% for note in page.hero_notes %}
+                <span class="fp-trust-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <span>{{ note }}</span>
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="fp-preview-card">
+            {% if page.preview_kind == 'measurements' %}
+            <div class="fp-preview-head">
+                <span class="fp-preview-title">سارا رضایی · مانتو کتی</span>
+                <span class="fp-preview-badge">ذخیره‌شده</span>
+            </div>
+            <div class="fp-measure-grid">
+                <div class="fp-measure-cell"><span>دور سینه</span><strong>۹۲</strong></div>
+                <div class="fp-measure-cell"><span>دور کمر</span><strong>۶۸</strong></div>
+                <div class="fp-measure-cell"><span>دور باسن</span><strong>۹۸</strong></div>
+                <div class="fp-measure-cell"><span>سرشانه</span><strong>۳۹</strong></div>
+                <div class="fp-measure-cell"><span>قد آستین</span><strong>۵۸</strong></div>
+                <div class="fp-measure-cell"><span>قد لباس</span><strong>۱۱۵</strong></div>
+            </div>
+            <div class="fp-preview-note">
+                یادداشت الگو: یقه آرشال ظریف، آستر حریر هم‌رنگ پارچه · عکس مدل و پارچه ضمیمه سفارش شده است.
+            </div>
+            {% elif page.preview_kind == 'calendar' %}
+            <div class="fp-preview-head">
+                <span class="fp-preview-title">برنامه پرو و تحویل این هفته</span>
+                <span class="fp-preview-badge">۳ نوبت فعال</span>
+            </div>
+            <div class="fp-cal-list">
+                <div class="fp-cal-row">
+                    <div><strong>امروز · ساعت ۱۶:۰۰</strong><small>خانم سعیدی — مانتو مجلسی</small></div>
+                    <span class="fp-cal-tag is-fit">پرو اول</span>
+                </div>
+                <div class="fp-cal-row">
+                    <div><strong>فردا · ساعت ۱۱:۳۰</strong><small>خانم احمدی — پیراهن شب</small></div>
+                    <span class="fp-cal-tag is-fit">پرو نهایی</span>
+                </div>
+                <div class="fp-cal-row">
+                    <div><strong>پنج‌شنبه · آماده تحویل</strong><small>خانم کریمی — کت‌وشلوار</small></div>
+                    <span class="fp-cal-tag is-del">تحویل</span>
+                </div>
+            </div>
+            {% elif page.preview_kind == 'kooknama' %}
+            <div class="fp-preview-phone">
+                <picture>
+                    <source srcset="{% static 'images/preview-vip-mobile.webp' %}" type="image/webp">
+                    <img src="{% static 'images/preview-vip-mobile.png' %}" alt="نمای واقعی کوک‌نما، پیگیری آنلاین سفارش مشتری در ماسورین" width="390" height="844">
+                </picture>
+            </div>
+            {% else %}
+            <div class="fp-compare-mini">
+                <div class="fp-compare-mini-col is-old">
+                    <h3>دفترچه و واتساپ</h3>
+                    <ul>
+                        <li>گم شدن برگه اندازه</li>
+                        <li>تماس‌های پیگیری تکراری</li>
+                        <li>فراموشی نوبت پرو</li>
+                        <li>ریسک گم شدن گوشی</li>
+                    </ul>
+                </div>
+                <div class="fp-compare-mini-col is-new">
+                    <h3>سیستم ماسورین</h3>
+                    <ul>
+                        <li>جستجوی ۲ ثانیه‌ای</li>
+                        <li>پیگیری آنلاین در کوک‌نما</li>
+                        <li>یادآوری پیامکی خودکار</li>
+                        <li>ذخیره ابری امن</li>
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="fp-section">
+        <div class="fp-section-head">
+            <span class="section-kicker">درد واقعی کارگاه</span>
+            <h2>{{ page.pain_title }}</h2>
+        </div>
+        <div class="fp-grid-3">
+            {% for item in page.pains %}
+            <article class="fp-card is-pain">
+                <h3>{{ item.title }}</h3>
+                <p>{{ item.desc }}</p>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="fp-section">
+        <div class="fp-section-head">
+            <span class="section-kicker">راه‌حل ماسورین</span>
+            <h2>{{ page.benefits_title }}</h2>
+        </div>
+        <div class="fp-grid-3">
+            {% for b in page.benefits %}
+            <article class="fp-card">
+                <span class="fp-card-tag">{{ b.tag }}</span>
+                <h3>{{ b.title }}</h3>
+                <p>{{ b.desc }}</p>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="fp-section">
+        <div class="fp-section-head">
+            <span class="section-kicker">نحوه کار در ۳ قدم</span>
+            <h2>همین امروز ساده و بدون آموزش طولانی شروع کنید</h2>
+        </div>
+        <div class="stitch-timeline">
+            <div class="stitch-timeline-line" aria-hidden="true"></div>
+            {% for s in page.steps %}
+            <div class="timeline-step">
+                <div class="timeline-node">{{ s.num }}</div>
+                <div class="timeline-body">
+                    <h3>{{ s.title }}</h3>
+                    <p>{{ s.desc }}</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="fp-section">
+        <div class="fp-section-head">
+            <span class="section-kicker">مقایسه شفاف</span>
+            <h2>روش سنتی در برابر ماسورین</h2>
+        </div>
+        <div class="fp-table-wrap">
+            <table class="fp-table">
+                <thead>
+                    <tr>
+                        <th>موضوع</th>
+                        <th>دفترچه کاغذی و واتساپ</th>
+                        <th class="is-masoorin">با ماسورین</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for label, old_val, new_val in page.compare_rows %}
+                    <tr>
+                        <td><strong>{{ label }}</strong></td>
+                        <td class="is-old">{{ old_val }}</td>
+                        <td class="is-new">{{ new_val }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="fp-section" id="faq">
+        <div class="faq-layout">
+            <div class="faq-intro">
+                <span class="section-kicker">سوالات متداول</span>
+                <h2>سوالات پرتکرار درباره {{ page.eyebrow }}</h2>
+                <p>اگه هنوز سوالی دارید، می‌تونید ۱۴ روز رایگان امتحان کنید یا شماره بذارید تا باهاتون تماس بگیریم.</p>
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز رایگان</a>
+            </div>
+            <div class="faq-list">
+                {% for f in page.faqs %}
+                <div class="faq-item {% if forloop.first %}open{% endif %}">
+                    <button type="button" class="faq-btn" onclick="this.closest('.faq-item').classList.toggle('open')">
+                        <span>{{ f.q }}</span>
+                        <span class="faq-chevron"></span>
+                    </button>
+                    <div class="faq-body">
+                        <div class="faq-body-inner">
+                            <p>{{ f.a }}</p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="fp-section">
+        <div class="fp-section-head">
+            <span class="section-kicker">بیشتر ببینید</span>
+            <h2>سایر امکانات و مقایسه‌های ماسورین</h2>
+        </div>
+        <div class="fp-related-grid">
+            {% for rel in related_pages %}
+            <a href="{{ rel.path }}" class="fp-related-card">
+                <span class="fp-related-kicker">{{ rel.eyebrow }}</span>
+                <div class="fp-related-title">{{ rel.h1 }}</div>
+                <span class="fp-related-more">مشاهده صفحه ←</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="final-cta-section">
+        <div class="final-cta-card">
+            <span class="final-cta-badge">تست رایگان در مزون شما</span>
+            <h2>۱۴ روز رایگان با سفارش‌های واقعی خودتون امتحان کنید</h2>
+            <p>توی کمتر از نیم دقیقه حساب مزون رو بسازید؛ بدون نیاز به کارت بانکی و بدون هیچ تعهدی.</p>
+            <div class="hero-ctas" style="justify-content:center;margin-top:16px;">
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">ساخت حساب رایگان مزون</a>
+                <a href="{% url 'atelier:landing' %}#consultation" class="btn btn-outline">درخواست مشاوره تلفنی</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+{% include "atelier/partials/site_footer.html" %}
+{% endblock %}

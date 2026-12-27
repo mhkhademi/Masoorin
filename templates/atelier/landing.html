@@ -237,6 +237,7 @@
             <div class="bento-copy">
                 <h3>پرونده دیجیتال اندازه‌ها</h3>
                 <p>با جستجوی نام یا شماره موبایل مشتری، کل اندازه‌ها و یادداشت‌های الگو در ۲ ثانیه باز می‌شه.</p>
+                <a href="{% url 'atelier:feature_measurements' %}" class="bento-link" style="display:inline-flex;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold);text-decoration:none;">آشنایی کامل با پرونده اندازه‌ها ←</a>
             </div>
         </article>
 
@@ -258,6 +259,7 @@
             <div class="bento-copy">
                 <h3>برنامه هوشمند پرو و تحویل</h3>
                 <p>هر روز صبح دقیقاً می‌بینید کدوم مشتری چه ساعتی نوبت پرو داره و چه لباس‌هایی موعد تحویلشونه.</p>
+                <a href="{% url 'atelier:feature_fitting_calendar' %}" class="bento-link" style="display:inline-flex;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold);text-decoration:none;">آشنایی کامل با تقویم پرو ←</a>
             </div>
         </article>
 
@@ -274,6 +276,7 @@
             <div class="bento-copy">
                 <h3>پیامک خودکار به مشتری</h3>
                 <p>قبل از وقت پرو یا وقتی لباس آماده می‌شه، یه پیامک شیک با نام مزون خودتون برای مشتری ارسال می‌شه.</p>
+                <a href="{% url 'atelier:feature_sms_tracking' %}" class="bento-link" style="display:inline-flex;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold);text-decoration:none;">آشنایی با پیامک و کوک‌نما ←</a>
             </div>
         </article>
     </div>
@@ -356,6 +359,9 @@
                 <li><svg class="icon-check-gold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>تجربه لوکس و حرفه‌ای که مشتری رو به مشتری دائمی تبدیل می‌کنه</span></li>
             </ul>
         </div>
+    </div>
+    <div style="text-align:center;margin-top:20px;">
+        <a href="{% url 'atelier:compare_notebook' %}" class="btn btn-outline">مشاهده مقایسه کامل دفترچه کاغذی در برابر ماسورین ←</a>
     </div>
 </section>
 

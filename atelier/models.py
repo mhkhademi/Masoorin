@@ -119,6 +119,15 @@ class Atelier(models.Model):
     acquisition_source = models.CharField(
         max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
     )
+    utm_medium = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="رسانه (utm_medium)"
+    )
+    utm_campaign = models.CharField(
+        max_length=80, blank=True, default="", verbose_name="کمپین (utm_campaign)"
+    )
+    landing_page = models.CharField(
+        max_length=120, blank=True, default="", verbose_name="صفحه ورودی اول"
+    )
     referred_by = models.ForeignKey(
         "self",
         null=True,
@@ -528,6 +537,15 @@ class ConsultationRequest(models.Model):
     phone = models.CharField(max_length=15, verbose_name="شماره موبایل")
     acquisition_source = models.CharField(
         max_length=60, blank=True, default="", verbose_name="منبع جذب / کمپین"
+    )
+    utm_medium = models.CharField(
+        max_length=60, blank=True, default="", verbose_name="رسانه (utm_medium)"
+    )
+    utm_campaign = models.CharField(
+        max_length=80, blank=True, default="", verbose_name="کمپین (utm_campaign)"
+    )
+    landing_page = models.CharField(
+        max_length=120, blank=True, default="", verbose_name="صفحه ورودی اول"
     )
     is_contacted = models.BooleanField(default=False, verbose_name="تماس گرفته شد")
     admin_notes = models.CharField(
@@ -1271,3 +1289,21 @@ class SeoActionItem(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.severity}] {self.title}"
+
+
+class PageVisitStat(models.Model):
+    """Privacy-friendly daily aggregated visit counter per public page and source."""
+
+    day = models.DateField(db_index=True, verbose_name="تاریخ")
+    path = models.CharField(max_length=120, db_index=True, verbose_name="مسیر صفحه")
+    source = models.CharField(max_length=60, blank=True, default="direct", verbose_name="منبع")
+    hits = models.PositiveIntegerField(default=0, verbose_name="تعداد بازدید")
+
+    class Meta:
+        verbose_name = "آمار بازدید صفحه"
+        verbose_name_plural = "آمار بازدید صفحات"
+        unique_together = (("day", "path", "source"),)
+        ordering = ["-day", "-hits"]
+
+    def __str__(self) -> str:
+        return f"{self.day} {self.path} ({self.source}): {self.hits}"
