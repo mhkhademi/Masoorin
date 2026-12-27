@@ -171,7 +171,11 @@ if _HAS_WHITENOISE:
             'BACKEND': 'django.core.files.storage.FileSystemStorage',
         },
         'staticfiles': {
-            'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+            'BACKEND': (
+                'whitenoise.storage.CompressedManifestStaticFilesStorage'
+                if not DEBUG
+                else 'whitenoise.storage.CompressedStaticFilesStorage'
+            ),
         },
     }
     WHITENOISE_MAX_AGE = 60 * 60 * 24 * 30  # 30 days browser cache

@@ -1,0 +1,437 @@
+{% load jalali_tags %}
+<section class="hq-hero hq-seo-hero">
+    <div>
+        <div class="hq-hero-kicker">SEO &amp; GEO COMMAND CENTER</div>
+        <h1 class="hq-hero-title">مرکز فرماندهی سئو و رشد ماسورین</h1>
+        <div class="hq-hero-sub">
+            پایش زنده صفحات عمومی، خزنده‌های هوش مصنوعی (<code>llms.txt</code> و <code>robots.txt</code>)، ساختار Schema، حجم دارایی‌ها و چک‌لیست اجرایی رشد.
+            {% if seo_latest %}
+            <span class="hq-seo-last-scan">آخرین اسکن: {{ seo_latest.created_at|to_jalali }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="hq-seo-hero-actions">
+        {% if seo_latest %}
+        <div class="hq-seo-score-orb {% if seo_latest.overall_score >= 80 %}is-ok{% elif seo_latest.overall_score >= 55 %}is-warn{% else %}is-bad{% endif %}">
+            <span class="hq-seo-score-num">{{ seo_latest.overall_score }}</span>
+            <span class="hq-seo-score-den">از ۱۰۰</span>
+            {% if seo_delta != None %}
+            <span class="hq-seo-delta {% if seo_delta > 0 %}is-up{% elif seo_delta < 0 %}is-down{% endif %}">
+                {% if seo_delta > 0 %}+{{ seo_delta }}{% else %}{{ seo_delta }}{% endif %}
+            </span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <button type="button"
+                class="btn btn-gold hq-seo-scan-btn"
+                hx-post="{% url 'atelier:hq_seo_run_scan' %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#hq-stage"
+                hx-swap="innerHTML"
+                hx-indicator="#seo-scan-spinner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <span>اجرای اسکن زنده</span>
+            <span id="seo-scan-spinner" class="htmx-indicator hq-seo-spin">…</span>
+        </button>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+{% if seo_latest %}
+<div class="hq-seo-kpi-grid">
+    {% for card in seo_score_cards %}
+    <div class="hq-seo-kpi-card is-{{ card.tone }}">
+        <div class="hq-seo-kpi-top">
+            <span class="hq-seo-kpi-label">{{ card.label }}</span>
+            <span class="hq-seo-kpi-weight">وزن {{ card.weight }}</span>
+        </div>
+        <div class="hq-seo-kpi-val">{{ card.score }}<span>/۱۰۰</span></div>
+        <div class="hq-seo-bar">
+            <div class="hq-seo-bar-fill is-{{ card.tone }}" style="width: {{ card.score }}%;"></div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="hq-seo-summary-strip">
+    <div class="hq-seo-pill is-ok">قبول‌شده: <strong>{{ seo_latest.pass_count }}</strong></div>
+    <div class="hq-seo-pill is-critical">بحرانی: <strong>{{ seo_latest.critical_count }}</strong></div>
+    <div class="hq-seo-pill is-high">اولویت بالا: <strong>{{ seo_latest.high_count }}</strong></div>
+    <div class="hq-seo-pill is-medium">متوسط: <strong>{{ seo_latest.medium_count }}</strong></div>
+    <div class="hq-seo-pill">صفحات بررسی‌شده: <strong>{{ seo_latest.pages_checked }}</strong></div>
+</div>
+{% else %}
+<section class="hq-panel hq-seo-empty">
+    <h3>هنوز هیچ اسکن زنده‌ای ثبت نشده است</h3>
+    <p>روی دکمه «اجرای اسکن زنده» کلیک کنید تا تمام صفحات عمومی، <code>robots.txt</code>، <code>llms.txt</code>، <code>sitemap.xml</code>، Schema و حجم تصاویر ماسورین بررسی و امتیازدهی شوند.</p>
+</section>
+{% endif %}
+
+<div class="hq-seo-subtabs" role="tablist" aria-label="زیربخش‌های سئو">
+    <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'overview' %}active{% endif %}" onclick="switchSeoSubtab('overview', this)">بررسی صفحات</button>
+    <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'actions' %}active{% endif %}" onclick="switchSeoSubtab('actions', this)">
+        چک‌لیست اقدامات
+        <span class="hq-seo-count">{{ seo_actions_open }}</span>
+    </button>
+    <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'assets' %}active{% endif %}" onclick="switchSeoSubtab('assets', this)">سرعت و دارایی‌ها</button>
+    <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'history' %}active{% endif %}" onclick="switchSeoSubtab('history', this)">تاریخچه اسکن‌ها</button>
+    <button type="button" class="hq-seo-subtab {% if seo_active_subtab == 'reports' %}active{% endif %}" onclick="switchSeoSubtab('reports', this)">گزارش‌های اسکیل‌ها</button>
+</div>
+
+<!-- SUBTAB 1: Pages -->
+<div class="hq-seo-pane {% if seo_active_subtab == 'overview' %}is-active{% endif %}" data-seo-pane="overview">
+    <section class="hq-panel">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">وضعیت فنی و آن‌پیج صفحات عمومی</h2>
+                <p class="hq-seo-pane-sub">هر ردیف نتیجه تحلیل مستقیم HTML خروجی سرور ماسورین در آخرین اسکن است.</p>
+            </div>
+        </div>
+
+        {% if seo_latest and seo_latest.pages_json %}
+        <div class="hq-table-wrap">
+            <table class="hq-table hq-seo-table">
+                <thead>
+                    <tr>
+                        <th>صفحه</th>
+                        <th>کد</th>
+                        <th>Title / Meta</th>
+                        <th>Robots / Canonical</th>
+                        <th>H1 / تصاویر</th>
+                        <th>Schema</th>
+                        <th>وضعیت</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in seo_latest.pages_json %}
+                    <tr>
+                        <td>
+                            <div class="hq-seo-page-label">{{ p.label }}</div>
+                            <code dir="ltr" class="hq-seo-path">{{ p.path }}</code>
+                        </td>
+                        <td><span class="hq-seo-chip {% if p.status_code == 200 %}is-ok{% else %}is-critical{% endif %}">{{ p.status_code }}</span></td>
+                        <td>
+                            <div class="hq-seo-meta-row"><strong>T:</strong> {{ p.title_len }} کاراکتر</div>
+                            <div class="hq-seo-meta-row is-muted"><strong>D:</strong> {{ p.meta_desc_len }} کاراکتر</div>
+                        </td>
+                        <td>
+                            <div class="hq-seo-meta-row"><code dir="ltr">{{ p.robots }}</code></div>
+                            <div class="hq-seo-meta-row is-muted" dir="ltr" style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ p.canonical|default:"—" }}</div>
+                        </td>
+                        <td>
+                            <div class="hq-seo-meta-row">H1: <strong>{{ p.h1_count }}</strong></div>
+                            <div class="hq-seo-meta-row is-muted">تصویر بدون alt: {{ p.images_missing_alt }} / {{ p.images_total }}</div>
+                        </td>
+                        <td>
+                            {% if p.schema_types %}
+                            <div class="hq-seo-schema-list">
+                                {% for st in p.schema_types %}
+                                <span class="hq-seo-chip is-neutral">{{ st }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <span style="color:var(--text-muted);font-size:12px;">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if p.issues %}
+                            <div class="hq-seo-issue-list">
+                                {% for iss in p.issues %}
+                                <span class="hq-seo-chip is-high">{{ iss }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <span class="hq-seo-chip is-ok">سالم</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="hq-seo-muted-empty">برای مشاهده جدول صفحات، روی «اجرای اسکن زنده» بزنید.</div>
+        {% endif %}
+    </section>
+
+    {% if seo_latest and seo_latest.findings_json %}
+    <section class="hq-panel" style="margin-top:16px;">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">نتایج چک‌های خودکار ({{ seo_latest.pass_count }} قبول)</h2>
+                <p class="hq-seo-pane-sub">تمامی چک‌های تکنیکال، آن‌پیج، GEO و سرعت آخرین اسکن.</p>
+            </div>
+        </div>
+        <div class="hq-seo-findings-grid">
+            {% for f in seo_latest.findings_json %}
+            <div class="hq-seo-finding is-{{ f.status }}">
+                <div class="hq-seo-finding-top">
+                    <span class="hq-seo-chip {% if f.status == 'pass' %}is-ok{% elif f.severity == 'critical' %}is-critical{% elif f.severity == 'high' %}is-high{% else %}is-medium{% endif %}">
+                        {% if f.status == 'pass' %}قبول{% elif f.severity == 'critical' %}بحرانی{% elif f.severity == 'high' %}مهم{% else %}فرصت{% endif %}
+                    </span>
+                    <span class="hq-seo-finding-cat">{{ f.category }}</span>
+                </div>
+                <div class="hq-seo-finding-title">{{ f.title }}</div>
+                <div class="hq-seo-finding-detail">{{ f.detail }}</div>
+                {% if f.status != 'pass' %}
+                <div class="hq-seo-finding-rec">پیشنهاد: {{ f.recommendation }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</div>
+
+<!-- SUBTAB 2: Actions -->
+<div class="hq-seo-pane {% if seo_active_subtab == 'actions' %}is-active{% endif %}" data-seo-pane="actions">
+    <section class="hq-panel">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">چک‌لیست و صف اقدامات سئو و رشد</h2>
+                <p class="hq-seo-pane-sub">{{ seo_actions_open }} اقدام باز ({{ seo_actions_critical }} بحرانی، {{ seo_actions_high }} مهم) · {{ seo_actions_done }} انجام‌شده</p>
+            </div>
+            <div class="hq-seo-filters">
+                <button type="button" class="hq-seo-filter active" onclick="filterSeoActions('all', this)">همه</button>
+                <button type="button" class="hq-seo-filter" onclick="filterSeoActions('open', this)">باز</button>
+                <button type="button" class="hq-seo-filter" onclick="filterSeoActions('critical', this)">بحرانی</button>
+                <button type="button" class="hq-seo-filter" onclick="filterSeoActions('high', this)">مهم</button>
+                <button type="button" class="hq-seo-filter" onclick="filterSeoActions('done', this)">انجام‌شده</button>
+            </div>
+        </div>
+
+        <form class="hq-seo-add-form"
+              hx-post="{% url 'atelier:hq_seo_action_add' %}"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-target="#hq-stage"
+              hx-swap="innerHTML">
+            <input type="text" name="title" class="hq-input" placeholder="افزودن اقدام جدید سئو/محتوا (مثلاً: نگارش راهنمای اندازه‌گیری مانتو)" required>
+            <select name="category" class="hq-input">
+                <option value="content">محتوا و کلمات کلیدی</option>
+                <option value="offpage">آف‌پیج و اعتمادسازی</option>
+                <option value="technical">تکنیکال</option>
+                <option value="onpage">آن‌پیج</option>
+                <option value="geo">GEO / هوش مصنوعی</option>
+                <option value="perf">سرعت و دارایی‌ها</option>
+            </select>
+            <select name="severity" class="hq-input">
+                <option value="high">مهم</option>
+                <option value="critical">بحرانی</option>
+                <option value="medium" selected>فرصت رشد</option>
+                <option value="low">بهبود تکمیلی</option>
+            </select>
+            <button type="submit" class="btn btn-gold">+ افزودن</button>
+        </form>
+
+        <div class="hq-seo-action-list" id="hq-seo-action-list">
+            {% for item in seo_actions %}
+            <div class="hq-roadmap-item {% if item.is_done %}is-done{% endif %}"
+                 data-seo-done="{% if item.is_done %}1{% else %}0{% endif %}"
+                 data-seo-sev="{{ item.severity }}">
+                <button type="button"
+                        class="hq-roadmap-check {% if item.is_done %}is-checked{% endif %}"
+                        aria-label="تغییر وضعیت {{ item.title }}"
+                        hx-post="{% url 'atelier:hq_seo_action_toggle' %}"
+                        hx-vals='{"item_id": "{{ item.id }}"}'
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#hq-stage"
+                        hx-swap="innerHTML">
+                    {% if item.is_done %}
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    {% endif %}
+                </button>
+                <div class="hq-roadmap-body">
+                    <div class="hq-roadmap-item-top">
+                        <span class="hq-roadmap-item-title">{{ item.title }}</span>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span class="hq-seo-chip is-neutral">{{ item.get_category_display }}</span>
+                            <span class="hq-seo-chip {% if item.severity == 'critical' %}is-critical{% elif item.severity == 'high' %}is-high{% else %}is-medium{% endif %}">{{ item.get_severity_display }}</span>
+                            {% if item.is_manual %}
+                            <button type="button"
+                                    class="hq-seo-del-btn"
+                                    title="حذف اقدام دستی"
+                                    hx-post="{% url 'atelier:hq_seo_action_delete' item.id %}"
+                                    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                                    hx-target="#hq-stage"
+                                    hx-swap="innerHTML">×</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if item.detail %}
+                    <div class="hq-seo-action-detail">{{ item.detail }}</div>
+                    {% endif %}
+                    {% if item.recommendation %}
+                    <div class="hq-seo-action-rec">{{ item.recommendation }}</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="hq-seo-muted-empty">فعلاً اقدامی ثبت نشده است. با اجرای اولین اسکن زنده، چک‌لیست خودکار پر می‌شود.</div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+
+<!-- SUBTAB 3: Assets -->
+<div class="hq-seo-pane {% if seo_active_subtab == 'assets' %}is-active{% endif %}" data-seo-pane="assets">
+    <section class="hq-panel">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">حجم واقعی فایل‌های استاتیک و تصاویر</h2>
+                <p class="hq-seo-pane-sub">
+                    {% if seo_latest and seo_latest.assets_json %}
+                    مجموع حجم دارایی‌های استاتیک: <strong>{{ seo_latest.assets_json.total_kb }} KB</strong>
+                    {% else %}
+                    برای بررسی حجم واقعی فایل‌ها، اسکن زنده اجرا کنید.
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        {% if seo_latest and seo_latest.assets_json.items %}
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead>
+                    <tr>
+                        <th>مسیر فایل</th>
+                        <th>نوع</th>
+                        <th>حجم (KB)</th>
+                        <th>وضعیت</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in seo_latest.assets_json.items %}
+                    <tr>
+                        <td><code dir="ltr" class="hq-seo-path">{{ a.path }}</code></td>
+                        <td><span class="hq-seo-chip is-neutral">{{ a.kind|upper }}</span></td>
+                        <td><strong>{{ a.kb }}</strong></td>
+                        <td>
+                            {% if a.status == 'warn' %}
+                            <span class="hq-seo-chip is-high">سنگین (نیاز به بهینه‌سازی یا fallback)</span>
+                            {% else %}
+                            <span class="hq-seo-chip is-ok">بهینه</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="hq-seo-muted-empty">داده‌ای برای نمایش وجود ندارد.</div>
+        {% endif %}
+    </section>
+</div>
+
+<!-- SUBTAB 4: History -->
+<div class="hq-seo-pane {% if seo_active_subtab == 'history' %}is-active{% endif %}" data-seo-pane="history">
+    <section class="hq-panel">
+        <div class="hq-seo-pane-head">
+            <div>
+                <h2 class="hq-panel-title" style="margin:0;">تاریخچه اسکن‌ها و روند پیشرفت</h2>
+                <p class="hq-seo-pane-sub">مقایسه قبل و بعد امتیازهای سئو و GEO با هر بار اجرای اسکن جدید.</p>
+            </div>
+        </div>
+        {% if seo_snapshots %}
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead>
+                    <tr>
+                        <th>تاریخ اسکن</th>
+                        <th>امتیاز کل</th>
+                        <th>تکنیکال</th>
+                        <th>آن‌پیج</th>
+                        <th>GEO</th>
+                        <th>سرعت</th>
+                        <th>قبول / بحرانی</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in seo_snapshots %}
+                    <tr>
+                        <td>{{ s.created_at|to_jalali }}</td>
+                        <td><strong>{{ s.overall_score }}/100</strong></td>
+                        <td>{{ s.technical_score }}</td>
+                        <td>{{ s.onpage_score }}</td>
+                        <td>{{ s.geo_score }}</td>
+                        <td>{{ s.perf_score }}</td>
+                        <td>
+                            <span class="hq-seo-chip is-ok">{{ s.pass_count }}</span>
+                            {% if s.critical_count %}<span class="hq-seo-chip is-critical">{{ s.critical_count }}</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="hq-seo-muted-empty">هنوز هیچ تاریخچه‌ای ثبت نشده است.</div>
+        {% endif %}
+    </section>
+</div>
+
+<!-- SUBTAB 5: Skill Reports -->
+<div class="hq-seo-pane {% if seo_active_subtab == 'reports' %}is-active{% endif %}" data-seo-pane="reports">
+    {% if seo_reports %}
+    <div class="hq-seo-report-switcher">
+        {% for rep in seo_reports %}
+        <button type="button" class="hq-seo-subtab {% if forloop.first %}active{% endif %}" onclick="switchSeoReport('{{ rep.key }}', this)">
+            {{ rep.title }} <span class="hq-seo-count">{{ rep.size_kb }} KB</span>
+        </button>
+        {% endfor %}
+    </div>
+    {% for rep in seo_reports %}
+    <article class="hq-panel hq-seo-report-doc {% if forloop.first %}is-active{% endif %}" data-seo-report="{{ rep.key }}">
+        <div class="hq-seo-report-meta">
+            <span>فایل مرجع: <code dir="ltr">docs/{{ rep.filename }}</code></span>
+            <span>{{ rep.size_kb }} KB</span>
+        </div>
+        <div class="hq-seo-markdown">
+            {{ rep.html|safe }}
+        </div>
+    </article>
+    {% endfor %}
+    {% else %}
+    <section class="hq-panel hq-seo-muted-empty">هیچ فایل گزارشی در پوشه <code>docs/</code> یافت نشد.</section>
+    {% endif %}
+</div>
+
+<script>
+function switchSeoSubtab(key, btn) {
+    document.querySelectorAll('.hq-seo-subtab').forEach(b => {
+        if (b.closest('.hq-seo-subtabs')) b.classList.remove('active');
+    });
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('.hq-seo-pane').forEach(p => {
+        p.classList.toggle('is-active', p.getAttribute('data-seo-pane') === key);
+    });
+}
+function filterSeoActions(mode, btn) {
+    document.querySelectorAll('.hq-seo-filter').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('#hq-seo-action-list .hq-roadmap-item').forEach(row => {
+        const done = row.getAttribute('data-seo-done') === '1';
+        const sev = row.getAttribute('data-seo-sev');
+        let show = true;
+        if (mode === 'open') show = !done;
+        else if (mode === 'done') show = done;
+        else if (mode === 'critical') show = !done && sev === 'critical';
+        else if (mode === 'high') show = !done && sev === 'high';
+        row.style.display = show ? '' : 'none';
+    });
+}
+function switchSeoReport(key, btn) {
+    document.querySelectorAll('.hq-seo-report-switcher .hq-seo-subtab').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('.hq-seo-report-doc').forEach(d => {
+        d.classList.toggle('is-active', d.getAttribute('data-seo-report') === key);
+    });
+}
+</script>
