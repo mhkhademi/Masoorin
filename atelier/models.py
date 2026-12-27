@@ -457,7 +457,7 @@ class Order(models.Model):
     def save(self, *args, **kwargs):
         if not self.tracking_code:
             while True:
-                code = f"M-{secrets.token_hex(3).upper()}"
+                code = f"M-{secrets.token_hex(5).upper()}"
                 if not Order.objects.filter(tracking_code=code).exists():
                     self.tracking_code = code
                     break
@@ -619,14 +619,23 @@ class PromoCode(models.Model):
             return False, 0, "این کد تخفیف غیرفعال شده است."
         if self.expires_at and self.expires_at < timezone.now():
             return False, 0, "مهلت استفاده از این کد تخفیف به پایان رسیده است."
-        if self.max_uses > 0 and self.used_count >= self.max_uses:
-            return False, 0, "سقف مجاز استفاده از این کد تخفیف تکمیل شده است."
+        if self.max_uses > 0:
+            waiting_uses = SubscriptionPayment.objects.filter(
+                promo_code=self, status=SubscriptionPayment.Status.WAITING_REVIEW
+            ).count()
+            if self.used_count + waiting_uses >= self.max_uses:
+                return False, 0, "سقف مجاز استفاده از این کد تخفیف تکمیل شده است."
         if self.applies_to != self.AppliesTo.ALL and self.applies_to != target_type:
             return False, 0, "این کد تخفیف برای این نوع خرید قابل استفاده نیست."
         if atelier and SubscriptionPayment.objects.filter(
-            atelier=atelier, promo_code=self, status=SubscriptionPayment.Status.PAID
+            atelier=atelier,
+            promo_code=self,
+            status__in=[
+                SubscriptionPayment.Status.PAID,
+                SubscriptionPayment.Status.WAITING_REVIEW,
+            ],
         ).exists():
-            return False, 0, "شما قبلاً از این کد تخفیف استفاده کرده‌اید."
+            return False, 0, "شما قبلاً از این کد تخفیف استفاده کرده‌اید یا یک فیش با آن در انتظار بررسی دارید."
 
         if self.discount_percent > 0:
             disc = int(payable_amount * min(self.discount_percent, 100) / 100)

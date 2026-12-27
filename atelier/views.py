@@ -229,7 +229,7 @@ def serve_protected_media(request, rel_path):
         payment = SubscriptionPayment.objects.select_related("atelier").filter(receipt_image=clean).first()
         if not payment:
             raise Http404("File not found")
-        if is_super or (user_atelier and payment.atelier_id == user_atelier.id):
+        if is_super or (user_atelier and payment.atelier_id == user_atelier.id and _is_atelier_owner(user, user_atelier)):
             authorized = True
     elif clean.startswith("orders/models/"):
         order = Order.objects.select_related("atelier").filter(model_image=clean).first()
@@ -244,19 +244,23 @@ def serve_protected_media(request, rel_path):
     if not authorized:
         return HttpResponse("دسترسی غیرمجاز", status=403)
 
+    safe_inline_types = {"image/jpeg", "image/png", "image/webp", "image/gif"}
     content_type, _ = mimetypes.guess_type(file_path.name)
-    content_type = content_type or "application/octet-stream"
+    is_safe_inline = content_type in safe_inline_types
+    if not is_safe_inline:
+        content_type = "application/octet-stream"
 
     if settings.DEBUG:
         resp = FileResponse(file_path.open("rb"), content_type=content_type)
-        resp["X-Content-Type-Options"] = "nosniff"
-        resp["Cache-Control"] = "private, max-age=3600"
-        return resp
+    else:
+        resp = HttpResponse(content_type=content_type)
+        resp["X-Accel-Redirect"] = f"/_protected_media/{clean}"
 
-    resp = HttpResponse(content_type=content_type)
-    resp["X-Accel-Redirect"] = f"/_protected_media/{clean}"
     resp["X-Content-Type-Options"] = "nosniff"
+    resp["Content-Security-Policy"] = "default-src 'none'; sandbox"
     resp["Cache-Control"] = "private, max-age=3600"
+    if not is_safe_inline:
+        resp["Content-Disposition"] = f'attachment; filename="{file_path.name}"'
     return resp
 
 
@@ -491,6 +495,11 @@ def register_send_otp(request):
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">رمز عبور باید حداقل ۸ کاراکتر باشد.</div>'
         )
+    ok_probe, wait_probe = check_rate_limit("otp_probe_ip", get_client_ip(request), limit=20, window_seconds=600)
+    if not ok_probe:
+        return HttpResponse(
+            f'<div class="auth-alert auth-alert-error">تعداد درخواست‌ها بیش از حد مجاز است. لطفاً {format_wait_fa(wait_probe)} دیگر تلاش کنید.</div>'
+        )
     if User.objects.filter(username=phone).exists():
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">این شماره موبایل قبلاً ثبت‌نام کرده است. از تب ورود استفاده کنید.</div>'
@@ -595,6 +604,11 @@ def reset_send_otp(request):
             '<div class="auth-alert auth-alert-error">لطفاً شماره موبایل معتبر وارد کنید.</div>'
         )
 
+    ok_probe, wait_probe = check_rate_limit("otp_probe_ip", get_client_ip(request), limit=20, window_seconds=600)
+    if not ok_probe:
+        return HttpResponse(
+            f'<div class="auth-alert auth-alert-error">تعداد درخواست‌ها بیش از حد مجاز است. لطفاً {format_wait_fa(wait_probe)} دیگر تلاش کنید.</div>'
+        )
     if not User.objects.filter(username=phone).exists():
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">حسابی با این شماره موبایل پیدا نشد.</div>'
@@ -738,6 +752,19 @@ def _build_fitting_calendar(atelier, current_order):
 
 def track_order(request, tracking_code):
     """Public VIP tracking portal for a client's order, including fitting self-booking."""
+    ip = get_client_ip(request)
+    if request.method == "POST":
+        ok_rl, wait_rl = check_rate_limit("track_post_ip", ip, limit=10, window_seconds=300)
+    else:
+        ok_rl, wait_rl = check_rate_limit("track_get_ip", ip, limit=30, window_seconds=300)
+    if not ok_rl:
+        resp = HttpResponse(
+            f"تعداد درخواست‌ها بیش از حد مجاز است. لطفاً {format_wait_fa(wait_rl)} دیگر تلاش کنید.",
+            status=429,
+        )
+        resp["Retry-After"] = str(wait_rl)
+        return resp
+
     order = get_object_or_404(
         Order.objects.select_related("atelier", "customer"),
         tracking_code=tracking_code.upper(),
@@ -1782,12 +1809,22 @@ def team_member_toggle(request, member_id):
     atelier = _get_user_atelier(request.user, request)
     if not atelier or not _is_atelier_owner(request.user, atelier):
         return HttpResponse(status=403)
-    member = get_object_or_404(AtelierMember, id=member_id, atelier=atelier)
-    if not member.is_active and atelier.total_users_count >= atelier.max_users_limit:
-        messages.error(request, f"سقف هم‌زمان {atelier.max_users_limit} کاربر فعال تکمیل شده است.")
-        return redirect("atelier:atelier_settings")
-    member.is_active = not member.is_active
-    member.save(update_fields=["is_active"])
+    with transaction.atomic():
+        locked_atelier = Atelier.objects.select_for_update().get(pk=atelier.pk)
+        member = get_object_or_404(
+            AtelierMember.objects.select_for_update(),
+            id=member_id,
+            atelier=locked_atelier,
+        )
+        if not member.is_active:
+            if not locked_atelier.can_use_multi_user:
+                messages.error(request, "فعال‌سازی همکار فقط در پلن ویژه فعال امکان‌پذیر است.")
+                return redirect("atelier:atelier_settings")
+            if locked_atelier.total_users_count >= locked_atelier.max_users_limit:
+                messages.error(request, f"سقف هم‌زمان {locked_atelier.max_users_limit} کاربر فعال تکمیل شده است.")
+                return redirect("atelier:atelier_settings")
+        member.is_active = not member.is_active
+        member.save(update_fields=["is_active"])
     state_label = "فعال" if member.is_active else "غیرفعال"
     messages.success(request, f"دسترسی «{member.full_name}» {state_label} شد.")
     return redirect("atelier:atelier_settings")
@@ -2044,7 +2081,7 @@ def card_payment_page(request, authority):
     if not atelier or not _is_atelier_owner(request.user, atelier):
         return redirect("atelier:dashboard")
 
-    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority, gateway="card_to_card")
     if payment.status == SubscriptionPayment.Status.PAID:
         return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
 
@@ -2068,7 +2105,7 @@ def card_payment_submit(request, authority):
     if not atelier or not _is_atelier_owner(request.user, atelier):
         return HttpResponse(status=403)
 
-    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
+    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority, gateway="card_to_card")
     if payment.status == SubscriptionPayment.Status.PAID:
         return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
     if payment.status != SubscriptionPayment.Status.PENDING:
@@ -2088,6 +2125,7 @@ def card_payment_submit(request, authority):
             },
         )
 
+    compressed_receipt = None
     receipt_file = request.FILES.get("receipt_image")
     if receipt_file:
         ext = os.path.splitext(receipt_file.name)[1].lower()
@@ -2103,8 +2141,6 @@ def card_payment_submit(request, authority):
                     "error_msg": "فرمت تصویر فیش باید JPG، PNG یا WebP معتبر و حداکثر ۵ مگابایت باشد.",
                 },
             )
-        if payment.receipt_image:
-            payment.receipt_image.delete(save=False)
         from .images import compress_uploaded_image
 
         compressed_receipt = compress_uploaded_image(receipt_file, max_side=1400, quality=82)
@@ -2120,11 +2156,26 @@ def card_payment_submit(request, authority):
                     "error_msg": "فایل تصویر فیش قابل پردازش نیست. لطفاً یک تصویر سالم JPG، PNG یا WebP انتخاب کنید.",
                 },
             )
-        payment.receipt_image = compressed_receipt
 
-    payment.receipt_note = receipt_note[:120]
-    payment.status = SubscriptionPayment.Status.WAITING_REVIEW
-    payment.save(update_fields=["receipt_note", "receipt_image", "status"])
+    with transaction.atomic():
+        locked_payment = get_object_or_404(
+            SubscriptionPayment.objects.select_for_update(),
+            atelier=atelier,
+            authority=authority,
+            gateway="card_to_card",
+        )
+        if locked_payment.status == SubscriptionPayment.Status.PAID:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
+        if locked_payment.status != SubscriptionPayment.Status.PENDING:
+            return redirect(f"{reverse('atelier:subscription_page')}?status=review" if locked_payment.status == SubscriptionPayment.Status.WAITING_REVIEW else f"{reverse('atelier:subscription_page')}?status=error&msg=این+تراکنش+قابل+ویرایش+نیست.")
+        if compressed_receipt:
+            if locked_payment.receipt_image:
+                locked_payment.receipt_image.delete(save=False)
+            locked_payment.receipt_image = compressed_receipt
+        locked_payment.receipt_note = receipt_note[:120]
+        locked_payment.status = SubscriptionPayment.Status.WAITING_REVIEW
+        locked_payment.save(update_fields=["receipt_note", "receipt_image", "status"])
+        payment = locked_payment
 
     card_settings = PlatformSettings.get_solo()
     if card_settings.admin_notify_phone:
@@ -2147,10 +2198,16 @@ def card_payment_cancel(request, authority):
     if not atelier or not _is_atelier_owner(request.user, atelier):
         return HttpResponse(status=403)
 
-    payment = get_object_or_404(SubscriptionPayment, atelier=atelier, authority=authority)
-    if payment.status == SubscriptionPayment.Status.PENDING:
-        payment.status = SubscriptionPayment.Status.FAILED
-        payment.save(update_fields=["status"])
+    with transaction.atomic():
+        payment = get_object_or_404(
+            SubscriptionPayment.objects.select_for_update(),
+            atelier=atelier,
+            authority=authority,
+            gateway="card_to_card",
+        )
+        if payment.status == SubscriptionPayment.Status.PENDING:
+            payment.status = SubscriptionPayment.Status.FAILED
+            payment.save(update_fields=["status"])
     return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=سفارش+پرداخت+لغو+شد.")
 
 
@@ -2205,15 +2262,27 @@ def subscription_callback(request):
             sms_cycle_label = "بدون انقضا"
             sms_expires_label = "دائمی (بدون انقضا)"
         else:
+            from .gateways import PLAN_RANK
+
+            locked_atelier = Atelier.objects.select_for_update().get(pk=atelier.pk)
             days = 365 if payment.billing_cycle == SubscriptionPayment.BillingCycle.YEARLY else 30
-            if payment.is_upgrade:
+            is_active_sub = bool(locked_atelier.subscription_ends_at and locked_atelier.subscription_ends_at > now)
+            cur_rank = PLAN_RANK.get(locked_atelier.plan, 0)
+            target_rank = PLAN_RANK.get(payment.plan, 0)
+
+            if payment.is_upgrade and (not is_active_sub or target_rank > cur_rank):
                 # Prorated credit already discounted remaining days, so new period starts now
-                atelier.subscription_ends_at = now + timedelta(days=days)
+                locked_atelier.subscription_ends_at = now + timedelta(days=days)
             else:
-                base_end = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
-                atelier.subscription_ends_at = base_end + timedelta(days=days)
-            atelier.plan = payment.plan
-            atelier.save(update_fields=["plan", "subscription_ends_at"])
+                base_end = locked_atelier.subscription_ends_at if is_active_sub else now
+                locked_atelier.subscription_ends_at = base_end + timedelta(days=days)
+
+            if not is_active_sub or target_rank >= cur_rank:
+                locked_atelier.plan = payment.plan
+
+            locked_atelier.save(update_fields=["plan", "subscription_ends_at"])
+            atelier.plan = locked_atelier.plan
+            atelier.subscription_ends_at = locked_atelier.subscription_ends_at
             sms_plan_label = atelier.get_plan_display()
             sms_cycle_label = payment.get_billing_cycle_display()
             sms_expires_label = to_jalali(atelier.subscription_ends_at.date())
@@ -2224,9 +2293,20 @@ def subscription_callback(request):
         payment.save(update_fields=["status", "ref_id", "paid_at"])
 
         if payment.promo_code_id:
-            locked_promo = PromoCode.objects.select_for_update().get(pk=payment.promo_code_id)
-            locked_promo.used_count += 1
-            locked_promo.save(update_fields=["used_count"])
+            from django.db.models import F, Q
+
+            updated_promo = PromoCode.objects.filter(pk=payment.promo_code_id).filter(
+                Q(max_uses=0) | Q(used_count__lt=F("max_uses"))
+            ).update(used_count=F("used_count") + 1)
+            if not updated_promo:
+                import logging
+
+                logging.getLogger("django.security").warning(
+                    "Promo code max_uses exhausted during settlement: promo_id=%s payment_id=%s atelier=%s",
+                    payment.promo_code_id,
+                    payment.id,
+                    atelier.public_id,
+                )
 
     send_subscription_sms(
         phone=atelier.phone,
@@ -2575,31 +2655,37 @@ def record_order_payment(request, tracking_code):
         )
     action = request.POST.get("action", "").strip()
 
-    if action == "settle":
-        order.deposit = order.total_price
-        order.save(update_fields=["deposit"])
-    else:
-        amount = _parse_toman_amount(request.POST.get("amount"))
-        if amount <= 0:
-            return _render_orders_mutation(
-                request,
-                atelier,
-                {
-                    "payment_error_order_id": order.id,
-                    "payment_error": "مبلغ پرداختی باید بیشتر از صفر باشد.",
-                },
-            )
-        if amount > order.remaining_balance:
-            return _render_orders_mutation(
-                request,
-                atelier,
-                {
-                    "payment_error_order_id": order.id,
-                    "payment_error": f"حداکثر مبلغ قابل ثبت: {order.remaining_balance:,} تومان",
-                },
-            )
-        order.deposit += amount
-        order.save(update_fields=["deposit"])
+    with transaction.atomic():
+        order = get_object_or_404(
+            Order.objects.select_for_update(),
+            tracking_code=tracking_code.upper(),
+            atelier=atelier,
+        )
+        if action == "settle":
+            order.deposit = order.total_price
+            order.save(update_fields=["deposit"])
+        else:
+            amount = _parse_toman_amount(request.POST.get("amount"))
+            if amount <= 0:
+                return _render_orders_mutation(
+                    request,
+                    atelier,
+                    {
+                        "payment_error_order_id": order.id,
+                        "payment_error": "مبلغ پرداختی باید بیشتر از صفر باشد.",
+                    },
+                )
+            if amount > order.remaining_balance:
+                return _render_orders_mutation(
+                    request,
+                    atelier,
+                    {
+                        "payment_error_order_id": order.id,
+                        "payment_error": f"حداکثر مبلغ قابل ثبت: {order.remaining_balance:,} تومان",
+                    },
+                )
+            order.deposit += amount
+            order.save(update_fields=["deposit"])
 
     resp = _render_orders_mutation(request, atelier)
     resp["HX-Trigger"] = json.dumps(
@@ -2620,6 +2706,20 @@ def send_fitting_sms_view(request, tracking_code):
 
     if order.status != Order.Status.READY_FOR_FITTING:
         return HttpResponse("")
+
+    if order.last_fitting_sms_sent_at:
+        elapsed = (timezone.now() - order.last_fitting_sms_sent_at).total_seconds()
+        if elapsed < 300:
+            wait_sec = int(300 - elapsed)
+            return render(
+                request,
+                "atelier/partials/fitting_sms_button.html",
+                {
+                    "order": order,
+                    "sms_just_sent": False,
+                    "sms_error": f"پیامک پرو به‌تازگی ارسال شده است. لطفاً {format_wait_fa(wait_sec)} دیگر تلاش کنید.",
+                },
+            )
 
     ok, msg = _send_order_fitting_sms(request, atelier, order)
     if ok:
@@ -2649,6 +2749,20 @@ def send_delivery_sms_view(request, tracking_code):
 
     if order.status != Order.Status.READY_FOR_DELIVERY:
         return HttpResponse("")
+
+    if order.last_delivery_sms_sent_at:
+        elapsed = (timezone.now() - order.last_delivery_sms_sent_at).total_seconds()
+        if elapsed < 300:
+            wait_sec = int(300 - elapsed)
+            return render(
+                request,
+                "atelier/partials/fitting_sms_button.html",
+                {
+                    "order": order,
+                    "sms_just_sent": False,
+                    "sms_error": f"پیامک تحویل به‌تازگی ارسال شده است. لطفاً {format_wait_fa(wait_sec)} دیگر تلاش کنید.",
+                },
+            )
 
     ok, msg = _send_order_delivery_sms(request, atelier, order)
     if ok:
