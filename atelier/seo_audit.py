@@ -221,6 +221,7 @@ def run_seo_audit(host="masoorin.ir"):
     """Run a deterministic in-process SEO, GEO, and asset audit of Masoorin."""
     clean_host = (host or "masoorin.ir").split(":")[0].strip() or "masoorin.ir"
     client = Client(SERVER_NAME=clean_host)
+    req_kwargs = {"secure": not settings.DEBUG}
     html_pages = [
         {"path": "/", "label": "صفحه اصلی (لندینگ)", "expect_index": True},
         {"path": "/register/", "label": "ثبت‌نام رایگان", "expect_index": True},
@@ -249,7 +250,7 @@ def run_seo_audit(host="masoorin.ir"):
     landing_schema = {}
 
     for spec in html_pages:
-        resp = client.get(spec["path"])
+        resp = client.get(spec["path"], **req_kwargs)
         body = resp.content.decode("utf-8", errors="replace")
         parser = _PageSeoParser()
         parser.feed(body)
@@ -299,11 +300,11 @@ def run_seo_audit(host="masoorin.ir"):
         )
 
     # Check discovery endpoints
-    robots_resp = client.get("/robots.txt")
+    robots_resp = client.get("/robots.txt", **req_kwargs)
     robots_text = robots_resp.content.decode("utf-8", errors="replace")
-    llms_resp = client.get("/llms.txt")
+    llms_resp = client.get("/llms.txt", **req_kwargs)
     llms_text = llms_resp.content.decode("utf-8", errors="replace")
-    sitemap_resp = client.get("/sitemap.xml")
+    sitemap_resp = client.get("/sitemap.xml", **req_kwargs)
     sitemap_text = sitemap_resp.content.decode("utf-8", errors="replace")
 
     sitemap_locs = []
