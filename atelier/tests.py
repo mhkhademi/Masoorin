@@ -3246,3 +3246,57 @@ class InfrastructureDiagnosticsTests(TestCase):
         self.assertEqual(res_orders.status_code, 200)
         self.assertIn(b"openVipShareSheet(this)", res_orders.content)
         self.assertIn(b"vip-share-sheet", res_orders.content)
+
+    def test_protected_media_access_control_and_x_accel(self):
+        from .models import Customer, Order, SubscriptionPayment
+
+        tmp_media = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=tmp_media, DEBUG=False):
+                user_b = User.objects.create_user(username="09125556677", password="pw")
+                atelier_a = Atelier.objects.create(
+                    owner=self.user, name="مزون الف", phone="09121110000", plan=Atelier.Plan.PRO,
+                    subscription_ends_at=timezone.now() + timedelta(days=30),
+                )
+                atelier_b = Atelier.objects.create(
+                    owner=user_b, name="مزون ب", phone="09122220000", plan=Atelier.Plan.PRO,
+                    subscription_ends_at=timezone.now() + timedelta(days=30),
+                )
+                cust_a = Customer.objects.create(atelier=atelier_a, full_name="زهرا", phone="09123330000")
+                png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+                order = Order.objects.create(
+                    atelier=atelier_a, customer=cust_a, garment_type="مانتو", total_price=1_000_000,
+                    model_image=SimpleUploadedFile("m.png", png_bytes, content_type="image/png"),
+                )
+                pay = SubscriptionPayment.objects.create(
+                    atelier=atelier_a, plan=Atelier.Plan.PRO, amount=790_000,
+                    status=SubscriptionPayment.Status.WAITING_REVIEW,
+                    receipt_image=SimpleUploadedFile("r.png", png_bytes, content_type="image/png"),
+                )
+
+                # Anonymous blocked on both
+                self.assertEqual(self.client.get(order.model_image.url).status_code, 403)
+                self.assertEqual(self.client.get(pay.receipt_image.url).status_code, 403)
+
+                # Path traversal blocked
+                self.assertEqual(self.client.get("/media/../../config/settings.py").status_code, 404)
+
+                # Atelier B blocked from Atelier A media
+                self.client.force_login(user_b)
+                self.assertEqual(self.client.get(order.model_image.url).status_code, 403)
+                self.assertEqual(self.client.get(pay.receipt_image.url).status_code, 403)
+
+                # Atelier A gets X-Accel-Redirect header on its own files
+                self.client.force_login(self.user)
+                r_img = self.client.get(order.model_image.url)
+                self.assertEqual(r_img.status_code, 200)
+                self.assertTrue(r_img.headers.get("X-Accel-Redirect", "").startswith("/_protected_media/orders/models/"))
+                r_rec = self.client.get(pay.receipt_image.url)
+                self.assertEqual(r_rec.status_code, 200)
+                self.assertTrue(r_rec.headers.get("X-Accel-Redirect", "").startswith("/_protected_media/receipts/"))
+
+                # Superuser allowed on receipts
+                self.client.force_login(self.admin)
+                self.assertEqual(self.client.get(pay.receipt_image.url).status_code, 200)
+        finally:
+            shutil.rmtree(tmp_media, ignore_errors=True)
