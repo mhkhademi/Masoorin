@@ -187,7 +187,7 @@ def manifest_json(request):
 
 def service_worker(request):
     """Serve root-scoped Service Worker for Masoorin PWA."""
-    js = """const CACHE_NAME = 'masoorin-pwa-v3';
+    js = """const CACHE_NAME = 'masoorin-pwa-v4';
 const STATIC_PREFIX = '/static/';
 
 self.addEventListener('install', (event) => {
@@ -230,8 +230,10 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).catch(() =>
+        new Promise((resolve) => setTimeout(resolve, 600)).then(() => fetch(req))
+      ).catch(() =>
         new Response(
-          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-Regular.woff2") format("woff2");font-weight:400;font-display:swap}@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-Bold.woff2") format("woff2");font-weight:700;font-display:swap}@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-ExtraBold.woff2") format("woff2");font-weight:800;font-display:swap}body{font-family:"IRANSansX",Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.3);border-radius:20px;padding:28px}h1{font-size:20px;font-weight:800;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.85;opacity:.88;margin-bottom:18px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
+          '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>آفلاین | ماسورین</title><style>@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-Regular.woff2") format("woff2");font-weight:400;font-display:swap}@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-Bold.woff2") format("woff2");font-weight:700;font-display:swap}@font-face{font-family:"IRANSansX";src:url("/static/fonts/IRANSansXFaNum-ExtraBold.woff2") format("woff2");font-weight:800;font-display:swap}*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}html,body{height:100%;overflow:hidden}body{font-family:"IRANSansX",Tahoma,sans-serif;background:#140b0f;color:#fff8f0;display:flex;align-items:center;justify-content:center;min-height:100dvh;padding:20px;text-align:center}main{width:100%;max-width:420px;background:#221117;border:1px solid rgba(212,175,55,.32);border-radius:20px;padding:28px 24px}h1{font-size:20px;font-weight:800;margin-bottom:10px;color:#d4af37}p{font-size:14px;line-height:1.85;opacity:.88;margin-bottom:20px}button{background:#d4af37;color:#140b0f;border:none;border-radius:10px;padding:10px 24px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer}</style></head><body><main><h1>اتصال اینترنت برقرار نیست</h1><p>برای مشاهده و ثبت اطلاعات مزون، لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.</p><button onclick="location.reload()">تلاش مجدد</button></main></body></html>',
           { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         )
       )
