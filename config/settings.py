@@ -104,12 +104,27 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Database (PostgreSQL when POSTGRES_DB is set in env, else SQLite for local dev)
+_pg_db = os.environ.get('POSTGRES_DB', '').strip()
+if _pg_db:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': _pg_db,
+            'USER': os.environ.get('POSTGRES_USER', 'masoorin').strip(),
+            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', '').strip(),
+            'HOST': os.environ.get('POSTGRES_HOST', 'db').strip(),
+            'PORT': os.environ.get('POSTGRES_PORT', '5432').strip(),
+            'CONN_MAX_AGE': 60,
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation

@@ -1,0 +1,13 @@
+.venv/
+.git/
+__pycache__/
+*.pyc
+*.pyo
+.env
+db.sqlite3
+media/
+logs/
+staticfiles/
+founder/
+.agents/
+*.log
