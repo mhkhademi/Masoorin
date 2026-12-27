@@ -105,11 +105,11 @@
                         برگه کارگاه
                     </a>
                     <a href="{% url 'atelier:track_order' order.tracking_code %}" target="_blank" class="order-vip-btn">
-                        پرتال VIP
+                        کوک‌نما
                     </a>
                     <button type="button"
                             class="vip-share-trigger"
-                            title="اشتراک‌گذاری سریع لینک پرتال VIP"
+                            title="اشتراک‌گذاری سریع لینک کوک‌نما"
                             data-vip-url="{% url 'atelier:track_order' order.tracking_code %}"
                             data-vip-customer="{{ order.customer.full_name }}"
                             data-vip-phone="{{ order.customer.phone }}"

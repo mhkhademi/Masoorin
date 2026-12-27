@@ -130,7 +130,7 @@
                     <span>پرو: {{ o.fitting_date|to_jalali|default:"نامشخص" }}</span>
                     <span>مبلغ: {{ o.total_price|toman }} تومان</span>
                 </div>
-                <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" rel="noopener noreferrer" class="history-vip">مشاهده پرتال VIP ({{ o.tracking_code }})</a>
+                <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" rel="noopener noreferrer" class="history-vip">مشاهده کوک‌نما ({{ o.tracking_code }})</a>
             </div>
             {% endfor %}
         </div>
