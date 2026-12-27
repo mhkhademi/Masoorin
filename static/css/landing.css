@@ -1234,8 +1234,46 @@
 }
 
 @media (max-width: 860px) {
-    .hero-inner, .demo-grid, .grid-3, .compare-grid, .faq-layout, .footer-inner {
+    .hero-inner, .demo-grid, .grid-3, .compare-grid, .faq-layout {
         grid-template-columns: 1fr;
+    }
+    .site-footer {
+        margin-top: 52px;
+        padding: 32px 18px 24px;
+    }
+    .footer-inner {
+        grid-template-columns: 1fr 1fr;
+        gap: 24px 16px;
+        padding-bottom: 20px;
+    }
+    .footer-inner > :first-child {
+        grid-column: 1 / -1;
+    }
+    .footer-inner > :last-child {
+        grid-column: 1 / -1;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+    }
+    .footer-brand-desc {
+        max-width: none;
+        font-size: 13px;
+        line-height: 1.75;
+    }
+    .footer-col h3,
+    .footer-col h4 {
+        font-size: 13.5px;
+        margin-bottom: 10px;
+    }
+    .footer-links {
+        gap: 7px;
+        font-size: 13px;
+    }
+    .footer-bottom {
+        flex-direction: column;
+        text-align: center;
+        gap: 6px;
+        margin-top: 16px;
+        font-size: 12px;
     }
     .consult-form {
         flex-direction: column;
