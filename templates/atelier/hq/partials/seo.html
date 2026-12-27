@@ -102,12 +102,12 @@
                 <thead>
                     <tr>
                         <th>صفحه</th>
-                        <th>کد</th>
+                        <th class="is-num">کد</th>
                         <th>Title / Meta</th>
                         <th>Robots / Canonical</th>
                         <th>H1 / تصاویر</th>
                         <th>Schema</th>
-                        <th>وضعیت</th>
+                        <th class="is-num">وضعیت</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -117,7 +117,7 @@
                             <div class="hq-seo-page-label">{{ p.label }}</div>
                             <code dir="ltr" class="hq-seo-path">{{ p.path }}</code>
                         </td>
-                        <td><span class="hq-seo-chip {% if p.status_code == 200 %}is-ok{% else %}is-critical{% endif %}">{{ p.status_code }}</span></td>
+                        <td class="is-num"><span class="hq-seo-chip {% if p.status_code == 200 %}is-ok{% else %}is-critical{% endif %}">{{ p.status_code }}</span></td>
                         <td>
                             <div class="hq-seo-meta-row"><strong>T:</strong> {{ p.title_len }} کاراکتر</div>
                             <div class="hq-seo-meta-row is-muted"><strong>D:</strong> {{ p.meta_desc_len }} کاراکتر</div>
@@ -141,9 +141,9 @@
                             <span style="color:var(--text-muted);font-size:12px;">—</span>
                             {% endif %}
                         </td>
-                        <td>
+                        <td class="is-num">
                             {% if p.issues %}
-                            <div class="hq-seo-issue-list">
+                            <div class="hq-seo-issue-list" style="justify-content:center;">
                                 {% for iss in p.issues %}
                                 <span class="hq-seo-chip is-high">{{ iss }}</span>
                                 {% endfor %}
@@ -301,18 +301,18 @@
                 <thead>
                     <tr>
                         <th>مسیر فایل</th>
-                        <th>نوع</th>
-                        <th>حجم (KB)</th>
-                        <th>وضعیت</th>
+                        <th class="is-num">نوع</th>
+                        <th class="is-num">حجم (KB)</th>
+                        <th class="is-num">وضعیت</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for a in seo_latest.assets_json.items %}
                     <tr>
                         <td><code dir="ltr" class="hq-seo-path">{{ a.path }}</code></td>
-                        <td><span class="hq-seo-chip is-neutral">{{ a.kind|upper }}</span></td>
-                        <td><strong>{{ a.kb }}</strong></td>
-                        <td>
+                        <td class="is-num"><span class="hq-seo-chip is-neutral">{{ a.kind|upper }}</span></td>
+                        <td class="is-num"><strong>{{ a.kb }}</strong></td>
+                        <td class="is-num">
                             {% if a.status == 'warn' %}
                             <span class="hq-seo-chip is-high">سنگین (نیاز به بهینه‌سازی یا fallback)</span>
                             {% else %}
@@ -345,26 +345,28 @@
                 <thead>
                     <tr>
                         <th>تاریخ اسکن</th>
-                        <th>امتیاز کل</th>
-                        <th>تکنیکال</th>
-                        <th>آن‌پیج</th>
-                        <th>GEO</th>
-                        <th>سرعت</th>
-                        <th>قبول / بحرانی</th>
+                        <th class="is-num">امتیاز کل</th>
+                        <th class="is-num">تکنیکال</th>
+                        <th class="is-num">آن‌پیج</th>
+                        <th class="is-num">GEO</th>
+                        <th class="is-num">سرعت</th>
+                        <th class="is-num">قبول / بحرانی</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for s in seo_snapshots %}
                     <tr>
-                        <td>{{ s.created_at|to_jalali }}</td>
-                        <td><strong>{{ s.overall_score }}/100</strong></td>
-                        <td>{{ s.technical_score }}</td>
-                        <td>{{ s.onpage_score }}</td>
-                        <td>{{ s.geo_score }}</td>
-                        <td>{{ s.perf_score }}</td>
-                        <td>
-                            <span class="hq-seo-chip is-ok">{{ s.pass_count }}</span>
-                            {% if s.critical_count %}<span class="hq-seo-chip is-critical">{{ s.critical_count }}</span>{% endif %}
+                        <td style="white-space:nowrap;">{{ s.created_at|to_jalali }}</td>
+                        <td class="is-num"><strong>{{ s.overall_score }} / 100</strong></td>
+                        <td class="is-num">{{ s.technical_score }}</td>
+                        <td class="is-num">{{ s.onpage_score }}</td>
+                        <td class="is-num">{{ s.geo_score }}</td>
+                        <td class="is-num">{{ s.perf_score }}</td>
+                        <td class="is-num">
+                            <div style="display:inline-flex;gap:6px;align-items:center;">
+                                <span class="hq-seo-chip is-ok">{{ s.pass_count }} قبول</span>
+                                {% if s.critical_count %}<span class="hq-seo-chip is-critical">{{ s.critical_count }} بحرانی</span>{% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
