@@ -1516,3 +1516,172 @@
 @media (max-width: 560px) {
     .hq-seo-kpi-grid { grid-template-columns: 1fr; }
 }
+
+
+/* === HQ Shared Table & Form Controls (used by /hq/?tab=seo & rendered reports) === */
+.hq-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: rgba(128, 128, 128, 0.03);
+    -webkit-overflow-scrolling: touch;
+}
+
+.hq-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    line-height: 1.65;
+    text-align: right;
+    min-width: 680px;
+}
+
+.hq-table thead th {
+    padding: 13px 16px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.035);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    text-align: right;
+    letter-spacing: 0.1px;
+}
+
+[data-theme="light"] .hq-table thead th {
+    background: rgba(139, 38, 62, 0.045);
+}
+
+.hq-table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+    vertical-align: middle;
+    color: var(--heading);
+    text-align: right;
+}
+
+.hq-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.hq-table tbody tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.018);
+}
+
+[data-theme="light"] .hq-table tbody tr:nth-child(even) {
+    background: rgba(0, 0, 0, 0.015);
+}
+
+.hq-table tbody tr:hover {
+    background: rgba(212, 175, 55, 0.06);
+}
+
+[data-theme="light"] .hq-table tbody tr:hover {
+    background: rgba(139, 38, 62, 0.04);
+}
+
+.hq-table th.is-num,
+.hq-table td.is-num {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.hq-seo-table {
+    min-width: 860px;
+}
+
+.hq-seo-page-label {
+    white-space: nowrap;
+}
+
+.hq-seo-meta-row {
+    white-space: nowrap;
+}
+
+.hq-seo-path {
+    display: inline-block;
+    direction: ltr;
+    text-align: left;
+    margin-top: 2px;
+}
+
+/* Styled Inputs & Selects inside HQ SEO Add Form */
+.hq-input,
+.hq-seo-add-form input[type="text"],
+.hq-seo-add-form select {
+    width: 100%;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--heading);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+[data-theme="light"] .hq-input,
+[data-theme="light"] .hq-seo-add-form input[type="text"],
+[data-theme="light"] .hq-seo-add-form select {
+    background: #ffffff;
+    color: #1f1b24;
+    border-color: rgba(31, 27, 36, 0.16);
+}
+
+.hq-input::placeholder,
+.hq-seo-add-form input[type="text"]::placeholder {
+    color: var(--text-muted);
+    opacity: 0.85;
+}
+
+.hq-input:focus,
+.hq-seo-add-form input[type="text"]:focus,
+.hq-seo-add-form select:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.16);
+}
+
+.hq-seo-add-form select option {
+    background: #1b1820;
+    color: #f4f1ea;
+}
+
+[data-theme="light"] .hq-seo-add-form select option {
+    background: #ffffff;
+    color: #1f1b24;
+}
+
+.hq-seo-add-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 185px 140px auto;
+    gap: 10px;
+    align-items: center;
+    padding: 14px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.025);
+}
+
+[data-theme="light"] .hq-seo-add-form {
+    background: rgba(139, 38, 62, 0.03);
+}
+
+.hq-seo-add-form .btn {
+    height: 44px;
+    padding: 0 20px;
+    white-space: nowrap;
+}
+
+.hq-seo-markdown .hq-table-wrap {
+    margin: 12px 0 18px;
+}
+
+.hq-seo-markdown .hq-table {
+    min-width: 560px;
+}
