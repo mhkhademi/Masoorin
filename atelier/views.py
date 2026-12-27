@@ -146,6 +146,68 @@ def custom_500(request):
     return render(request, "500.html", status=500)
 
 
+def serve_protected_media(request, rel_path):
+    """Serve uploaded media strictly after authentication & ownership checks.
+
+    In production (DEBUG=False), delegates file streaming to Nginx via X-Accel-Redirect
+    pointing at the internal /_protected_media/ location.
+    """
+    import mimetypes
+    import posixpath
+    from pathlib import Path
+    from django.conf import settings
+    from django.http import FileResponse, Http404
+
+    # Reject traversal, absolute paths, and unexpected characters
+    clean = posixpath.normpath((rel_path or "").replace("\\", "/")).lstrip("/")
+    if not clean or clean.startswith("..") or "/../" in f"/{clean}/" or "\x00" in clean:
+        raise Http404("File not found")
+
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    file_path = (media_root / clean).resolve()
+    if not str(file_path).startswith(str(media_root) + os.sep) or not file_path.is_file():
+        raise Http404("File not found")
+
+    authorized = False
+    user = request.user
+    is_super = bool(user.is_authenticated and user.is_superuser)
+    user_atelier = _get_user_atelier(user, request) if user.is_authenticated else None
+
+    if clean.startswith("receipts/"):
+        payment = SubscriptionPayment.objects.select_related("atelier").filter(receipt_image=clean).first()
+        if not payment:
+            raise Http404("File not found")
+        if is_super or (user_atelier and payment.atelier_id == user_atelier.id):
+            authorized = True
+    elif clean.startswith("orders/models/"):
+        order = Order.objects.select_related("atelier").filter(model_image=clean).first()
+        if not order:
+            raise Http404("File not found")
+        viewed = request.session.get("viewed_tracks", [])
+        if is_super or (user_atelier and order.atelier_id == user_atelier.id) or order.tracking_code in viewed:
+            authorized = True
+    else:
+        raise Http404("File not found")
+
+    if not authorized:
+        return HttpResponse("دسترسی غیرمجاز", status=403)
+
+    content_type, _ = mimetypes.guess_type(file_path.name)
+    content_type = content_type or "application/octet-stream"
+
+    if settings.DEBUG:
+        resp = FileResponse(file_path.open("rb"), content_type=content_type)
+        resp["X-Content-Type-Options"] = "nosniff"
+        resp["Cache-Control"] = "private, max-age=3600"
+        return resp
+
+    resp = HttpResponse(content_type=content_type)
+    resp["X-Accel-Redirect"] = f"/_protected_media/{clean}"
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Cache-Control"] = "private, max-age=3600"
+    return resp
+
+
 def pwa_start(request):
     """Route installed PWA launches to dashboard when signed in, else landing."""
     if request.user.is_authenticated:
@@ -623,6 +685,11 @@ def track_order(request, tracking_code):
         Order.objects.select_related("atelier", "customer"),
         tracking_code=tracking_code.upper(),
     )
+    # Authorize viewing this order's model image within the current session
+    viewed = list(request.session.get("viewed_tracks", []))
+    if order.tracking_code not in viewed:
+        viewed.append(order.tracking_code)
+        request.session["viewed_tracks"] = viewed[-20:]
     booking_error = ""
 
     if request.method == "POST":
