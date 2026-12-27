@@ -19,7 +19,7 @@
         {% if atelier.can_export_excel %}
         <a href="{% url 'atelier:orders_export' %}" class="btn btn-gold">خروجی اکسل (CSV)</a>
         {% endif %}
-        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline">→ بازگشت به میز کار</a>
+        <a href="{% url 'atelier:dashboard' %}" class="btn btn-outline"><svg class="m-arrow is-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path></svg> بازگشت به میز کار</a>
     </div>
 </section>
 
@@ -29,7 +29,7 @@
     <p style="font-size:14px;color:var(--text-muted);margin-bottom:18px;">
         ثبت بیعانه، پیگیری مانده‌حساب مشتریان و گزارش مالی ماهانه ویژه <strong>پلن حرفه‌ای</strong> و <strong>پلن ویژه</strong> است.
     </p>
-    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold">ارتقا و مشاهده پلن‌ها ←</a>
+    <a href="{% url 'atelier:subscription_page' %}" class="btn btn-gold">ارتقا و مشاهده پلن‌ها <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
 </section>
 {% else %}
 <section class="stats-grid" style="margin-bottom:20px;">
@@ -75,7 +75,7 @@
     <section class="panel-card">
         <div class="panel-head-row">
             <h2 class="panel-head-title">سفارش‌های تسویه‌نشده (مانده‌حساب مشتریان)</h2>
-            <a href="{% url 'atelier:orders_page' %}" class="panel-link">مدیریت در صفحه سفارش‌ها ←</a>
+            <a href="{% url 'atelier:orders_page' %}" class="panel-link">مدیریت در صفحه سفارش‌ها <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
         </div>
         {% if unpaid_orders %}
         <div style="display:flex;flex-direction:column;gap:10px;">

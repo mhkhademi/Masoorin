@@ -10,8 +10,11 @@ from .models import (
     MarketingContactList,
     Measurement,
     Order,
+    PlatformSettings,
     PromoCode,
     SubscriptionPayment,
+    SupportMessage,
+    SupportThread,
 )
 
 
@@ -96,6 +99,25 @@ class MarketingContactAdmin(admin.ModelAdmin):
 class MarketingCampaignAdmin(admin.ModelAdmin):
     list_display = ("title", "target_label", "total_recipients", "sent_count", "failed_count", "created_at")
     search_fields = ("title", "target_label")
+
+
+@admin.register(PlatformSettings)
+class PlatformSettingsAdmin(admin.ModelAdmin):
+    list_display = ("bank_name", "support_telegram_url", "support_phone", "updated_at")
+
+
+class SupportMessageInline(admin.TabularInline):
+    model = SupportMessage
+    extra = 0
+    readonly_fields = ("sender", "sender_user", "body", "created_at")
+
+
+@admin.register(SupportThread)
+class SupportThreadAdmin(admin.ModelAdmin):
+    list_display = ("public_id", "source", "atelier", "guest_name", "guest_phone", "status", "is_read_by_admin", "last_message_at")
+    list_filter = ("source", "status", "is_read_by_admin")
+    search_fields = ("public_id", "subject", "atelier__name", "atelier__public_id", "guest_name", "guest_phone")
+    inlines = [SupportMessageInline]
 
 
 @admin.register(MarketingBanner)

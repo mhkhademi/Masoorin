@@ -10,23 +10,49 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import importlib.util
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
+
+_HAS_WHITENOISE = importlib.util.find_spec('whitenoise') is not None
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = os.environ.get('DJANGO_DEBUG', '1').lower() in {'1', 'true', 'yes'}
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-d$(#qtq)@*j=^j1u3s58iuw+9u!1zd9urm@q&w$_rfp5uf-hz%'
+_env_secret_key = os.environ.get('DJANGO_SECRET_KEY', '').strip()
+if not DEBUG and (not _env_secret_key or _env_secret_key.startswith('django-insecure-')):
+    raise ImproperlyConfigured('DJANGO_SECRET_KEY must be set to a strong secret value when DJANGO_DEBUG=0.')
+SECRET_KEY = _env_secret_key or 'django-insecure-d$(#qtq)@*j=^j1u3s58iuw+9u!1zd9urm@q&w$_rfp5uf-hz%'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+_env_hosts = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h.strip()]
+ALLOWED_HOSTS = _env_hosts if _env_hosts else (['localhost', '127.0.0.1', 'testserver'] if DEBUG else [])
 
-ALLOWED_HOSTS = []
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip() for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()
+]
+
+# Reverse-proxy & Security Hardening
+TRUST_X_FORWARDED_FOR = os.environ.get('DJANGO_TRUST_X_FORWARDED_FOR', '0').lower() in {'1', 'true', 'yes'}
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', '1').lower() in {'1', 'true', 'yes'}
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS', '31536000'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition
@@ -44,12 +70,14 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    *(['whitenoise.middleware.WhiteNoiseMiddleware'] if _HAS_WHITENOISE else []),
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'atelier.middleware.RequestDiagnosticsMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -64,6 +92,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'atelier.context_processors.support_badge_context',
             ],
         },
     },
@@ -75,12 +104,27 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Database (PostgreSQL when POSTGRES_DB is set in env, else SQLite for local dev)
+_pg_db = os.environ.get('POSTGRES_DB', '').strip()
+if _pg_db:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': _pg_db,
+            'USER': os.environ.get('POSTGRES_USER', 'masoorin').strip(),
+            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', '').strip(),
+            'HOST': os.environ.get('POSTGRES_HOST', 'db').strip(),
+            'PORT': os.environ.get('POSTGRES_PORT', '5432').strip(),
+            'CONN_MAX_AGE': 60,
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation
@@ -119,9 +163,102 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+if _HAS_WHITENOISE:
+    STORAGES = {
+        'default': {
+            'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        },
+        'staticfiles': {
+            'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+        },
+    }
+    WHITENOISE_MAX_AGE = 60 * 60 * 24 * 30  # 30 days browser cache
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Logging & Diagnostics (Rotating files in logs/)
+LOG_DIR = BASE_DIR / 'logs'
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '[{asctime}] {levelname} {name} | {message}',
+            'style': '{',
+            'datefmt': '%Y-%m-%d %H:%M:%S',
+        },
+        'simple': {
+            'format': '{levelname} {name}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',
+            'level': 'INFO',
+        },
+        'app_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'app.log'),
+            'maxBytes': 5 * 1024 * 1024,  # 5 MB
+            'backupCount': 5,
+            'encoding': 'utf-8',
+            'formatter': 'verbose',
+            'level': 'INFO',
+        },
+        'error_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'errors.log'),
+            'maxBytes': 5 * 1024 * 1024,  # 5 MB
+            'backupCount': 5,
+            'encoding': 'utf-8',
+            'formatter': 'verbose',
+            'level': 'ERROR',
+        },
+        'security_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'security.log'),
+            'maxBytes': 5 * 1024 * 1024,  # 5 MB
+            'backupCount': 5,
+            'encoding': 'utf-8',
+            'formatter': 'verbose',
+            'level': 'WARNING',
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console', 'app_file', 'error_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.security': {
+            'handlers': ['console', 'security_file', 'error_file'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'atelier': {
+            'handlers': ['console', 'app_file', 'error_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'atelier.request': {
+            'handlers': ['app_file', 'security_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'atelier.errors': {
+            'handlers': ['console', 'error_file', 'app_file'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -146,6 +283,7 @@ SMSIR_FITTING_REMINDER_TEMPLATE_ID = os.environ.get('SMSIR_FITTING_REMINDER_TEMP
 SMSIR_SUB_TEMPLATE_ID = os.environ.get('SMSIR_SUB_TEMPLATE_ID', '')
 SMSIR_EXPIRY_TEMPLATE_ID = os.environ.get('SMSIR_EXPIRY_TEMPLATE_ID', '')
 SMSIR_DELIVERY_TEMPLATE_ID = os.environ.get('SMSIR_DELIVERY_TEMPLATE_ID', '')
+SMSIR_ADMIN_PAY_TEMPLATE_ID = os.environ.get('SMSIR_ADMIN_PAY_TEMPLATE_ID', '')
 SMSIR_LINE_NUMBER = os.environ.get('SMSIR_LINE_NUMBER', '')
 
 # MeliPayamak

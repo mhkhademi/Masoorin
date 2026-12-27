@@ -1,0 +1,67 @@
+{% load jalali_tags %}
+<div class="schedule-full-row {% if row_kind == 'delivery' %}is-delivery{% else %}is-fitting{% endif %}">
+    <div class="schedule-full-info">
+        <div class="schedule-full-badges">
+            {% if row_kind == 'delivery' %}
+            <span class="schedule-type-badge is-delivery">
+                {% if show_date %}تحویل · {{ order.delivery_date|to_jalali }}{% else %}موعد تحویل{% endif %}
+            </span>
+            {% else %}
+            <span class="schedule-type-badge is-fitting">
+                پرو · {% if show_date %}{{ order.fitting_date|to_jalali }} {% endif %}{% if order.fitting_time_slot %}{% if show_date %}({{ order.get_fitting_time_slot_display }}){% else %}{{ order.get_fitting_time_slot_display }}{% endif %}{% elif not show_date %}ساعت نامشخص{% endif %}
+            </span>
+            {% endif %}
+            <span class="order-status-badge">{{ order.get_status_display }}</span>
+            <span class="order-code-tag">{{ order.tracking_code }}</span>
+        </div>
+        <div class="schedule-full-customer">
+            <a href="{% url 'atelier:customer_detail' order.customer.public_id %}" class="order-client">{{ order.customer.full_name }}</a>
+            <span class="order-dot">·</span>
+            <span class="order-garment-inline">{{ order.garment_type }}</span>
+        </div>
+        <div class="schedule-full-meta">
+            <a href="tel:{{ order.customer.phone }}" dir="ltr" class="schedule-phone-link">{{ order.customer.phone }}</a>
+            {% if not atelier or atelier.can_use_payment_tracking %}
+            <span class="order-dot">•</span>
+            {% if order.remaining_balance == 0 %}
+            <span class="order-meta-settled">تسویه کامل</span>
+            {% else %}
+            <span>مانده‌حساب: <strong>{{ order.remaining_balance|toman }}</strong> تومان</span>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    <div class="schedule-full-actions">
+        {% if order.next_status %}
+        <button type="button"
+                class="btn btn-gold next-stage-btn is-compact-btn"
+                data-next-label="{{ order.next_status_label }}"
+                hx-post="{% url 'atelier:update_order_status' order.tracking_code %}"
+                hx-trigger="confirmed"
+                hx-vals='{"status": "{{ order.next_status }}", "range": "{{ range_mode }}", "kind": "{{ kind }}"}'
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#schedule-content"
+                hx-swap="innerHTML"
+                onclick="confirmNextStage(this)">
+            <span>مرحله بعد: {{ order.next_status_label }}</span>
+        </button>
+        {% endif %}
+        <button type="button"
+                class="vip-share-trigger"
+                title="اشتراک‌گذاری سریع لینک پرتال VIP"
+                data-vip-url="{% url 'atelier:track_order' order.tracking_code %}"
+                data-vip-customer="{{ order.customer.full_name }}"
+                data-vip-phone="{{ order.customer.phone }}"
+                data-vip-atelier="{{ order.atelier.name }}"
+                data-vip-garment="{{ order.garment_type }}"
+                data-vip-code="{{ order.tracking_code }}"
+                data-vip-fitting="{% if order.fitting_date %}{{ order.fitting_date|to_jalali }}{% if order.fitting_time_slot %} ({{ order.get_fitting_time_slot_display }}){% endif %}{% endif %}"
+                data-vip-delivery="{% if order.delivery_date %}{{ order.delivery_date|to_jalali }}{% endif %}"
+                onclick="openVipShareSheet(this)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+            <span>اشتراک VIP</span>
+        </button>
+        <a href="{% url 'atelier:order_print' order.tracking_code %}" target="_blank" class="order-print-btn">برگه کارگاه</a>
+        <a href="{% url 'atelier:customer_detail' order.customer.public_id %}" class="order-edit-btn">پروفایل</a>
+    </div>
+</div>

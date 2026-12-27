@@ -1,5 +1,5 @@
 from django.urls import path
-from . import hq_views, views
+from . import hq_views, support_views, views
 
 app_name = "atelier"
 
@@ -16,6 +16,10 @@ urlpatterns = [
     path("hq/payments/<int:payment_id>/approve/", hq_views.hq_payment_approve, name="hq_payment_approve"),
     path("hq/payments/<int:payment_id>/reject/", hq_views.hq_payment_reject, name="hq_payment_reject"),
     path("hq/system/card-settings/", hq_views.hq_save_card_settings, name="hq_save_card_settings"),
+    path("hq/system/support-settings/", hq_views.hq_save_support_settings, name="hq_save_support_settings"),
+    path("hq/system/pricing/", hq_views.hq_save_pricing, name="hq_save_pricing"),
+    path("hq/support/<str:public_id>/reply/", hq_views.hq_support_reply, name="hq_support_reply"),
+    path("hq/support/<str:public_id>/toggle/", hq_views.hq_support_toggle_status, name="hq_support_toggle_status"),
     path("hq/system/test-sms/", hq_views.hq_test_sms, name="hq_test_sms"),
     path("hq/system/run-reminders/", hq_views.hq_run_reminders, name="hq_run_reminders"),
     path("hq/promos/create/", hq_views.hq_promo_create, name="hq_promo_create"),
@@ -31,7 +35,10 @@ urlpatterns = [
     path("hq/marketing/banners/create/", hq_views.hq_marketing_banner_create, name="hq_marketing_banner_create"),
     path("hq/marketing/banners/<int:banner_id>/toggle/", hq_views.hq_marketing_banner_toggle, name="hq_marketing_banner_toggle"),
     path("hq/marketing/banners/<int:banner_id>/delete/", hq_views.hq_marketing_banner_delete, name="hq_marketing_banner_delete"),
+    path("hq/roadmap/toggle/", hq_views.hq_roadmap_toggle, name="hq_roadmap_toggle"),
     path("", views.landing, name="landing"),
+    path("privacy/", views.privacy_policy, name="privacy"),
+    path("terms/", views.privacy_policy, name="terms"),
     path("robots.txt", views.robots_txt, name="robots_txt"),
     path("sitemap.xml", views.sitemap_xml, name="sitemap_xml"),
     path("manifest.json", views.manifest_json, name="manifest_json"),
@@ -48,11 +55,16 @@ urlpatterns = [
     path("auth/reset/send-otp/", views.reset_send_otp, name="reset_send_otp"),
     path("auth/reset/verify/", views.reset_verify_otp, name="reset_verify_otp"),
     path("dashboard/", views.dashboard, name="dashboard"),
+    path("dashboard/schedule/", views.schedule_page, name="schedule_page"),
     path("dashboard/orders/", views.orders_page, name="orders_page"),
     path("dashboard/orders/export/", views.orders_export_csv, name="orders_export"),
     path("dashboard/customers/", views.customers_page, name="customers_page"),
     path("dashboard/finance/", views.atelier_finance, name="atelier_finance"),
     path("dashboard/settings/", views.atelier_settings, name="atelier_settings"),
+    path("dashboard/support/", support_views.support_page, name="support_page"),
+    path("dashboard/support/create/", support_views.support_create_thread, name="support_create_thread"),
+    path("dashboard/support/<str:public_id>/", support_views.support_thread_partial, name="support_thread_partial"),
+    path("dashboard/support/<str:public_id>/reply/", support_views.support_reply_thread, name="support_reply_thread"),
     path("dashboard/settings/password/", views.change_password, name="change_password"),
     path("dashboard/settings/team/add/", views.team_member_add, name="team_member_add"),
     path("dashboard/settings/team/<int:member_id>/toggle/", views.team_member_toggle, name="team_member_toggle"),

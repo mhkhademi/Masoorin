@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: masoorin_db
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - masoorin_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-masoorin} -d ${POSTGRES_DB:-masoorin_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - masoorin_net
+    mem_limit: 512m
+
+  web:
+    build: .
+    container_name: masoorin_web
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./media:/app/media
+      - ./logs:/app/logs
+    networks:
+      - masoorin_net
+    mem_limit: 768m
+
+volumes:
+  masoorin_postgres_data:
+
+networks:
+  masoorin_net:
+    name: masoorin_net
+    driver: bridge

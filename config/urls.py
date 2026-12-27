@@ -11,5 +11,7 @@ urlpatterns = [
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
+handler400 = "atelier.views.custom_400"
+handler403 = "atelier.views.custom_403"
 handler404 = "atelier.views.custom_404"
 handler500 = "atelier.views.custom_500"

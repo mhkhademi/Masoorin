@@ -70,14 +70,59 @@ SMS_PACKS = {
         "key": "pack_250",
         "name": "بسته ۲۵۰ پیامک",
         "count": 250,
-        "price": 249_000,
+        "price": 299_000,
         "subtitle": "مناسب فصل‌های شلوغ و مزون‌های پرحجم",
     },
 }
 
 
+def _load_platform_settings():
+    """Fetch singleton PlatformSettings safely, returning None if DB is unavailable."""
+    try:
+        from .models import PlatformSettings
+
+        return PlatformSettings.get_solo()
+    except Exception:
+        return None
+
+
+def get_subscription_plans() -> dict:
+    """Return subscription plans dictionary with live prices from PlatformSettings."""
+    cfg = _load_platform_settings()
+    plans = {k: dict(v) for k, v in SUBSCRIPTION_PLANS.items()}
+    if cfg:
+        price_map = {
+            "starter": (cfg.starter_monthly_price, cfg.starter_yearly_price),
+            "pro": (cfg.pro_monthly_price, cfg.pro_yearly_price),
+            "business": (cfg.business_monthly_price, cfg.business_yearly_price),
+        }
+        for key, (m_price, y_price) in price_map.items():
+            if key in plans:
+                if m_price:
+                    plans[key]["monthly_price"] = int(m_price)
+                if y_price:
+                    plans[key]["yearly_price"] = int(y_price)
+    return plans
+
+
+def get_sms_packs() -> dict:
+    """Return SMS packs dictionary with live prices from PlatformSettings."""
+    cfg = _load_platform_settings()
+    packs = {k: dict(v) for k, v in SMS_PACKS.items()}
+    if cfg:
+        pack_map = {
+            "pack_50": cfg.sms_pack_50_price,
+            "pack_100": cfg.sms_pack_100_price,
+            "pack_250": cfg.sms_pack_250_price,
+        }
+        for key, p_price in pack_map.items():
+            if key in packs and p_price:
+                packs[key]["price"] = int(p_price)
+    return packs
+
+
 def get_sms_pack(pack_key: str) -> dict | None:
-    return SMS_PACKS.get(pack_key)
+    return get_sms_packs().get(pack_key)
 
 
 PLAN_RANK = {"trial": 0, "starter": 1, "pro": 2, "business": 3}
@@ -126,14 +171,19 @@ def calculate_plan_checkout(atelier, target_plan_key: str, billing_cycle: str) -
             .order_by("-paid_at")
             .first()
         )
-        cur_plan_info = SUBSCRIPTION_PLANS.get(cur_plan, {})
+        cur_plan_info = get_subscription_plans().get(cur_plan, {})
         if last_paid and last_paid.billing_cycle == "yearly":
             daily_rate = last_paid.amount / 365
             max_credit = last_paid.amount
         else:
             default_monthly = cur_plan_info.get("monthly_price", 0)
             paid_base = last_paid.amount if last_paid else default_monthly
-            daily_rate = default_monthly / 30 if default_monthly else (paid_base / 30)
+            effective_monthly = (
+                min(default_monthly, paid_base)
+                if (default_monthly and paid_base)
+                else (paid_base or default_monthly)
+            )
+            daily_rate = effective_monthly / 30 if effective_monthly else 0
             max_credit = paid_base
 
         credit = min(
@@ -175,11 +225,13 @@ def get_active_gateway_name() -> str:
             return "card_to_card"
     except Exception:
         pass
-    return "sandbox"
+    if getattr(settings, "DEBUG", False) or getattr(settings, "ALLOW_SANDBOX_PAYMENT", False):
+        return "sandbox"
+    return "disabled"
 
 
 def get_plan_amount(plan_key: str, billing_cycle: str) -> int:
-    plan = SUBSCRIPTION_PLANS.get(plan_key)
+    plan = get_subscription_plans().get(plan_key)
     if not plan:
         return 0
     return plan["yearly_price"] if billing_cycle == "yearly" else plan["monthly_price"]
@@ -188,6 +240,8 @@ def get_plan_amount(plan_key: str, billing_cycle: str) -> int:
 def request_gateway_payment(amount_toman: int, description: str, callback_url: str):
     """Initialize a payment transaction and return (ok, authority, redirect_url, error_msg)."""
     gateway = get_active_gateway_name()
+    if gateway == "disabled":
+        return False, "", "", "درگاه پرداخت یا شماره کارت مقصد هنوز تنظیم نشده است."
     if gateway == "sandbox":
         authority = f"SBX-{secrets.token_hex(8).upper()}"
         sep = "&" if "?" in callback_url else "?"
@@ -222,6 +276,8 @@ def request_gateway_payment(amount_toman: int, description: str, callback_url: s
 def verify_gateway_payment(amount_toman: int, authority: str):
     """Verify a completed gateway transaction and return (ok, ref_id, error_msg)."""
     gateway = get_active_gateway_name()
+    if gateway == "disabled":
+        return False, "", "پرداخت آنلاین در حال حاضر غیرفعال است."
     if gateway == "sandbox":
         return True, f"TEST-{secrets.token_hex(4).upper()}", ""
 

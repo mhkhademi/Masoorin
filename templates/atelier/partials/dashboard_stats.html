@@ -18,7 +18,7 @@
         </div>
         <div class="stat-value">{{ active_orders }}</div>
     </div>
-    <div class="stat-card highlight">
+    <a href="{% url 'atelier:schedule_page' %}" class="stat-card highlight" style="text-decoration:none;display:block;">
         <div class="stat-top">
             <div class="stat-label">تحویل این هفته</div>
             <span class="stat-icon is-gold">
@@ -26,7 +26,7 @@
             </span>
         </div>
         <div class="stat-value">{{ deliveries_this_week }}</div>
-    </div>
+    </a>
     {% if not atelier or atelier.can_use_payment_tracking %}
     <div class="stat-card">
         <div class="stat-top">

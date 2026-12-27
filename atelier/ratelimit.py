@@ -1,14 +1,19 @@
 import time
+from django.conf import settings
 from django.core.cache import cache
 
 
 def get_client_ip(request) -> str:
-    """Return the best-effort client IP address from request headers."""
-    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if xff:
-        ip = xff.split(",")[0].strip()
-        if ip:
-            return ip
+    """Return client IP safely; only trust proxy headers when TRUST_X_FORWARDED_FOR is enabled."""
+    if getattr(settings, "TRUST_X_FORWARDED_FOR", False):
+        x_real_ip = request.META.get("HTTP_X_REAL_IP", "").strip()
+        if x_real_ip:
+            return x_real_ip
+        xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        if xff:
+            ip = xff.split(",")[0].strip()
+            if ip:
+                return ip
     return request.META.get("REMOTE_ADDR", "unknown") or "unknown"
 
 

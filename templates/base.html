@@ -46,6 +46,7 @@
     <script src="{% static 'js/custom-select.js' %}"></script>
 </head>
 <body class="{% if request.user.is_authenticated and request.path|slice:':10' == '/dashboard' %}has-mobile-nav{% endif %}">
+    <div id="htmx-progress-bar" class="htmx-progress-bar" aria-hidden="true"></div>
     {% block site_header %}
     <header class="site-header">
         <div class="header-inner">
@@ -71,6 +72,7 @@
             <nav class="nav-menu">
                 {% if request.path|slice:":10" == "/dashboard" %}
                 <a href="{% url 'atelier:dashboard' %}" {% if request.path == '/dashboard/' %}style="color:var(--gold);"{% endif %}>میز کار</a>
+                <a href="{% url 'atelier:schedule_page' %}" {% if '/dashboard/schedule/' in request.path %}style="color:var(--gold);"{% endif %}>برنامه هفتگی</a>
                 <a href="{% url 'atelier:orders_page' %}" {% if '/dashboard/orders/' in request.path %}style="color:var(--gold);"{% endif %}>سفارش‌ها</a>
                 <a href="{% url 'atelier:customers_page' %}" {% if '/dashboard/customers/' in request.path %}style="color:var(--gold);"{% endif %}>مشتریان</a>
                 <a href="{% url 'atelier:atelier_finance' %}" {% if '/dashboard/finance/' in request.path %}style="color:var(--gold);"{% endif %}>گزارش مالی</a>
@@ -86,6 +88,17 @@
             </nav>
 
             <div class="header-actions">
+                {% if request.path|slice:":10" == "/dashboard" %}
+                <a href="{% url 'atelier:support_page' %}"
+                   class="header-icon-btn {% if '/dashboard/support/' in request.path %}is-active{% endif %}"
+                   aria-label="پشتیبانی"
+                   title="پشتیبانی">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    {% if support_unread_count %}<span class="header-unread-dot" aria-label="پاسخ جدید پشتیبانی"></span>{% endif %}
+                </a>
+                {% endif %}
                 <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-label="تغییر تم روشن و تیره" title="تغییر تم">
                     <svg class="icon-sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="5"></circle>
@@ -102,6 +115,17 @@
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
                 </button>
+                {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
+                <button type="button"
+                        class="mobile-menu-toggle"
+                        id="mobile-menu-toggle"
+                        onclick="toggleLandingMenu()"
+                        aria-label="باز کردن منو"
+                        aria-expanded="false">
+                    <svg class="icon-menu" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+                {% endif %}
                 {% if request.user.is_authenticated %}
                 {% if request.user.is_superuser and request.path|slice:":4" != "/hq/" %}
                 <a href="{% url 'atelier:hq_home' %}" class="btn btn-gold">مدیریت کل</a>
@@ -109,13 +133,34 @@
                 {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
                 <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">پنل مزون</a>
                 {% endif %}
-                <a href="{% url 'atelier:logout' %}" class="btn btn-outline">خروج</a>
+                <a href="{% url 'atelier:logout' %}" class="btn btn-danger-outline">خروج</a>
                 {% else %}
                 <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
                 <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع رایگان</a>
                 {% endif %}
             </div>
         </div>
+        {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
+        <div id="landing-mobile-menu" class="landing-mobile-menu" aria-hidden="true">
+            <nav class="landing-mobile-nav">
+                <a href="{% url 'atelier:landing' %}#benefits" onclick="toggleLandingMenu(true)">امکانات کلیدی</a>
+                <a href="{% url 'atelier:landing' %}#preview" onclick="toggleLandingMenu(true)">پیش‌نمایش سامانه</a>
+                <a href="{% url 'atelier:landing' %}#compare" onclick="toggleLandingMenu(true)">قبل و بعد</a>
+                <a href="{% url 'atelier:landing' %}#how" onclick="toggleLandingMenu(true)">روش کار</a>
+                <a href="{% url 'atelier:landing' %}#pricing" onclick="toggleLandingMenu(true)">تعرفه‌ها</a>
+                <a href="{% url 'atelier:landing' %}#faq" onclick="toggleLandingMenu(true)">سوالات متداول</a>
+            </nav>
+            <div class="landing-mobile-actions">
+                {% if request.user.is_authenticated %}
+                <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold" onclick="toggleLandingMenu(true)">پنل مزون</a>
+                <a href="{% url 'atelier:logout' %}" class="btn btn-danger-outline">خروج از حساب</a>
+                {% else %}
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز رایگان</a>
+                <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
     </header>
     {% endblock %}
 
@@ -124,6 +169,8 @@
         {% block content %}{% endblock %}
     </main>
     {% endblock %}
+
+    {% block site_footer %}{% endblock %}
 
     <script>
         function toggleTheme() {
@@ -218,6 +265,172 @@
             btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         }
 
+        function copyMasoorinCode(btn, text) {
+            if (!text) return;
+            const done = function() {
+                if (!btn) return;
+                const label = btn.querySelector('.copy-code-label');
+                const orig = label ? label.textContent : '';
+                btn.classList.add('is-copied');
+                if (label) label.textContent = 'کپی شد ✓';
+                clearTimeout(btn._copyTimer);
+                btn._copyTimer = setTimeout(function() {
+                    btn.classList.remove('is-copied');
+                    if (label) label.textContent = orig;
+                }, 1700);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done).catch(function() {
+                    fallbackCopy(text, done);
+                });
+            } else {
+                fallbackCopy(text, done);
+            }
+        }
+        function fallbackCopy(text, cb) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (_) {}
+            document.body.removeChild(ta);
+            if (cb) cb();
+        }
+
+        function _normalizeIranWaPhone(raw) {
+            const fa = '۰۱۲۳۴۵۶۷۸۹';
+            const ar = '٠١٢٣٤٥٦٧٨٩';
+            let digits = String(raw || '').replace(/[۰-۹]/g, function(d) { return String(fa.indexOf(d)); })
+                .replace(/[٠-٩]/g, function(d) { return String(ar.indexOf(d)); })
+                .replace(/[^\d]/g, '');
+            if (digits.startsWith('00')) digits = digits.slice(2);
+            if (digits.startsWith('0') && digits.length === 11) digits = '98' + digits.slice(1);
+            if (digits.startsWith('9') && digits.length === 10) digits = '98' + digits;
+            return digits;
+        }
+
+        let _activeVipShareData = { url: '', text: '' };
+        function openVipShareSheet(btn) {
+            const sheet = document.getElementById('vip-share-sheet');
+            if (!sheet || !btn) return;
+            const d = btn.dataset;
+            const url = new URL(d.vipUrl || '', window.location.origin).href;
+            const customer = (d.vipCustomer || '').trim() || 'مشتری گرامی';
+            const atelierName = (d.vipAtelier || '').trim() || 'مزون';
+            const garment = (d.vipGarment || '').trim() || 'سفارش شما';
+            const code = (d.vipCode || '').trim();
+            const fitting = (d.vipFitting || '').trim();
+            const delivery = (d.vipDelivery || '').trim();
+            const waPhone = _normalizeIranWaPhone(d.vipPhone || '');
+
+            const lines = [
+                'سلام ' + customer + ' عزیز 🌸',
+                'از طریق لینک اختصاصی زیر می‌توانید وضعیت سفارش «' + garment + '»' + (code ? ' (کد ' + code + ')' : '') + ' را در ' + atelierName + ' پیگیری کنید:'
+            ];
+            if (fitting) lines.push('📅 نوبت پرو: ' + fitting);
+            else if (delivery) lines.push('📦 موعد تحویل: ' + delivery);
+            lines.push(url);
+            const fullText = lines.join('\n');
+
+            _activeVipShareData = { url: url, text: fullText };
+
+            const subEl = document.getElementById('vip-share-sub');
+            const urlInput = document.getElementById('vip-share-url-input');
+            const msgEl = document.getElementById('vip-share-message');
+            const waBtn = document.getElementById('vip-share-wa');
+            const tgBtn = document.getElementById('vip-share-tg');
+            const nativeBtn = document.getElementById('vip-share-native');
+
+            if (subEl) subEl.textContent = customer + ' · ' + garment + (code ? ' (' + code + ')' : '');
+            if (urlInput) urlInput.value = url;
+            if (msgEl) msgEl.textContent = fullText;
+            if (waBtn) {
+                const encoded = encodeURIComponent(fullText);
+                waBtn.href = waPhone ? ('https://wa.me/' + waPhone + '?text=' + encoded) : ('https://wa.me/?text=' + encoded);
+            }
+            if (tgBtn) {
+                tgBtn.href = 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(fullText);
+            }
+            if (nativeBtn) {
+                nativeBtn.style.display = (typeof navigator.share === 'function') ? 'inline-flex' : 'none';
+            }
+
+            sheet.classList.add('open');
+            sheet.setAttribute('aria-hidden', 'false');
+            document.body.classList.add('vip-sheet-locked');
+        }
+
+        function closeVipShareSheet() {
+            const sheet = document.getElementById('vip-share-sheet');
+            if (!sheet) return;
+            sheet.classList.remove('open');
+            sheet.setAttribute('aria-hidden', 'true');
+            document.body.classList.remove('vip-sheet-locked');
+        }
+
+        function triggerNativeVipShare() {
+            if (typeof navigator.share !== 'function') return;
+            navigator.share({
+                title: 'لینک پیگیری سفارش | ماسورین',
+                text: _activeVipShareData.text,
+                url: _activeVipShareData.url
+            }).catch(function() {});
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeVipShareSheet();
+        });
+
+        (function() {
+            let activeHtmxCount = 0;
+            let barTimer = null;
+            function getBar() { return document.getElementById('htmx-progress-bar'); }
+            function startBar() {
+                activeHtmxCount += 1;
+                const bar = getBar();
+                if (!bar) return;
+                clearTimeout(barTimer);
+                bar.classList.remove('is-done');
+                bar.classList.add('is-loading');
+            }
+            function endBar() {
+                activeHtmxCount = Math.max(0, activeHtmxCount - 1);
+                if (activeHtmxCount > 0) return;
+                const bar = getBar();
+                if (!bar) return;
+                bar.classList.remove('is-loading');
+                bar.classList.add('is-done');
+                barTimer = setTimeout(function() { bar.classList.remove('is-done'); }, 350);
+            }
+            document.addEventListener('htmx:beforeRequest', startBar);
+            document.addEventListener('htmx:afterRequest', endBar);
+            document.addEventListener('htmx:responseError', endBar);
+            document.addEventListener('htmx:sendError', endBar);
+            document.addEventListener('htmx:abort', endBar);
+        })();
+
+        function toggleLandingMenu(forceClose) {
+            const menu = document.getElementById('landing-mobile-menu');
+            const btn = document.getElementById('mobile-menu-toggle');
+            const header = menu ? menu.closest('.site-header') : null;
+            if (!menu || !btn) return;
+            const shouldOpen = forceClose === true ? false : !menu.classList.contains('open');
+            menu.classList.toggle('open', shouldOpen);
+            menu.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+            btn.classList.toggle('is-open', shouldOpen);
+            btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+            if (header) header.classList.toggle('menu-open', shouldOpen);
+        }
+        document.addEventListener('click', function(e) {
+            const menu = document.getElementById('landing-mobile-menu');
+            if (menu && menu.classList.contains('open') && !e.target.closest('.site-header')) {
+                toggleLandingMenu(true);
+            }
+        });
+
         function toggleMobileMoreSheet(forceClose) {
             const backdrop = document.getElementById('mobile-more-sheet');
             if (!backdrop) return;
@@ -229,25 +442,43 @@
         }
 
         let deferredPwaPrompt = null;
+        function isMasoorinStandalone() {
+            return (
+                window.matchMedia('(display-mode: standalone)').matches ||
+                window.navigator.standalone === true
+            );
+        }
         window.addEventListener('beforeinstallprompt', function(e) {
             e.preventDefault();
             deferredPwaPrompt = e;
             const btn = document.getElementById('pwa-install-btn');
-            if (btn) btn.style.display = 'flex';
+            if (btn && !isMasoorinStandalone()) btn.style.display = 'flex';
         });
         window.addEventListener('appinstalled', function() {
             deferredPwaPrompt = null;
             const btn = document.getElementById('pwa-install-btn');
+            const guide = document.getElementById('pwa-install-guide');
             if (btn) btn.style.display = 'none';
+            if (guide) guide.classList.remove('open');
+        });
+        document.addEventListener('DOMContentLoaded', function() {
+            const btn = document.getElementById('pwa-install-btn');
+            if (btn && isMasoorinStandalone()) {
+                btn.style.display = 'none';
+            }
         });
         function installMasoorinPwa() {
-            if (!deferredPwaPrompt) return;
-            deferredPwaPrompt.prompt();
-            deferredPwaPrompt.userChoice.finally(function() {
-                deferredPwaPrompt = null;
-                const btn = document.getElementById('pwa-install-btn');
-                if (btn) btn.style.display = 'none';
-            });
+            if (deferredPwaPrompt) {
+                deferredPwaPrompt.prompt();
+                deferredPwaPrompt.userChoice.finally(function() {
+                    deferredPwaPrompt = null;
+                    const guide = document.getElementById('pwa-install-guide');
+                    if (guide) guide.classList.remove('open');
+                });
+                return;
+            }
+            const guide = document.getElementById('pwa-install-guide');
+            if (guide) guide.classList.toggle('open');
         }
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function() {
@@ -277,31 +508,53 @@
     {% if request.user.is_authenticated and request.path|slice:":10" == "/dashboard" %}
     <div id="mobile-more-sheet" class="mobile-more-backdrop" onclick="if(event.target===this) toggleMobileMoreSheet(true)">
         <div class="mobile-more-panel">
+            <div class="mobile-more-handle" aria-hidden="true"></div>
             <div class="mobile-more-head">
                 <span>بخش‌های دیگر پنل</span>
                 <button type="button" class="mobile-more-close" onclick="toggleMobileMoreSheet(true)" aria-label="بستن">×</button>
             </div>
             <div class="mobile-more-links">
+                <a href="{% url 'atelier:schedule_page' %}" class="mobile-more-item {% if '/dashboard/schedule/' in request.path %}active{% endif %}">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    <span>برنامه پرو و تحویل هفته</span>
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </a>
                 {% if request.user.ateliers.exists or request.user.is_superuser %}
                 <a href="{% url 'atelier:atelier_finance' %}" class="mobile-more-item {% if '/dashboard/finance/' in request.path %}active{% endif %}">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
                     <span>گزارش مالی و مطالبات</span>
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </a>
                 <a href="{% url 'atelier:subscription_page' %}" class="mobile-more-item {% if '/dashboard/subscription/' in request.path %}active{% endif %}">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                     <span>اشتراک و بسته پیامک</span>
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </a>
                 <a href="{% url 'atelier:atelier_settings' %}" class="mobile-more-item {% if '/dashboard/settings/' in request.path %}active{% endif %}">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.15H21a2 2 0 0 1 0 4h-.09c-.63.13-1.14.55-1.51 1.15z"></path></svg>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.15H21a2 2 0 0 1 0 4h-.09c-.63.13-1.14.55-1.51 1.15z"></path></svg>
                     <span>تنظیمات مزون و همکاران</span>
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </a>
                 {% endif %}
-                <button type="button" id="pwa-install-btn" class="mobile-more-item" style="display:none;width:100%;text-align:right;background:none;border:none;font-family:inherit;cursor:pointer;" onclick="installMasoorinPwa()">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <a href="{% url 'atelier:support_page' %}" class="mobile-more-item {% if '/dashboard/support/' in request.path %}active{% endif %}">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                    <span>پشتیبانی و تماس</span>
+                    {% if support_unread_count %}<span class="support-unread-dot" aria-label="پاسخ جدید"></span>{% endif %}
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </a>
+                <button type="button" id="pwa-install-btn" class="mobile-more-item is-pwa" onclick="installMasoorinPwa()">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>نصب اپلیکیشن ماسورین</span>
+                    <svg class="mobile-more-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </button>
+                <div id="pwa-install-guide" class="pwa-install-guide">
+                    <div class="pwa-guide-step"><strong>آیفون (Safari):</strong> روی دکمه اشتراک‌گذاری (Share) پایین صفحه بزنید و گزینه <strong>Add to Home Screen</strong> را انتخاب کنید.</div>
+                    <div class="pwa-guide-step"><strong>اندروید (Chrome):</strong> روی منوی سه‌نقطه بالای مرورگر بزنید و گزینه <strong>Install app</strong> یا <strong>Add to Home screen</strong> را انتخاب کنید.</div>
+                </div>
+            </div>
+            <div class="mobile-more-logout-wrap">
                 <a href="{% url 'atelier:logout' %}" class="mobile-more-item is-danger">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
                     <span>خروج از حساب کاربری</span>
                 </a>
             </div>
@@ -321,11 +574,58 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
             <span>مشتریان</span>
         </a>
-        <button type="button" class="mobile-nav-item {% if '/dashboard/finance/' in request.path or '/dashboard/subscription/' in request.path or '/dashboard/settings/' in request.path %}active{% endif %}" onclick="toggleMobileMoreSheet()">
+        <button type="button" class="mobile-nav-item {% if '/dashboard/finance/' in request.path or '/dashboard/subscription/' in request.path or '/dashboard/settings/' in request.path or '/dashboard/support/' in request.path %}active{% endif %}" onclick="toggleMobileMoreSheet()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
             <span>بیشتر</span>
         </button>
     </nav>
+
+    <div id="vip-share-sheet" class="vip-share-backdrop" aria-hidden="true" onclick="if(event.target === this) closeVipShareSheet()">
+        <div class="vip-share-dialog" role="dialog" aria-modal="true" aria-labelledby="vip-share-title">
+            <div class="vip-share-handle" aria-hidden="true"></div>
+            <div class="vip-share-head">
+                <div>
+                    <div class="vip-share-kicker">اشتراک‌گذاری سریع</div>
+                    <h2 id="vip-share-title" class="vip-share-title">ارسال پرتال VIP برای مشتری</h2>
+                    <div id="vip-share-sub" class="vip-share-sub"></div>
+                </div>
+                <button type="button" class="vip-share-close" onclick="closeVipShareSheet()" aria-label="بستن">×</button>
+            </div>
+
+            <div class="vip-share-url-row">
+                <input id="vip-share-url-input" type="text" class="vip-share-url-input" dir="ltr" data-no-fa="1" readonly aria-label="لینک پرتال VIP">
+                <button type="button" class="btn btn-gold vip-share-copy-btn" onclick="copyMasoorinCode(this, _activeVipShareData.url)">
+                    <span class="copy-code-label">کپی لینک</span>
+                </button>
+            </div>
+
+            <div class="vip-share-msg-box">
+                <div class="vip-share-msg-head">
+                    <span>متن آماده ارسال</span>
+                    <button type="button" class="copy-code-btn" onclick="copyMasoorinCode(this, _activeVipShareData.text)">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <span class="copy-code-label">کپی متن</span>
+                    </button>
+                </div>
+                <pre id="vip-share-message" class="vip-share-msg-text"></pre>
+            </div>
+
+            <div class="vip-share-actions">
+                <a id="vip-share-wa" href="#" target="_blank" rel="noopener noreferrer" class="vip-share-channel is-whatsapp">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+                    <span>واتساپ</span>
+                </a>
+                <a id="vip-share-tg" href="#" target="_blank" rel="noopener noreferrer" class="vip-share-channel is-telegram">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    <span>تلگرام</span>
+                </a>
+                <button type="button" id="vip-share-native" class="vip-share-channel is-native" onclick="triggerNativeVipShare()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                    <span>سایر اپ‌ها</span>
+                </button>
+            </div>
+        </div>
+    </div>
     {% endif %}
 </body>
 </html>

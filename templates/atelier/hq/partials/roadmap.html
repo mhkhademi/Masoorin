@@ -1,0 +1,80 @@
+{% load jalali_tags %}
+<section class="hq-hero">
+    <div>
+        <div class="hq-hero-kicker">چک‌لیست داخلی توسعه و نسخه‌های بعدی</div>
+        <h1 class="hq-hero-title">نقشه راه محصول ماسورین</h1>
+        <div class="hq-hero-sub">این بخش صرفاً برای مدیریت روند توسعه توسط شماست و هیچ تغییری در ظاهر یا دسترسی مزون‌ها ایجاد نمی‌کند.</div>
+    </div>
+    <div class="hq-roadmap-overall">
+        <div class="hq-roadmap-overall-top">
+            <span>پیشرفت کل نقشه راه</span>
+            <strong>{{ roadmap_pct }}% ({{ roadmap_done }} از {{ roadmap_total }})</strong>
+        </div>
+        <div class="hq-roadmap-bar">
+            <div class="hq-roadmap-bar-fill" style="width: {{ roadmap_pct }}%;"></div>
+        </div>
+    </div>
+</section>
+
+{% if hq_flash %}
+<div class="settings-alert is-success">{{ hq_flash }}</div>
+{% endif %}
+{% if hq_error %}
+<div class="settings-alert is-error">{{ hq_error }}</div>
+{% endif %}
+
+<div class="hq-roadmap-phases">
+    {% for phase in roadmap_phases %}
+    <section class="hq-panel hq-roadmap-phase">
+        <div class="hq-roadmap-phase-head">
+            <div>
+                <div class="hq-roadmap-version-row">
+                    <span class="hq-roadmap-version">{{ phase.version }}</span>
+                    <h2 class="hq-panel-title" style="margin:0;">{{ phase.title }}</h2>
+                </div>
+                <p class="hq-roadmap-subtitle">{{ phase.subtitle }}</p>
+            </div>
+            <div class="hq-roadmap-phase-stat">
+                <span>{{ phase.done_count }} از {{ phase.total_count }} تکمیل</span>
+                <div class="hq-roadmap-bar is-small">
+                    <div class="hq-roadmap-bar-fill" style="width: {{ phase.progress_pct }}%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hq-roadmap-items">
+            {% for item in phase.items %}
+            <div class="hq-roadmap-item {% if item.is_done %}is-done{% endif %}">
+                <button type="button"
+                        class="hq-roadmap-check {% if item.is_done %}is-checked{% endif %}"
+                        aria-label="تغییر وضعیت {{ item.title }}"
+                        hx-post="{% url 'atelier:hq_roadmap_toggle' %}"
+                        hx-vals='{"item_key": "{{ item.key }}"}'
+                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                        hx-target="#hq-stage"
+                        hx-swap="innerHTML">
+                    {% if item.is_done %}
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    {% endif %}
+                </button>
+
+                <div class="hq-roadmap-body">
+                    <div class="hq-roadmap-item-top">
+                        <span class="hq-roadmap-item-title">{{ item.title }}</span>
+                        <span class="hq-roadmap-prio is-{{ item.priority }}">{{ item.priority_label }}</span>
+                    </div>
+                    <ul class="hq-roadmap-steps">
+                        {% for step in item.steps %}
+                        <li>{{ step }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% if item.updated_at %}
+                    <div class="hq-roadmap-updated">آخرین تغییر: {{ item.updated_at|to_jalali }}</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+</div>
