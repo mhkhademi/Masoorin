@@ -939,68 +939,91 @@ def hq_home(request):
 @require_POST
 def hq_atelier_update(request, public_id):
     """Update an atelier's plan, subscription days, SMS balance, or active status."""
-    atelier = get_object_or_404(Atelier, public_id=public_id.upper())
+    import logging
+    from .ratelimit import get_client_ip
+
+    sec_logger = logging.getLogger("django.security")
     quick = request.POST.get("quick_action", "").strip()
 
-    if quick == "toggle_active":
-        atelier.is_active = not atelier.is_active
-        atelier.save(update_fields=["is_active"])
-    elif quick == "add_7_days":
-        now = timezone.now()
-        if atelier.plan == Atelier.Plan.TRIAL:
-            base = atelier.trial_ends_at if (atelier.trial_ends_at and atelier.trial_ends_at > now) else now
-            atelier.trial_ends_at = base + timedelta(days=7)
-            atelier.save(update_fields=["trial_ends_at"])
-        else:
-            base = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
-            atelier.subscription_ends_at = base + timedelta(days=7)
-            atelier.save(update_fields=["subscription_ends_at"])
-    elif quick == "add_50_sms":
-        atelier.extra_sms_balance += 50
-        atelier.save(update_fields=["extra_sms_balance"])
-    elif quick == "reset_monthly_sms":
-        atelier.sms_sent_count = 0
-        atelier.save(update_fields=["sms_sent_count"])
-    else:
-        name = request.POST.get("name", "").strip()
-        phone = normalize_phone(request.POST.get("phone", ""))
-        province = request.POST.get("province", "").strip()
-        address = request.POST.get("address", "").strip()
-        plan = request.POST.get("plan", "").strip()
-        is_active = request.POST.get("is_active") == "1"
-
-        if name:
-            atelier.name = name
-        if phone:
-            atelier.phone = phone
-        if province in Atelier.Province.values or province == "":
-            atelier.province = province
-        atelier.address = address
-        atelier.is_active = is_active
-        if plan in Atelier.Plan.values:
-            atelier.plan = plan
-
-        extra_sms = max(_parse_int(request.POST.get("extra_sms_balance"), 0), 0)
-        atelier.extra_sms_balance = extra_sms
-        add_days = _parse_int(request.POST.get("add_days"), 0)
-
-        exact_end = parse_jalali_or_iso(request.POST.get("exact_end_date", ""))
-        now = timezone.now()
-        if exact_end:
-            end_dt = timezone.make_aware(datetime.combine(exact_end, time(23, 59, 59)))
-            if atelier.plan == Atelier.Plan.TRIAL:
-                atelier.trial_ends_at = end_dt
-            else:
-                atelier.subscription_ends_at = end_dt
-        elif add_days != 0:
+    with transaction.atomic():
+        atelier = get_object_or_404(Atelier.objects.select_for_update(), public_id=public_id.upper())
+        if quick == "toggle_active":
+            atelier.is_active = not atelier.is_active
+            atelier.save(update_fields=["is_active"])
+        elif quick in ("add_7_days", "add_30d"):
+            days = 30 if quick == "add_30d" else 7
+            now = timezone.now()
             if atelier.plan == Atelier.Plan.TRIAL:
                 base = atelier.trial_ends_at if (atelier.trial_ends_at and atelier.trial_ends_at > now) else now
-                atelier.trial_ends_at = base + timedelta(days=add_days)
+                atelier.trial_ends_at = base + timedelta(days=days)
+                atelier.save(update_fields=["trial_ends_at"])
             else:
                 base = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
-                atelier.subscription_ends_at = base + timedelta(days=add_days)
+                atelier.subscription_ends_at = base + timedelta(days=days)
+                atelier.save(update_fields=["subscription_ends_at"])
+        elif quick == "add_50_sms":
+            atelier.extra_sms_balance += 50
+            atelier.save(update_fields=["extra_sms_balance"])
+        elif quick == "reset_monthly_sms":
+            atelier.sms_sent_count = 0
+            atelier.save(update_fields=["sms_sent_count"])
+        elif quick:
+            return hq_atelier_detail(
+                request,
+                atelier.public_id,
+                extra_ctx={"hq_error": "عملیات سریع نامعتبر است."},
+            )
+        else:
+            name = request.POST.get("name", "").strip()
+            phone = normalize_phone(request.POST.get("phone", ""))
+            province = request.POST.get("province", "").strip()
+            address = request.POST.get("address", "").strip()
+            plan = request.POST.get("plan", "").strip()
+            is_active = request.POST.get("is_active") == "1"
 
-        atelier.save()
+            if name:
+                atelier.name = name
+            if phone:
+                atelier.phone = phone
+            if province in Atelier.Province.values or province == "":
+                atelier.province = province
+            atelier.address = address
+            atelier.is_active = is_active
+            if plan in Atelier.Plan.values:
+                atelier.plan = plan
+
+            extra_sms = max(_parse_int(request.POST.get("extra_sms_balance"), 0), 0)
+            atelier.extra_sms_balance = extra_sms
+            add_days = _parse_int(request.POST.get("add_days"), 0)
+
+            exact_end = parse_jalali_or_iso(request.POST.get("exact_end_date", ""))
+            now = timezone.now()
+            if exact_end:
+                end_dt = timezone.make_aware(datetime.combine(exact_end, time(23, 59, 59)))
+                if atelier.plan == Atelier.Plan.TRIAL:
+                    atelier.trial_ends_at = end_dt
+                else:
+                    atelier.subscription_ends_at = end_dt
+            elif add_days != 0:
+                if atelier.plan == Atelier.Plan.TRIAL:
+                    base = atelier.trial_ends_at if (atelier.trial_ends_at and atelier.trial_ends_at > now) else now
+                    atelier.trial_ends_at = base + timedelta(days=add_days)
+                else:
+                    base = atelier.subscription_ends_at if (atelier.subscription_ends_at and atelier.subscription_ends_at > now) else now
+                    atelier.subscription_ends_at = base + timedelta(days=add_days)
+
+            atelier.save()
+
+    sec_logger.warning(
+        "HQ atelier update: actor_id=%s target_atelier=%s quick=%s plan=%s is_active=%s extra_sms=%s ip=%s",
+        request.user.id,
+        atelier.public_id,
+        quick or "form",
+        atelier.plan,
+        atelier.is_active,
+        atelier.extra_sms_balance,
+        get_client_ip(request),
+    )
 
     flash = f"تغییرات مزون «{atelier.name}» ذخیره شد."
     if request.POST.get("return_to") == "detail":
@@ -1191,10 +1214,24 @@ def hq_payment_approve(request, payment_id):
 @require_POST
 def hq_payment_reject(request, payment_id):
     """Reject a submitted card-to-card receipt."""
-    payment = get_object_or_404(SubscriptionPayment, id=payment_id)
-    if payment.status != SubscriptionPayment.Status.PAID:
-        payment.status = SubscriptionPayment.Status.FAILED
-        payment.save(update_fields=["status"])
+    import logging
+    from .ratelimit import get_client_ip
+
+    with transaction.atomic():
+        payment = get_object_or_404(SubscriptionPayment.objects.select_for_update(), id=payment_id)
+        if payment.status == SubscriptionPayment.Status.PAID:
+            return _render_hq_tab(request, "payments", {"hq_error": "این تراکنش قبلاً تایید و پرداخت شده است و قابل رد نیست."})
+        if payment.status in (SubscriptionPayment.Status.PENDING, SubscriptionPayment.Status.WAITING_REVIEW):
+            payment.status = SubscriptionPayment.Status.FAILED
+            payment.save(update_fields=["status"])
+            logging.getLogger("django.security").warning(
+                "HQ payment reject: actor_id=%s payment_id=%s atelier_id=%s amount=%s ip=%s",
+                request.user.id,
+                payment.id,
+                payment.atelier_id,
+                payment.amount,
+                get_client_ip(request),
+            )
     return _render_hq_tab(request, "payments", {"hq_flash": "فیش پرداخت رد شد و وضعیت به ناموفق تغییر یافت."})
 
 
@@ -1689,10 +1726,22 @@ def hq_marketing_import(request):
     raw_text = request.POST.get("raw_numbers", "")
     uploaded = request.FILES.get("numbers_file")
     if uploaded:
+        if getattr(uploaded, "size", 0) > 2 * 1024 * 1024:
+            return _render_hq_tab(
+                request,
+                "marketing",
+                {"hq_error": "حجم فایل شماره‌ها نباید بیشتر از ۲ مگابایت باشد."},
+            )
         try:
             raw_text = f"{raw_text}\n{uploaded.read().decode('utf-8', errors='ignore')}"
         except Exception:
-            pass
+            return _render_hq_tab(
+                request,
+                "marketing",
+                {"hq_error": "خواندن فایل آپلودشده ناموفق بود. لطفاً یک فایل متنی یا CSV با رمزگذاری UTF-8 آپلود کنید."},
+            )
+
+    MAX_IMPORT_ROWS = 5000
 
     existing_phones = set(contact_list.contacts.values_list("phone", flat=True))
     to_create = []
@@ -1735,6 +1784,12 @@ def hq_marketing_import(request):
                 else:
                     invalid += 1
 
+    if len(to_create) > MAX_IMPORT_ROWS:
+        return _render_hq_tab(
+            request,
+            "marketing",
+            {"hq_error": f"در هر بار درون‌ریزی حداکثر {MAX_IMPORT_ROWS} شماره مجاز است (تعداد یافت‌شده: {len(to_create)})."},
+        )
     if to_create:
         MarketingContact.objects.bulk_create(to_create, ignore_conflicts=True)
 
@@ -1788,6 +1843,19 @@ def hq_marketing_send(request):
     if not phones:
         return _render_hq_tab(request, "marketing", {"hq_error": f"هیچ شماره معتبری در «{target_label}» وجود ندارد."})
 
+    MAX_SYNC_RECIPIENTS = 250
+    if len(phones) > MAX_SYNC_RECIPIENTS:
+        return _render_hq_tab(
+            request,
+            "marketing",
+            {
+                "hq_error": (
+                    f"برای جلوگیری از تایم‌اوت سرور، حداکثر {MAX_SYNC_RECIPIENTS} مخاطب در هر ارسال هم‌زمان مجاز است "
+                    f"(تعداد فعلی: {len(phones)}). لطفاً لیست را به بخش‌های کوچک‌تر تقسیم کنید."
+                )
+            },
+        )
+
     sent = 0
     failed = 0
     for ph in phones:
@@ -1827,7 +1895,7 @@ def hq_marketing_banner_create(request):
         return _render_hq_tab(request, "marketing", {"hq_error": "عنوان و متن بنر را کامل وارد کنید."})
     if target not in MarketingBanner.TargetAudience.values:
         target = MarketingBanner.TargetAudience.ALL
-    if cta_url and not cta_url.startswith("/"):
+    if cta_url and (not cta_url.startswith("/") or cta_url.startswith("//") or "\\" in cta_url):
         cta_url = "/dashboard/subscription/"
 
     MarketingBanner.objects.create(

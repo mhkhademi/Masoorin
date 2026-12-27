@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
@@ -22,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DJANGO_DEBUG', '1').lower() in {'1', 'true', 'yes'}
+DEBUG = os.environ.get('DJANGO_DEBUG', '0').lower() in {'1', 'true', 'yes'}
 
 # SECURITY WARNING: keep the secret key used in production secret!
 _env_secret_key = os.environ.get('DJANGO_SECRET_KEY', '').strip()
@@ -119,6 +120,8 @@ if _pg_db:
         }
     }
 else:
+    if not DEBUG and 'test' not in sys.argv:
+        raise ImproperlyConfigured('POSTGRES_DB must be set when DJANGO_DEBUG=0.')
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',

@@ -27,6 +27,13 @@ class RequestDiagnosticsMiddleware:
         duration_ms = int((time.perf_counter() - start) * 1000)
 
         response["X-Request-ID"] = req_id
+        response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.setdefault(
+            "Content-Security-Policy-Report-Only",
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; "
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        )
 
         path = request.path or ""
         if path.startswith(getattr(settings, "STATIC_URL", "/static/")):
