@@ -28,6 +28,8 @@ services:
     volumes:
       - ./media:/app/media
       - ./logs:/app/logs
+    security_opt:
+      - "no-new-privileges:true"
     networks:
       - masoorin_net
     mem_limit: 768m

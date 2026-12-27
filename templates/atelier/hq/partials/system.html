@@ -252,7 +252,7 @@
             <div class="hq-entity-top" style="align-items:center;">
                 <div class="hq-actions-row">
                     <strong dir="ltr" style="color:var(--heading);">{{ otp.phone }}</strong>
-                    <span class="hq-pill is-gold" dir="ltr">کد: {{ otp.code }}</span>
+                    <span class="hq-pill is-gold" dir="ltr">کد: {% if debug_mode %}{{ otp.code }}{% else %}•••••{% endif %}</span>
                     <span class="hq-pill">{{ otp.get_purpose_display }}</span>
                     <span class="hq-pill {% if otp.is_used %}is-green{% elif not otp.is_valid %}is-danger{% endif %}">
                         {% if otp.is_used %}استفاده شده{% elif otp.is_valid %}معتبر{% else %}منقضی / قفل{% endif %}

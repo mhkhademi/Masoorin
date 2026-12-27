@@ -198,7 +198,7 @@
               hx-target="#hq-stage"
               hx-swap="innerHTML show:none">
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-                <input type="text" id="hq-temp-pw-inp" name="new_password" class="m-input" dir="ltr" data-no-fa="1" style="flex:1;min-width:160px;" placeholder="حداقل ۶ کاراکتر" minlength="6" required>
+                <input type="text" id="hq-temp-pw-inp" name="new_password" class="m-input" dir="ltr" data-no-fa="1" style="flex:1;min-width:160px;" placeholder="حداقل ۸ کاراکتر" minlength="8" required>
                 <button type="button" class="btn btn-outline" onclick="genHqTempPw()">تولید رمز</button>
             </div>
             <button type="submit" class="btn btn-gold" style="width:100%;">ثبت رمز عبور جدید</button>
@@ -260,8 +260,10 @@
 <script>
 function genHqTempPw() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const arr = new Uint32Array(8);
+    window.crypto.getRandomValues(arr);
     let pw = 'M-';
-    for (let i = 0; i < 6; i++) pw += chars[Math.floor(Math.random() * chars.length)];
+    for (let i = 0; i < arr.length; i++) pw += chars[arr[i] % chars.length];
     const inp = document.getElementById('hq-temp-pw-inp');
     if (inp) inp.value = pw;
 }

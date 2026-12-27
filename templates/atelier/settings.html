@@ -215,8 +215,8 @@
                 </select>
             </div>
             <div class="m-group">
-                <label class="m-label">رمز عبور اولیه (حداقل ۶ کاراکتر)</label>
-                <input type="password" name="password" class="m-input" dir="ltr" placeholder="••••••" minlength="6">
+                <label class="m-label">رمز عبور اولیه (حداقل ۸ کاراکتر)</label>
+                <input type="password" name="password" class="m-input" dir="ltr" placeholder="••••••••" minlength="8">
             </div>
         </div>
         <div class="team-add-foot">
@@ -252,16 +252,16 @@
         {% csrf_token %}
         <div class="m-group">
             <label class="m-label">رمز عبور فعلی</label>
-            <input type="password" name="current_password" class="m-input" dir="ltr" placeholder="••••••" required>
+            <input type="password" name="current_password" class="m-input" dir="ltr" placeholder="••••••••" required>
         </div>
         <div class="modal-grid-2">
             <div class="m-group">
-                <label class="m-label">رمز عبور جدید (حداقل ۶ کاراکتر)</label>
-                <input type="password" name="new_password" class="m-input" dir="ltr" placeholder="••••••" minlength="6" required>
+                <label class="m-label">رمز عبور جدید (حداقل ۸ کاراکتر)</label>
+                <input type="password" name="new_password" class="m-input" dir="ltr" placeholder="••••••••" minlength="8" required>
             </div>
             <div class="m-group">
                 <label class="m-label">تکرار رمز عبور جدید</label>
-                <input type="password" name="confirm_password" class="m-input" dir="ltr" placeholder="••••••" minlength="6" required>
+                <input type="password" name="confirm_password" class="m-input" dir="ltr" placeholder="••••••••" minlength="8" required>
             </div>
         </div>
         <button type="submit" class="btn btn-outline" style="width:100%;">ثبت رمز عبور جدید</button>

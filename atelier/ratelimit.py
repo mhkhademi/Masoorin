@@ -1,6 +1,13 @@
+import hashlib
 import time
 from django.conf import settings
 from django.core.cache import cache
+
+
+def _rate_key(scope: str, identifier: str, window_seconds: int, bucket: int) -> str:
+    """Build a collision-safe, fixed-window cache key for rate limiting."""
+    digest = hashlib.sha256(str(identifier).encode("utf-8")).hexdigest()[:24]
+    return f"rl:{scope}:{digest}:{window_seconds}:{bucket}"
 
 
 def get_client_ip(request) -> str:
@@ -18,30 +25,41 @@ def get_client_ip(request) -> str:
 
 
 def check_rate_limit(scope: str, identifier: str, limit: int, window_seconds: int) -> tuple[bool, int]:
-    """Check and increment a fixed-window rate limit counter in Django cache.
+    """Atomically check and increment a fixed-window rate limit counter in Django cache.
 
     Returns (allowed, retry_after_seconds).
     """
-    cache_key = f"rl:{scope}:{identifier}"
-    now = time.time()
-    entry = cache.get(cache_key)
-    if not entry or entry.get("reset_at", 0) <= now:
-        cache.set(cache_key, {"count": 1, "reset_at": now + window_seconds}, timeout=window_seconds)
-        return True, 0
+    now = int(time.time())
+    bucket = now // window_seconds
+    retry_after = max(1, (bucket + 1) * window_seconds - now)
+    cache_key = _rate_key(scope, identifier, window_seconds, bucket)
 
-    count = int(entry.get("count", 0)) + 1
-    reset_at = float(entry.get("reset_at", now + window_seconds))
-    ttl = max(1, int(reset_at - now))
+    # Track the active key for reset_rate_limit()
+    active_key = f"rl_act:{scope}:{hashlib.sha256(str(identifier).encode('utf-8')).hexdigest()[:24]}"
+    cache.set(active_key, cache_key, timeout=window_seconds)
+
+    if cache.add(cache_key, 1, timeout=window_seconds):
+        count = 1
+    else:
+        try:
+            count = cache.incr(cache_key)
+        except ValueError:
+            cache.add(cache_key, 1, timeout=window_seconds)
+            count = 1
+
     if count > limit:
-        return False, ttl
-
-    cache.set(cache_key, {"count": count, "reset_at": reset_at}, timeout=ttl)
+        return False, retry_after
     return True, 0
 
 
 def reset_rate_limit(scope: str, identifier: str) -> None:
     """Clear a rate limit counter (e.g. after a successful login)."""
-    cache.delete(f"rl:{scope}:{identifier}")
+    digest = hashlib.sha256(str(identifier).encode("utf-8")).hexdigest()[:24]
+    active_key = f"rl_act:{scope}:{digest}"
+    bucket_key = cache.get(active_key)
+    if bucket_key:
+        cache.delete(bucket_key)
+    cache.delete(active_key)
 
 
 def format_wait_fa(seconds: int) -> str:
