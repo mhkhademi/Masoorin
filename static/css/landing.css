@@ -103,6 +103,7 @@
 }
 
 .hero-link {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -112,13 +113,31 @@
     font-weight: 700;
     color: var(--heading);
     text-decoration: none;
-    transition: color 0.2s ease, opacity 0.2s ease;
+    transition: color 0.25s ease;
+}
+
+.hero-link span {
+    position: relative;
+    display: inline-block;
+}
+
+.hero-link span::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 1.5px;
+    background: var(--gold-light);
+    transform: scaleX(0);
+    transform-origin: right center;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .hero-link svg {
     color: var(--gold);
-    transition: transform 0.2s ease;
     flex-shrink: 0;
+    transition: color 0.25s ease;
 }
 
 .hero-link:hover {
@@ -126,15 +145,24 @@
 }
 
 .hero-link:hover svg {
-    transform: translateY(3px);
+    color: var(--gold-light);
 }
 
-[data-theme="light"] .hero-link:hover {
+.hero-link:hover span::after {
+    transform: scaleX(1);
+}
+
+[data-theme="light"] .hero-link:hover,
+[data-theme="light"] .hero-link:hover svg {
     color: var(--wine);
 }
 
 [data-theme="light"] .hero-link svg {
     color: var(--wine);
+}
+
+[data-theme="light"] .hero-link span::after {
+    background: var(--wine);
 }
 
 .trust-row {
