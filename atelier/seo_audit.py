@@ -224,6 +224,10 @@ def run_seo_audit(host="masoorin.ir"):
     req_kwargs = {"secure": not settings.DEBUG}
     html_pages = [
         {"path": "/", "label": "صفحه اصلی (لندینگ)", "expect_index": True},
+        {"path": "/features/measurements/", "label": "امکانات: دفترچه اندازه‌ها", "expect_index": True},
+        {"path": "/features/fitting-calendar/", "label": "امکانات: تقویم پرو", "expect_index": True},
+        {"path": "/features/sms-tracking/", "label": "امکانات: پیامک و کوک‌نما", "expect_index": True},
+        {"path": "/compare/notebook-vs-masoorin/", "label": "مقایسه: دفترچه در برابر ماسورین", "expect_index": True},
         {"path": "/register/", "label": "ثبت‌نام رایگان", "expect_index": True},
         {"path": "/login/", "label": "ورود مزون", "expect_index": False},
         {"path": "/privacy/", "label": "حریم خصوصی و قوانین", "expect_index": True},
