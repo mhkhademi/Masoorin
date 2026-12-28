@@ -110,6 +110,20 @@
             </button>
 
             <button type="button"
+                    class="hq-nav-btn {% if active_tab == 'analytics' %}active{% endif %}"
+                    hx-get="{% url 'atelier:hq_home' %}?tab=analytics"
+                    hx-target="#hq-stage"
+                    hx-swap="innerHTML"
+                    hx-push-url="true"
+                    onclick="setHqNav(this)">
+                <span class="hq-nav-label">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                    <span>آمار بازدید</span>
+                </span>
+                <span class="hq-nav-badge">{{ hq_visits_30d }}</span>
+            </button>
+
+            <button type="button"
                     class="hq-nav-btn {% if active_tab == 'seo' %}active{% endif %}"
                     hx-get="{% url 'atelier:hq_home' %}?tab=seo"
                     hx-target="#hq-stage"
