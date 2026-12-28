@@ -63,7 +63,6 @@
     position: relative;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-top: 2px dashed rgba(212, 175, 55, 0.72);
     border-radius: 26px;
     padding: 0;
     box-shadow: var(--card-shadow);
