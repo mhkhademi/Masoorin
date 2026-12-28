@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 from . import hq_views, support_views, views
 
 app_name = "atelier"
@@ -40,6 +41,7 @@ urlpatterns = [
     path("hq/seo/actions/add/", hq_views.hq_seo_action_add, name="hq_seo_action_add"),
     path("hq/seo/actions/<int:item_id>/delete/", hq_views.hq_seo_action_delete, name="hq_seo_action_delete"),
     path("hq/roadmap/toggle/", hq_views.hq_roadmap_toggle, name="hq_roadmap_toggle"),
+    path("favicon.ico", RedirectView.as_view(url="/static/images/favicon.ico", permanent=True), name="favicon_ico"),
     path("", views.landing, name="landing"),
     path("features/measurements/", views.feature_page, {"slug": "measurements"}, name="feature_measurements"),
     path("features/fitting-calendar/", views.feature_page, {"slug": "fitting-calendar"}, name="feature_fitting_calendar"),
