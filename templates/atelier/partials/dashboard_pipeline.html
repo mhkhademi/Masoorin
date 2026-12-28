@@ -10,6 +10,8 @@
             <span class="pipeline-pill-label">{{ s.label }}</span>
             <span class="pipeline-pill-count">{{ s.count }}</span>
         </a>
+        {% empty %}
+        <div style="grid-column:1/-1;font-size:13px;color:var(--text-muted);padding:6px 2px;">هنوز سفارشی ثبت نشده است؛ پس از ثبت اولین سفارش، مراحل کارگاه اینجا نمایش داده می‌شوند.</div>
         {% endfor %}
     </div>
 </section>
