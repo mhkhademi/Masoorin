@@ -37,12 +37,14 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    background: linear-gradient(135deg, var(--wine) 0%, #5B1627 100%);
-    border: 1px solid rgba(212, 175, 55, 0.45);
-    color: #fff;
+    background: transparent;
+    border: none;
+    overflow: hidden;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 8px 20px rgba(139, 38, 62, 0.25);
 }
 
 .vip-atelier-name {
@@ -61,6 +63,7 @@
     position: relative;
     background: var(--surface);
     border: 1px solid var(--border);
+    border-top: 2px dashed rgba(212, 175, 55, 0.72);
     border-radius: 26px;
     padding: 0;
     box-shadow: var(--card-shadow);

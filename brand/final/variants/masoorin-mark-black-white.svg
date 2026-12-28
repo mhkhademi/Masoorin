@@ -1,0 +1,10 @@
+<svg fill="#ffffff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title>ماسورین</title>
+  <title id="title">Masoorin Concept B v2 - Couture Bobbin (Masooreh)</title>
+  <!-- Top & bottom precision bobbin flanges -->
+  <rect x="44" y="34" width="168" height="32" rx="16" fill="#ffffff"/>
+  <rect x="44" y="190" width="168" height="32" rx="16" fill="#ffffff"/>
+  <!-- Three smooth rounded diagonal wound-thread capsules rotated cleanly at -15 degrees around center (128,128) -->
+  <rect x="70" y="80" width="116" height="22" rx="11" fill="#ffffff" transform="rotate(-15 128 91)"/>
+  <rect x="70" y="117" width="116" height="22" rx="11" fill="#ffffff" transform="rotate(-15 128 128)"/>
+  <rect x="70" y="154" width="116" height="22" rx="11" fill="#ffffff" transform="rotate(-15 128 165)"/>
+</svg>
