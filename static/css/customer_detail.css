@@ -61,21 +61,6 @@
     flex-wrap: wrap;
 }
 
-.profile-header .btn-outline {
-    color: #FFFDF9;
-    border-color: rgba(255, 255, 255, 0.28);
-    background: rgba(255, 255, 255, 0.08);
-}
-
-.profile-header .btn-outline:hover {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: rgba(212, 175, 55, 0.65);
-    color: #FFFFFF;
-}
-    gap: 16px;
-    flex-wrap: wrap;
-}
-
 .profile-grid {
     display: grid;
     grid-template-columns: 1.2fr 0.8fr;

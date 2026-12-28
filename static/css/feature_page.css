@@ -372,6 +372,7 @@
 
 .fp-table-wrap {
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid var(--border);
     border-radius: 18px;
     background: var(--surface);

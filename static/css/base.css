@@ -43,6 +43,10 @@
     --compare-new-bg: linear-gradient(145deg, rgba(139, 38, 62, 0.22), rgba(29, 29, 36, 0.98));
     --final-cta-bg: radial-gradient(circle at 85% 20%, rgba(139, 38, 62, 0.32), transparent 55%), radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.14), transparent 50%), #18181F;
     --radius: 14px;
+    --btn-radius: 10px;
+    --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur-ui: 0.22s;
+    --focus-ring: rgba(212, 175, 55, 0.32);
 }
 
 [data-theme="light"] {
@@ -81,6 +85,7 @@
     --featured-bg: linear-gradient(155deg, rgba(139, 38, 62, 0.07) 0%, #FFFFFF 100%);
     --compare-new-bg: #FFFFFF;
     --final-cta-bg: radial-gradient(circle at 85% 20%, rgba(139, 38, 62, 0.07), transparent 55%), radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.10), transparent 50%), #FFFFFF;
+    --focus-ring: rgba(139, 38, 62, 0.22);
 }
 
 * {
@@ -318,101 +323,132 @@ input[type="number"] {
     transform: rotate(90deg) scale(0.4);
 }
 
-/* Shared Buttons (60-30-10 Aligned: Wine = Primary Brand Action, Gold = Luxury Accent) */
+/* === Unified Button Design System (Single Source of Truth) === */
 .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     padding: 10px 18px;
-    border-radius: 10px;
+    border-radius: var(--btn-radius);
     font-family: inherit;
     font-size: 14px;
     font-weight: 700;
+    line-height: 1.4;
     cursor: pointer;
-    border: none;
-    transition: transform 0.28s ease, box-shadow 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, filter 0.28s ease;
+    border: 1px solid transparent;
+    transition:
+        transform var(--dur-ui) var(--ease-ui),
+        box-shadow var(--dur-ui) var(--ease-ui),
+        background-color var(--dur-ui) var(--ease-ui),
+        border-color var(--dur-ui) var(--ease-ui),
+        color var(--dur-ui) var(--ease-ui),
+        filter var(--dur-ui) var(--ease-ui);
+}
+
+.btn:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+}
+
+.btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+}
+
+.btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .btn:disabled {
-    opacity: 0.42;
+    opacity: 0.44;
     cursor: not-allowed;
     transform: none !important;
     box-shadow: none !important;
     filter: grayscale(0.25);
 }
 
+/* 1. Primary Brand Action (Wine — consistent across dark & light themes) */
 .btn-primary {
     background-color: var(--wine);
-    color: #fff;
-    box-shadow: 0 6px 18px rgba(139, 38, 62, 0.3);
+    color: #FFFFFF;
+    border-color: transparent;
+    box-shadow: 0 6px 18px rgba(139, 38, 62, 0.28);
 }
 
-.btn-primary:hover {
-    transform: translateY(-2px);
+.btn-primary:hover:not(:disabled) {
     background-color: var(--wine-hover);
-    box-shadow: 0 10px 24px rgba(139, 38, 62, 0.42);
+    box-shadow: 0 10px 24px rgba(139, 38, 62, 0.40);
 }
 
+/* 2. Luxury Accent CTA (Solid Brand Gold — consistent across dark & light themes, AAA contrast) */
 .btn-gold {
-    background-color: var(--gold-light);
-    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.03));
-    color: #0A0A0D;
-    box-shadow: 0 8px 22px rgba(212, 175, 55, 0.25);
+    background-color: #D4AF37;
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.04));
+    color: #111116;
+    border-color: rgba(17, 17, 22, 0.08);
+    box-shadow: 0 6px 18px rgba(212, 175, 55, 0.28);
 }
 
-.btn-gold:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.06);
-    box-shadow: 0 12px 28px rgba(212, 175, 55, 0.38);
+.btn-gold:hover:not(:disabled) {
+    background-color: #E0BE4A;
+    box-shadow: 0 10px 24px rgba(212, 175, 55, 0.40);
 }
 
-[data-theme="light"] .btn-gold {
-    background-color: var(--wine);
-    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.12));
-    color: #fff;
-    border: 1px solid rgba(212, 175, 55, 0.45);
-    box-shadow: 0 8px 22px rgba(139, 38, 62, 0.28);
-}
-
-[data-theme="light"] .btn-gold:hover {
-    background-color: var(--wine-hover);
-    box-shadow: 0 12px 28px rgba(139, 38, 62, 0.4);
-}
-
+/* 3. Secondary Outline Action (Neutral surface + clean accent hover) */
 .btn-outline {
-    background: var(--surface);
+    background-color: var(--surface);
     color: var(--heading);
-    border: 1px solid var(--border-strong);
+    border-color: var(--border-strong);
 }
 
-.btn-outline:hover {
+.btn-outline:hover:not(:disabled) {
+    background-color: var(--surface-2);
     border-color: var(--wine);
     color: var(--wine);
 }
 
-[data-theme="dark"] .btn-outline:hover,
-:root:not([data-theme="light"]) .btn-outline:hover {
+[data-theme="dark"] .btn-outline:hover:not(:disabled),
+:root:not([data-theme="light"]) .btn-outline:hover:not(:disabled) {
     border-color: var(--gold);
     color: var(--gold-light);
 }
 
-.btn-danger-outline {
-    background: var(--danger-bg);
-    color: var(--danger-text);
-    border: 1px solid var(--danger-border);
+/* 3b. Unified Secondary Outline on Dark Wine Hero Banners (single shared rule) */
+.cockpit-banner .btn-outline,
+.hq-hero .btn-outline,
+.profile-header .btn-outline {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.30);
+    box-shadow: none;
 }
 
-.btn-danger-outline:hover,
-.btn-danger-outline:active {
-    background: rgba(239, 68, 68, 0.16);
+.cockpit-banner .btn-outline:hover:not(:disabled),
+.hq-hero .btn-outline:hover:not(:disabled),
+.profile-header .btn-outline:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.56);
+    color: #FFFFFF;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+/* 4. Destructive Outline Action */
+.btn-danger-outline {
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
+    border-color: var(--danger-border);
+}
+
+.btn-danger-outline:hover:not(:disabled),
+.btn-danger-outline:active:not(:disabled) {
+    background-color: rgba(239, 68, 68, 0.16);
     border-color: var(--danger);
     color: #FECACA;
 }
 
-[data-theme="light"] .btn-danger-outline:hover,
-[data-theme="light"] .btn-danger-outline:active {
-    background: rgba(220, 38, 38, 0.10);
+[data-theme="light"] .btn-danger-outline:hover:not(:disabled),
+[data-theme="light"] .btn-danger-outline:active:not(:disabled) {
+    background-color: rgba(220, 38, 38, 0.10);
     border-color: var(--danger);
     color: #991B1B;
 }

@@ -62,18 +62,6 @@
     margin-top: 2px;
 }
 
-.cockpit-banner .btn-outline {
-    color: #FFFDF9;
-    border-color: rgba(255, 255, 255, 0.28);
-    background: rgba(255, 255, 255, 0.08);
-}
-
-.cockpit-banner .btn-outline:hover {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: rgba(212, 175, 55, 0.65);
-    color: #FFFFFF;
-}
-
 .cockpit-actions {
     display: flex;
     gap: 10px;

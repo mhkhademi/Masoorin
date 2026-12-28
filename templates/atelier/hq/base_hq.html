@@ -13,10 +13,47 @@
 
 {% block full_content %}
 <div class="hq-shell">
-    <aside class="hq-rail">
+    <!-- Mobile/Tablet Sticky Topbar (visible <= 1080px) -->
+    <header class="hq-mobile-bar" role="banner">
+        <button type="button"
+                class="hq-mobile-menu-btn"
+                id="hq-drawer-open-btn"
+                aria-label="باز کردن منوی مدیریت"
+                aria-controls="hq-rail-drawer"
+                aria-expanded="false"
+                onclick="openHqDrawer()">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+
+        <div class="hq-mobile-bar-title">
+            <span class="hq-mobile-bar-brand">ماسورین</span>
+            <span class="hq-mobile-bar-sep" aria-hidden="true">/</span>
+            <span class="hq-mobile-bar-current" id="hq-mobile-current-tab">نمای کلی</span>
+        </div>
+
+        <button type="button"
+                class="hq-mobile-theme-btn"
+                onclick="toggleTheme()"
+                title="تغییر تم روشن و تیره"
+                aria-label="تغییر تم">
+            <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+            <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </button>
+    </header>
+
+    <div class="hq-drawer-backdrop" id="hq-drawer-backdrop" onclick="closeHqDrawer()" aria-hidden="true"></div>
+
+    <aside class="hq-rail" id="hq-rail-drawer" aria-label="منوی مدیریت کل ماسورین">
         <div class="hq-brand-card">
-            <div class="hq-brand-kicker">COMMAND CENTER</div>
-            <div class="hq-brand-title">مدیریت کل ماسورین</div>
+            <div class="hq-brand-card-top">
+                <div>
+                    <div class="hq-brand-kicker">COMMAND CENTER</div>
+                    <div class="hq-brand-title">مدیریت کل ماسورین</div>
+                </div>
+                <button type="button" class="hq-drawer-close" onclick="closeHqDrawer()" aria-label="بستن منو">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
             <div class="hq-brand-sub">کنترل کامل مزون‌ها، درآمد، تخفیف‌ها و زیرساخت</div>
         </div>
 
@@ -213,11 +250,42 @@
 <script>
 let hqNextScrollTop = false;
 let hqSavedScrollY = null;
+function openHqDrawer() {
+    const rail = document.getElementById('hq-rail-drawer');
+    const bd = document.getElementById('hq-drawer-backdrop');
+    const btn = document.getElementById('hq-drawer-open-btn');
+    if (rail) rail.classList.add('is-open');
+    if (bd) bd.classList.add('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('hq-drawer-lock');
+}
+function closeHqDrawer() {
+    const rail = document.getElementById('hq-rail-drawer');
+    const bd = document.getElementById('hq-drawer-backdrop');
+    const btn = document.getElementById('hq-drawer-open-btn');
+    if (rail) rail.classList.remove('is-open');
+    if (bd) bd.classList.remove('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('hq-drawer-lock');
+}
+function syncHqMobileTabLabel() {
+    const target = document.getElementById('hq-mobile-current-tab');
+    const active = document.querySelector('#hq-nav .hq-nav-btn.active .hq-nav-label span');
+    if (target && active) {
+        target.textContent = active.textContent.trim();
+    }
+}
 function setHqNav(btn) {
     document.querySelectorAll('#hq-nav .hq-nav-btn').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
+    syncHqMobileTabLabel();
+    closeHqDrawer();
     hqNextScrollTop = true;
 }
+document.addEventListener('DOMContentLoaded', syncHqMobileTabLabel);
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeHqDrawer();
+});
 document.body.addEventListener('htmx:beforeSwap', function(e) {
     if (e.detail && e.detail.target && e.detail.target.id === 'hq-stage') {
         hqSavedScrollY = hqNextScrollTop ? 0 : window.scrollY;
