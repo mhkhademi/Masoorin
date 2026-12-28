@@ -1287,8 +1287,9 @@
     }
     .footer-col-legal {
         grid-column: 1 / -1;
-        padding-top: 12px;
+        padding-top: 14px;
         border-top: 1px solid var(--border);
+        text-align: center;
     }
     .footer-col-legal h3 {
         display: none;
@@ -1296,8 +1297,20 @@
     .footer-col-legal .footer-links {
         flex-direction: row;
         flex-wrap: wrap;
-        gap: 8px 16px;
+        justify-content: center;
+        align-items: center;
+        gap: 6px 14px;
         font-size: 12px;
+    }
+    .footer-col-legal .footer-links li {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .footer-col-legal .footer-links li:not(:last-child)::after {
+        content: "·";
+        color: var(--text-muted);
+        opacity: 0.45;
     }
     .footer-col h3,
     .footer-col h4 {
