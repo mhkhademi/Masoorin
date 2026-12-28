@@ -10,6 +10,7 @@
                     <div class="brand-sub">مدیریت هوشمند مزون و خیاطی</div>
                 </div>
             </div>
+            <p class="footer-brand-note">همراه دیجیتال مزون‌های مانتو، مجلسی و شخصی‌دوز در سراسر ایران.</p>
             <div class="footer-contact-row">
                 <a href="tel:+989375944801" dir="ltr">09375944801</a>
                 <span class="footer-dot" aria-hidden="true">·</span>
@@ -18,7 +19,7 @@
         </div>
 
         <div class="footer-col">
-            <h3>محصول</h3>
+            <h3>امکانات محصول</h3>
             <ul class="footer-links">
                 <li><a href="{% url 'atelier:feature_measurements' %}">دفترچه دیجیتال اندازه‌ها</a></li>
                 <li><a href="{% url 'atelier:feature_fitting_calendar' %}">تقویم هوشمند نوبت پرو</a></li>
@@ -28,10 +29,18 @@
         </div>
 
         <div class="footer-col">
-            <h3>منابع و قوانین</h3>
+            <h3>یادگیری و مقایسه</h3>
             <ul class="footer-links">
                 <li><a href="{% url 'atelier:compare_notebook' %}">دفترچه کاغذی در برابر ماسورین</a></li>
                 <li><a href="{% url 'atelier:guides_index' %}">راهنمای مزون‌داری</a></li>
+                <li><a href="{% url 'atelier:landing' %}#consultation">درخواست مشاوره تلفنی</a></li>
+            </ul>
+        </div>
+
+        <div class="footer-col footer-col-legal">
+            <h3>حساب و قوانین</h3>
+            <ul class="footer-links">
+                <li><a href="{% url 'atelier:login' %}">ورود به پنل مزون</a></li>
                 <li><a href="{% url 'atelier:privacy' %}#security">امنیت اطلاعات مزون‌ها</a></li>
                 <li><a href="{% url 'atelier:privacy' %}">قوانین و حریم خصوصی</a></li>
             </ul>
