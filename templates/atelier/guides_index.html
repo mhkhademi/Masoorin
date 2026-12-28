@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}راهنما و آموزش‌های کاربردی مزون‌داری | ماسورین{% endblock %}
+{% block meta_description %}آموزش‌های ساده و کاربردی برای مدیریت بهتر مزون و کارگاه خیاطی: چک‌لیست اندازه‌گیری، جلوگیری از فراموشی نوبت پرو و ثبت درست بیعانه.{% endblock %}
+{% block og_title %}راهنما و آموزش‌های کاربردی مزون‌داری | ماسورین{% endblock %}
+{% block og_description %}نکات ساده و عملی برای منظم‌تر کردن مزون، کم کردن خطای اندازه و راحت‌تر شدن کار روزانه خیاطان و مزون‌دارها.{% endblock %}
+{% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:guides_index' %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/landing.css' %}">
+<link rel="stylesheet" href="{% static 'css/feature_page.css' %}">
+<link rel="stylesheet" href="{% static 'css/guides.css' %}">
+{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "ماسورین", "item": "{{ request.scheme }}://{{ request.get_host }}/" },
+        { "@type": "ListItem", "position": 2, "name": "راهنمای مزون‌داری", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:guides_index' %}" }
+      ]
+    },
+    {
+      "@type": "CollectionPage",
+      "name": "راهنما و آموزش‌های کاربردی مزون‌داری | ماسورین",
+      "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:guides_index' %}",
+      "inLanguage": "fa-IR"
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block full_content %}
+<main class="gd-shell">
+    <nav class="fp-breadcrumb" aria-label="مسیر صفحه">
+        <a href="{% url 'atelier:landing' %}">صفحه اصلی ماسورین</a>
+        <span aria-hidden="true">/</span>
+        <span>راهنمای مزون‌داری</span>
+    </nav>
+
+    <header class="gd-hero">
+        <div class="hero-pill">
+            <span class="hero-pill-dot"></span>
+            <span>راهنمای کاربردی مزون‌ها</span>
+        </div>
+        <h1>آموزش‌های ساده و کوتاه برای نظم دادن به مزون</h1>
+        <p>بدون حرف‌های اضافی و کتابی؛ نکات واقعی که توی کار روزانه خیاطی، اندازه‌گیری، نوبت پرو و حساب‌وکتاب به کارتون میاد.</p>
+    </header>
+
+    <section class="gd-grid">
+        {% for g in guides %}
+        <a href="{{ g.path }}" class="gd-card">
+            <div class="gd-card-meta">
+                <span class="gd-cat-pill">{{ g.category }}</span>
+                <span>{{ g.read_time }}</span>
+            </div>
+            <h2>{{ g.h1 }}</h2>
+            <p>{{ g.summary }}</p>
+            <span class="gd-card-more">مطالعه راهنما ←</span>
+        </a>
+        {% endfor %}
+    </section>
+
+    <section class="final-cta-section">
+        <div class="final-cta-card">
+            <span class="final-cta-badge">تست رایگان در مزون شما</span>
+            <h2>همه این کارها رو توی ماسورین خیلی راحت‌تر انجام بدید</h2>
+            <p>ثبت اندازه، تقویم نوبت پرو، پیامک یادآوری و کوک‌نما — ۱۴ روز رایگان روی گوشی خودتون.</p>
+            <div class="hero-ctas" style="justify-content:center;margin-top:16px;">
+                <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز تست رایگان</a>
+                <a href="{% url 'atelier:compare_notebook' %}" class="btn btn-outline">مقایسه دفترچه و ماسورین</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+{% include "atelier/partials/site_footer.html" %}
+{% endblock %}

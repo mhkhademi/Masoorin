@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ guide.title }}{% endblock %}
+{% block meta_description %}{{ guide.meta_description }}{% endblock %}
+{% block og_title %}{{ guide.title }}{% endblock %}
+{% block og_description %}{{ guide.meta_description }}{% endblock %}
+{% block twitter_title %}{{ guide.title }}{% endblock %}
+{% block twitter_description %}{{ guide.meta_description }}{% endblock %}
+{% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}{{ guide.path }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/landing.css' %}">
+<link rel="stylesheet" href="{% static 'css/feature_page.css' %}">
+<link rel="stylesheet" href="{% static 'css/guides.css' %}">
+{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "ماسورین", "item": "{{ request.scheme }}://{{ request.get_host }}/" },
+        { "@type": "ListItem", "position": 2, "name": "راهنمای مزون‌داری", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:guides_index' %}" },
+        { "@type": "ListItem", "position": 3, "name": "{{ guide.h1|escapejs }}", "item": "{{ request.scheme }}://{{ request.get_host }}{{ guide.path }}" }
+      ]
+    },
+    {
+      "@type": "Article",
+      "headline": "{{ guide.h1|escapejs }}",
+      "description": "{{ guide.meta_description|escapejs }}",
+      "inLanguage": "fa-IR",
+      "datePublished": "{{ guide.date_iso }}",
+      "dateModified": "{{ guide.date_iso }}",
+      "image": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.jpg' %}",
+      "author": { "@type": "Organization", "name": "ماسورین" },
+      "publisher": { "@type": "Organization", "name": "ماسورین", "url": "{{ request.scheme }}://{{ request.get_host }}/" },
+      "mainEntityOfPage": "{{ request.scheme }}://{{ request.get_host }}{{ guide.path }}"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {% for f in guide.faqs %}
+        {
+          "@type": "Question",
+          "name": "{{ f.q|escapejs }}",
+          "acceptedAnswer": { "@type": "Answer", "text": "{{ f.a|escapejs }}" }
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block full_content %}
+<main class="gd-article-shell">
+    <nav class="fp-breadcrumb" aria-label="مسیر صفحه">
+        <a href="{% url 'atelier:landing' %}">ماسورین</a>
+        <span aria-hidden="true">/</span>
+        <a href="{% url 'atelier:guides_index' %}">راهنمای مزون‌داری</a>
+        <span aria-hidden="true">/</span>
+        <span>{{ guide.category }}</span>
+    </nav>
+
+    <header class="gd-article-head">
+        <div class="gd-article-meta">
+            <span class="gd-cat-pill">{{ guide.category }}</span>
+            <span>{{ guide.read_time }}</span>
+            <span>· به‌روزرسانی: {{ guide.updated_label }}</span>
+        </div>
+        <h1>{{ guide.h1 }}</h1>
+    </header>
+
+    <div class="gd-summary-box">
+        <span class="gd-summary-label">خلاصه سریع</span>
+        {{ guide.summary }}
+    </div>
+
+    <article class="gd-body">
+        <p>{{ guide.intro }}</p>
+
+        {% if guide.table %}
+        <h2>{{ guide.table.heading }}</h2>
+        <div class="fp-table-wrap" style="margin-bottom:20px;">
+            <table class="fp-table" style="min-width:540px;">
+                <thead>
+                    <tr>
+                        {% for h in guide.table.headers %}
+                        <th>{{ h }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in guide.table.rows %}
+                    <tr>
+                        <td><strong>{{ row.0 }}</strong></td>
+                        <td>{{ row.1 }}</td>
+                        <td class="is-old">{{ row.2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        {% for sec in guide.sections %}
+        <h2>{{ sec.heading }}</h2>
+        {% if sec.text %}
+        <p>{{ sec.text }}</p>
+        {% endif %}
+        {% if sec.items %}
+        <ul class="gd-list">
+            {% for item in sec.items %}
+            <li>{{ item }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% endfor %}
+
+        {% if guide.tip %}
+        <div class="gd-tip-box">
+            <strong>{{ guide.tip.title }}</strong>
+            <p>{{ guide.tip.text }}</p>
+        </div>
+        {% endif %}
+    </article>
+
+    <div class="gd-inline-cta">
+        <div>
+            <h3>{{ guide.cta.heading }}</h3>
+            <p>{{ guide.cta.text }}</p>
+        </div>
+        <a href="{{ guide.cta.link_path }}" class="btn btn-gold">{{ guide.cta.link_label }} ←</a>
+    </div>
+
+    {% if guide.faqs %}
+    <section class="fp-section" id="faq">
+        <h2 style="font-size:20px;font-weight:900;color:var(--heading);margin:0 0 14px;">سوالات پرتکرار</h2>
+        <div class="faq-list">
+            {% for f in guide.faqs %}
+            <div class="faq-item {% if forloop.first %}open{% endif %}">
+                <button type="button" class="faq-btn" onclick="this.closest('.faq-item').classList.toggle('open')">
+                    <span>{{ f.q }}</span>
+                    <span class="faq-chevron"></span>
+                </button>
+                <div class="faq-body">
+                    <div class="faq-body-inner">
+                        <p>{{ f.a }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if related_guides %}
+    <section class="fp-section">
+        <h2 style="font-size:18px;font-weight:900;color:var(--heading);margin:0 0 14px;">بقیه راهنماهای کاربردی</h2>
+        <div class="gd-related-grid">
+            {% for rel in related_guides %}
+            <a href="{{ rel.path }}" class="fp-related-card">
+                <span class="fp-related-kicker">{{ rel.category }} · {{ rel.read_time }}</span>
+                <div class="fp-related-title">{{ rel.h1 }}</div>
+                <span class="fp-related-more">مطالعه ←</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</main>
+
+{% include "atelier/partials/site_footer.html" %}
+{% endblock %}

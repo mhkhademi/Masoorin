@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .ratelimit import check_rate_limit, format_wait_fa, get_client_ip, reset_rate_limit
 from .feature_pages import ALL_MARKETING_PAGES, COMPARE_PAGE, FEATURE_PAGES
+from .guides import GUIDES
 from .gateways import (
     SMS_PACKS,
     SUBSCRIPTION_PLANS,
@@ -160,6 +161,24 @@ def compare_notebook_page(request):
     return render(request, "atelier/feature_page.html", {"page": COMPARE_PAGE, "related_pages": related})
 
 
+def guides_index(request):
+    """Render the educational guides hub (/guides/)."""
+    _capture_acq_source(request, track_visit=True)
+    return render(request, "atelier/guides_index.html", {"guides": list(GUIDES.values())})
+
+
+def guide_detail(request, slug):
+    """Render a single practical guide article (/guides/<slug>/)."""
+    from django.http import Http404
+
+    guide = GUIDES.get(slug)
+    if not guide:
+        raise Http404("راهنمای مورد نظر یافت نشد.")
+    _capture_acq_source(request, track_visit=True)
+    related = [GUIDES[s] for s in guide["related_slugs"] if s in GUIDES]
+    return render(request, "atelier/guide_detail.html", {"guide": guide, "related_guides": related})
+
+
 def privacy_policy(request):
     """Render the dedicated privacy, data security, and terms of service page."""
     _capture_acq_source(request, track_visit=True)
@@ -212,7 +231,7 @@ def llms_txt(request):
         "",
         "> پلتفرم ابری و موبایلی مدیریت هوشمند مزون‌ها و خیاطی‌های سفارشی‌دوز در ایران.",
         "",
-        "ماسورین جایگزین دفترچه کاغذی و پیگیری‌های پراکنده در واتساپ برای مزون‌های مانتو، لباس مجلسی، عروس و خیاطان سفارشی‌دوز است. تمام امکانات بدون نیاز به نصب اپلیکیشن روی گوشی و لپ‌تاپ اجرا می‌شوند.",
+        "ماسورین (برگرفته از ماسوره خیاطی) جایگزین دفترچه کاغذی و پیگیری‌های پراکنده در واتساپ برای مزون‌های مانتو، لباس مجلسی، عروس و خیاطان سفارشی‌دوز است. تمام امکانات بدون نیاز به نصب اپلیکیشن روی گوشی و لپ‌تاپ اجرا می‌شوند.",
         "",
         "## امکانات کلیدی",
         "- پرونده دیجیتال مشتریان و ثبت سریع اندازه‌های بدن و یادداشت‌های الگو",
@@ -232,9 +251,18 @@ def llms_txt(request):
         f"- [تقویم هوشمند نوبت پرو و تحویل]({base}/features/fitting-calendar/)",
         f"- [پیامک خودکار و کوک‌نما]({base}/features/sms-tracking/)",
         f"- [مقایسه دفترچه کاغذی در برابر ماسورین]({base}/compare/notebook-vs-masoorin/)",
+        f"- [راهنما و آموزش‌های کاربردی مزون‌داری]({base}/guides/)",
+        f"- [چک‌لیست ساده اندازه‌گیری مانتو و لباس مجلسی]({base}/guides/measurement-checklist/)",
+        f"- [چطور از کنسلی و فراموشی نوبت پرو جلوگیری کنیم؟]({base}/guides/reduce-fitting-no-shows/)",
+        f"- [روش ساده ثبت بیعانه و تسویه‌حساب توی مزون]({base}/guides/deposit-tracking-guide/)",
         f"- [شروع ۱۴ روز تست رایگان]({base}/register/)",
         f"- [قوانین، امنیت اطلاعات و حریم خصوصی]({base}/privacy/)",
         f"- [نقشه سایت XML]({base}/sitemap.xml)",
+        "",
+        "## ارتباط و پشتیبانی",
+        "- شماره تماس: 09375944801",
+        "- ایمیل: mhkhademi87@gmail.com",
+        "- موقعیت: همدان و سراسر ایران (شنبه تا پنج‌شنبه، ۹ تا ۱۸)",
     ]
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
 
@@ -248,6 +276,11 @@ def sitemap_xml(request):
         (request.build_absolute_uri(reverse("atelier:feature_fitting_calendar")), today, "monthly", "0.9"),
         (request.build_absolute_uri(reverse("atelier:feature_sms_tracking")), today, "monthly", "0.9"),
         (request.build_absolute_uri(reverse("atelier:compare_notebook")), today, "monthly", "0.8"),
+        (request.build_absolute_uri(reverse("atelier:guides_index")), today, "weekly", "0.8"),
+        *[
+            (request.build_absolute_uri(reverse("atelier:guide_detail", args=[slug])), g["date_iso"], "monthly", "0.8")
+            for slug, g in GUIDES.items()
+        ],
         (request.build_absolute_uri(reverse("atelier:register")), today, "monthly", "0.8"),
         (request.build_absolute_uri(reverse("atelier:privacy")), today, "monthly", "0.6"),
     ]
