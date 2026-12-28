@@ -36,7 +36,16 @@
       "datePublished": "{{ guide.date_iso }}",
       "dateModified": "{{ guide.date_iso }}",
       "image": "{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.jpg' %}",
-      "author": { "@type": "Organization", "name": "ماسورین" },
+      "author": {
+        "@type": "Person",
+        "name": "محمد حسین خادمی",
+        "jobTitle": "بنیان‌گذار ماسورین",
+        "url": "https://mhkhademi87.ir",
+        "sameAs": [
+          "https://mhkhademi87.ir",
+          "https://www.linkedin.com/in/mohammad-hossein-khademi-a63401227/"
+        ]
+      },
       "publisher": { "@type": "Organization", "name": "ماسورین", "url": "{{ request.scheme }}://{{ request.get_host }}/" },
       "mainEntityOfPage": "{{ request.scheme }}://{{ request.get_host }}{{ guide.path }}"
     },
@@ -72,6 +81,7 @@
             <span class="gd-cat-pill">{{ guide.category }}</span>
             <span>{{ guide.read_time }}</span>
             <span>· به‌روزرسانی: {{ guide.updated_label }}</span>
+            <span>· نویسنده: <a href="{% url 'atelier:story' %}" style="color:var(--gold-text);text-decoration:none;font-weight:700;">محمد حسین خادمی</a></span>
         </div>
         <h1>{{ guide.h1 }}</h1>
     </header>
