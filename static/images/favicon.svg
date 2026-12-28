@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#8B263E"/>
-      <stop offset="100%" stop-color="#5B1627"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="#D4AF37" stroke-width="3"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(14,14) scale(1.5)">
-    <circle cx="6" cy="6" r="3"/>
-    <circle cx="6" cy="18" r="3"/>
-    <line x1="20" y1="4" x2="8.12" y2="15.88"/>
-    <line x1="14.47" y1="14.48" x2="20" y2="20"/>
-    <line x1="8.12" y1="8.12" x2="12" y2="12"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">ماسورین - ماسوره گزینه ۱: زرشکی برند با ۳ نخ طلایی</title>
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="#8B263E"/>
+  <rect x="52" y="38" width="152" height="28" rx="14" fill="#FAF8F5"/>
+  <rect x="52" y="190" width="152" height="28" rx="14" fill="#FAF8F5"/>
+  <rect x="82" y="86" width="92" height="19" rx="9.5" fill="#D4AF37" transform="rotate(-15 128 95.5)"/>
+  <rect x="82" y="118.5" width="92" height="19" rx="9.5" fill="#D4AF37" transform="rotate(-15 128 128)"/>
+  <rect x="82" y="151" width="92" height="19" rx="9.5" fill="#D4AF37" transform="rotate(-15 128 160.5)"/>
 </svg>

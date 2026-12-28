@@ -22,8 +22,9 @@
     <meta name="twitter:title" content="{% block twitter_title %}ماسورین | نرم‌افزار هوشمند مدیریت مزون و خیاطی{% endblock %}">
     <meta name="twitter:description" content="{% block twitter_description %}ثبت دیجیتال اندازه‌ها، تقویم پرو و تحویل، و ارسال خودکار پیامک برای مزون‌ها و خیاطان سفارشی‌دوز.{% endblock %}">
     <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'images/og-masoorin.jpg' %}">
+    <link rel="icon" href="{% static 'images/favicon.ico' %}" sizes="48x48">
     <link rel="icon" type="image/svg+xml" href="{% static 'images/favicon.svg' %}">
-    <link rel="apple-touch-icon" href="{% static 'images/logo.png' %}">
+    <link rel="apple-touch-icon" href="{% static 'images/icon-192.png' %}">
     <link rel="manifest" href="{% url 'atelier:manifest_json' %}">
     <meta name="theme-color" content="#5b1627">
     <meta name="mobile-web-app-capable" content="yes">
@@ -59,17 +60,11 @@
         <div class="header-inner">
             <a href="{% url 'atelier:landing' %}" class="brand">
                 <div class="brand-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="6" cy="6" r="3"></circle>
-                        <circle cx="6" cy="18" r="3"></circle>
-                        <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
-                        <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
-                        <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
-                    </svg>
+                    {% include 'atelier/partials/_brand_mark.html' %}
                 </div>
                 <div>
                     <div class="brand-title-row">
-                        <span class="brand-name">ماسورین</span>
+                        <span class="brand-name">{% include 'atelier/partials/_brand_wordmark.html' %}</span>
                         <span class="brand-badge">ویژه مزون‌ها</span>
                     </div>
                     <div class="brand-sub">دستیار هوشمند خیاطی و مزون</div>
