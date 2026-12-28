@@ -153,6 +153,7 @@
                 <a href="{% url 'atelier:landing' %}#how" onclick="toggleLandingMenu(true)">روش کار</a>
                 <a href="{% url 'atelier:landing' %}#pricing" onclick="toggleLandingMenu(true)">تعرفه‌ها</a>
                 <a href="{% url 'atelier:landing' %}#faq" onclick="toggleLandingMenu(true)">سوالات متداول</a>
+                <a href="{% url 'atelier:guides_index' %}" onclick="toggleLandingMenu(true)">راهنمای مزون‌داری</a>
             </nav>
             <div class="landing-mobile-actions">
                 {% if request.user.is_authenticated %}
