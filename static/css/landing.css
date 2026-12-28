@@ -2283,3 +2283,11 @@
         max-width: none;
     }
 }
+
+
+/* === WCAG AA Contrast Polish (Light Mode) === */
+:root[data-theme="light"] {
+    --text-muted: #475569;
+    --success: #047857;
+    --success-bg: rgba(4, 120, 87, 0.10);
+}
