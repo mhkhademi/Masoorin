@@ -3572,14 +3572,16 @@ class SeoGeoAndAnalyticsTests(TestCase):
         self.assertEqual(del_resp.status_code, 200)
         self.assertFalse(SeoActionItem.objects.filter(pk=manual.pk).exists())
 
-        # Traffic & reports subtabs render cleanly
+        # Standalone analytics dashboard & SEO reports subtab render cleanly
         PageVisitStat.objects.create(day=timezone.localdate(), path="/", source="google", hits=5)
-        r_traffic = self.client.get("/hq/?tab=seo&sub=traffic")
-        self.assertEqual(r_traffic.status_code, 200)
-        t_html = r_traffic.content.decode("utf-8")
+        r_analytics = self.client.get("/hq/?tab=analytics")
+        self.assertEqual(r_analytics.status_code, 200)
+        t_html = r_analytics.content.decode("utf-8")
+        self.assertIn("آمار بازدید و ورودی سایت", t_html)
         self.assertIn("بازدید امروز", t_html)
         self.assertIn("بازدید روزانه (۱۴ روز اخیر)", t_html)
         self.assertIn("بازدید ماهانه (۱۲ ماه اخیر)", t_html)
+        self.assertIn("تفکیک منابع ورودی و UTM", t_html)
 
         r_reports = self.client.get("/hq/?tab=seo&sub=reports")
         self.assertEqual(r_reports.status_code, 200)

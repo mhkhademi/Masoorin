@@ -144,6 +144,8 @@ def _hq_shell_badges():
     """Return live badge counts for the HQ navigation rail."""
     roadmap = _compute_roadmap_summary()
     latest_seo = SeoAuditSnapshot.objects.order_by("-created_at", "-id").first()
+    since_30 = timezone.localdate() - timedelta(days=29)
+    visits_30d = PageVisitStat.objects.filter(day__gte=since_30).aggregate(total=Sum("hits"))["total"] or 0
     return {
         "hq_total_ateliers": Atelier.objects.count(),
         "hq_pending_consults": ConsultationRequest.objects.filter(is_contacted=False).count(),
@@ -154,6 +156,7 @@ def _hq_shell_badges():
         "hq_unread_support": SupportThread.objects.filter(is_read_by_admin=False).count(),
         "hq_roadmap_pct": roadmap["roadmap_pct"],
         "hq_seo_score": latest_seo.overall_score if latest_seo else None,
+        "hq_visits_30d": visits_30d,
     }
 
 
@@ -842,25 +845,8 @@ def _persist_seo_scan(user, host="masoorin.ir"):
     return snapshot
 
 
-def _build_seo_context(request):
-    snapshots = list(SeoAuditSnapshot.objects.select_related("created_by").order_by("-created_at", "-id")[:12])
-    latest = snapshots[0] if snapshots else None
-    previous = snapshots[1] if len(snapshots) > 1 else None
-    score_delta = (latest.overall_score - previous.overall_score) if (latest and previous) else None
-
-    sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-    actions = sorted(
-        list(SeoActionItem.objects.select_related("updated_by").all()),
-        key=lambda x: (1 if x.is_done else 0, sev_rank.get(x.severity, 9), -x.id),
-    )
-    actions_open = sum(1 for a in actions if not a.is_done)
-    actions_done = sum(1 for a in actions if a.is_done)
-    actions_critical = sum(1 for a in actions if not a.is_done and a.severity == "critical")
-    actions_high = sum(1 for a in actions if not a.is_done and a.severity == "high")
-
-    reports = list_available_reports()
-
-    # Traffic, Landing Pages & UTM Attribution (today, yesterday, daily, monthly)
+def _build_analytics_context():
+    """Standalone site visits, daily/monthly trend, landing pages & UTM attribution context."""
     today = timezone.localdate()
     yesterday = today - timedelta(days=1)
     since_30 = today - timedelta(days=29)
@@ -889,14 +875,18 @@ def _build_seo_context(request):
             "pct": int(round((r["hits"] / max_daily) * 100)) if max_daily else 0,
         })
 
-    # Monthly Jalali rollup (tiny — max a few hundred rows)
     monthly_map = {}
     for r in all_visits_qs.values("day").annotate(hits=Sum("hits")):
         jy, jm, _ = gregorian_to_jalali(r["day"].year, r["day"].month, r["day"].day)
         key = (jy, jm)
         monthly_map[key] = monthly_map.get(key, 0) + (r["hits"] or 0)
+    max_monthly = max(monthly_map.values(), default=0)
     monthly_visits_rows = [
-        {"label": f"{_JALALI_MONTHS[jm]} {jy}", "hits": hits}
+        {
+            "label": f"{_JALALI_MONTHS[jm]} {jy}",
+            "hits": hits,
+            "pct": int(round((hits / max_monthly) * 100)) if max_monthly else 0,
+        }
         for (jy, jm), hits in sorted(monthly_map.items(), reverse=True)[:12]
     ]
 
@@ -941,6 +931,37 @@ def _build_seo_context(request):
         .order_by("-signups")[:10]
     )
 
+    return {
+        "analytics_visits_30d": total_visits_30d,
+        "analytics_visits_today": visits_today,
+        "analytics_visits_yesterday": visits_yesterday,
+        "analytics_visits_all_time": visits_all_time,
+        "analytics_daily_visits": daily_visits_rows,
+        "analytics_monthly_visits": monthly_visits_rows,
+        "analytics_page_visits": page_visits_rows,
+        "analytics_source_visits": source_visits_rows,
+        "analytics_campaigns": campaign_rows,
+    }
+
+
+def _build_seo_context(request):
+    snapshots = list(SeoAuditSnapshot.objects.select_related("created_by").order_by("-created_at", "-id")[:12])
+    latest = snapshots[0] if snapshots else None
+    previous = snapshots[1] if len(snapshots) > 1 else None
+    score_delta = (latest.overall_score - previous.overall_score) if (latest and previous) else None
+
+    sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    actions = sorted(
+        list(SeoActionItem.objects.select_related("updated_by").all()),
+        key=lambda x: (1 if x.is_done else 0, sev_rank.get(x.severity, 9), -x.id),
+    )
+    actions_open = sum(1 for a in actions if not a.is_done)
+    actions_done = sum(1 for a in actions if a.is_done)
+    actions_critical = sum(1 for a in actions if not a.is_done and a.severity == "critical")
+    actions_high = sum(1 for a in actions if not a.is_done and a.severity == "high")
+
+    reports = list_available_reports()
+
     score_cards = []
     if latest:
         def _tone(val):
@@ -969,15 +990,6 @@ def _build_seo_context(request):
         "seo_actions_critical": actions_critical,
         "seo_actions_high": actions_high,
         "seo_reports": reports,
-        "seo_visits_30d": total_visits_30d,
-        "seo_visits_today": visits_today,
-        "seo_visits_yesterday": visits_yesterday,
-        "seo_visits_all_time": visits_all_time,
-        "seo_daily_visits": daily_visits_rows,
-        "seo_monthly_visits": monthly_visits_rows,
-        "seo_page_visits": page_visits_rows,
-        "seo_source_visits": source_visits_rows,
-        "seo_campaigns": campaign_rows,
         "seo_active_subtab": (request.GET.get("sub") or "overview").strip(),
     }
 
@@ -990,6 +1002,7 @@ def _render_hq_tab(request, tab: str, extra_ctx=None):
         "promos": lambda: _build_promos_context(),
         "consultations": lambda: _build_consultations_context(request),
         "marketing": lambda: _build_marketing_context(request),
+        "analytics": lambda: _build_analytics_context(),
         "seo": lambda: _build_seo_context(request),
         "support": lambda: _build_support_context(request),
         "system": lambda: _build_system_context(request),
