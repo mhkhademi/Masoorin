@@ -1243,7 +1243,10 @@ def _dashboard_cockpit_stats(atelier):
             "pending_balance": 0,
             "upcoming_fittings": [],
             "weekly_schedule": _build_weekly_schedule(None),
-            "stage_stats": [],
+            "stage_stats": [
+                {"status": val, "label": label, "count": 0}
+                for val, label in Order.Status.choices
+            ],
             "active_qs": Order.objects.none(),
             "fitting_slots": Order.FittingSlot.choices,
         }
