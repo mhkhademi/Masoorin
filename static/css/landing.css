@@ -1166,23 +1166,31 @@
     border: 1px solid var(--danger-border);
 }
 
-/* Minimal, SEO-Friendly Footer */
+/* Balanced 3-Column SEO Footer (Compact on Mobile) */
 .site-footer {
     border-top: 1px solid var(--border);
     background: var(--footer-bg);
     margin-top: 64px;
-    padding: 36px 20px 24px;
+    padding: 40px 20px 24px;
 }
 
 .footer-inner {
     max-width: 1140px;
     margin: 0 auto;
     display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr;
-    gap: 28px;
-    padding-bottom: 24px;
+    grid-template-columns: 1.45fr 1fr 1fr 0.95fr;
+    gap: 32px;
+    padding-bottom: 26px;
     border-bottom: 1px solid var(--border);
     align-items: start;
+}
+
+.footer-brand-note {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: 12px;
+    line-height: 1.75;
+    max-width: 300px;
 }
 
 .footer-contact-row {
@@ -1190,7 +1198,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 10px;
     font-size: 13px;
     color: var(--text-muted);
 }
@@ -1213,17 +1221,17 @@
 
 .footer-col h3,
 .footer-col h4 {
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 800;
     color: var(--heading);
-    margin-bottom: 10px;
+    margin-bottom: 12px;
 }
 
 .footer-links {
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 8px;
     font-size: 13px;
     color: var(--text-muted);
 }
@@ -1262,17 +1270,34 @@
     }
     .footer-inner {
         grid-template-columns: 1fr 1fr;
-        gap: 20px 14px;
-        padding-bottom: 18px;
+        gap: 18px 14px;
+        padding-bottom: 16px;
     }
     .footer-brand-col {
         grid-column: 1 / -1;
         padding-bottom: 14px;
         border-bottom: 1px solid var(--border);
     }
+    .footer-brand-note {
+        display: none;
+    }
     .footer-contact-row {
         margin-top: 10px;
         font-size: 12.5px;
+    }
+    .footer-col-legal {
+        grid-column: 1 / -1;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+    }
+    .footer-col-legal h3 {
+        display: none;
+    }
+    .footer-col-legal .footer-links {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        font-size: 12px;
     }
     .footer-col h3,
     .footer-col h4 {
