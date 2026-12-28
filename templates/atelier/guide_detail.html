@@ -113,9 +113,9 @@
         {% if sec.text %}
         <p>{{ sec.text }}</p>
         {% endif %}
-        {% if sec.items %}
+        {% if sec.bullets %}
         <ul class="gd-list">
-            {% for item in sec.items %}
+            {% for item in sec.bullets %}
             <li>{{ item }}</li>
             {% endfor %}
         </ul>
@@ -135,7 +135,7 @@
             <h3>{{ guide.cta.heading }}</h3>
             <p>{{ guide.cta.text }}</p>
         </div>
-        <a href="{{ guide.cta.link_path }}" class="btn btn-gold">{{ guide.cta.link_label }} ←</a>
+        <a href="{{ guide.cta.link_path }}" class="btn btn-gold">{{ guide.cta.link_label }} <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></a>
     </div>
 
     {% if guide.faqs %}
@@ -167,7 +167,7 @@
             <a href="{{ rel.path }}" class="fp-related-card">
                 <span class="fp-related-kicker">{{ rel.category }} · {{ rel.read_time }}</span>
                 <div class="fp-related-title">{{ rel.h1 }}</div>
-                <span class="fp-related-more">مطالعه ←</span>
+                <span class="fp-related-more">مطالعه <svg class="m-arrow is-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6 6-6"></path></svg></span>
             </a>
             {% endfor %}
         </div>
