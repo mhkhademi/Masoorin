@@ -3,7 +3,8 @@ from .models import Atelier, AtelierMember, SupportThread
 
 def support_badge_context(request):
     """Provide unread support reply count for authenticated atelier panel pages only."""
-    if not request.user.is_authenticated:
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
         return {"support_unread_count": 0}
     path = getattr(request, "path", "") or ""
     if not path.startswith("/dashboard"):
