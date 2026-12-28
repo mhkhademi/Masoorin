@@ -84,7 +84,8 @@ def _capture_acq_source(request, track_visit=False):
     if not request.session.get("landing_page"):
         request.session["landing_page"] = clean_path
 
-    if track_visit and request.method == "GET":
+    user = getattr(request, "user", None)
+    if track_visit and request.method == "GET" and not (user and user.is_authenticated and user.is_superuser):
         ua = (request.META.get("HTTP_USER_AGENT") or "").lower()
         if not any(m in ua for m in _BOT_UA_MARKERS):
             # Classify source cleanly without storing any PII
