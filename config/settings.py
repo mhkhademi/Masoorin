@@ -265,6 +265,12 @@ LOGGING = {
             'level': 'WARNING',
             'propagate': False,
         },
+        # Bot-spoofed Host headers are already blocked (400); log only to security.log, not errors.log
+        'django.security.DisallowedHost': {
+            'handlers': ['security_file'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
         'atelier': {
             'handlers': ['console', 'app_file', 'error_file'],
             'level': 'INFO',
