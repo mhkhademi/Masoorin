@@ -2099,7 +2099,9 @@ class PWATests(TestCase):
         data = man.json()
         self.assertEqual(data["start_url"], "/pwa-start/")
         self.assertEqual(data["display"], "standalone")
-        self.assertEqual(len(data["icons"]), 2)
+        self.assertEqual(len(data["icons"]), 4)
+        purposes = {ic["purpose"] for ic in data["icons"]}
+        self.assertEqual(purposes, {"any", "maskable"})
 
         sw = self.client.get(reverse("atelier:service_worker"))
         self.assertEqual(sw.status_code, 200)
