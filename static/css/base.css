@@ -394,6 +394,38 @@ input[type="number"] {
     box-shadow: 0 10px 24px rgba(212, 175, 55, 0.40);
 }
 
+/* Light theme on light surfaces: Wine fill for strong 7.2:1 boundary contrast (no mustard washout) */
+[data-theme="light"] .btn-gold {
+    background-color: var(--wine);
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.08));
+    color: #FFFFFF;
+    border-color: transparent;
+    box-shadow: 0 6px 18px rgba(139, 38, 62, 0.28);
+}
+
+[data-theme="light"] .btn-gold:hover:not(:disabled) {
+    background-color: var(--wine-hover);
+    box-shadow: 0 10px 24px rgba(139, 38, 62, 0.40);
+}
+
+/* Light theme on dark wine banners: keep solid Gold so primary CTA pops crisply */
+[data-theme="light"] .cockpit-banner .btn-gold,
+[data-theme="light"] .hq-hero .btn-gold,
+[data-theme="light"] .profile-header .btn-gold {
+    background-color: #D4AF37;
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.04));
+    color: #111116;
+    border-color: rgba(17, 17, 22, 0.08);
+    box-shadow: 0 6px 18px rgba(212, 175, 55, 0.28);
+}
+
+[data-theme="light"] .cockpit-banner .btn-gold:hover:not(:disabled),
+[data-theme="light"] .hq-hero .btn-gold:hover:not(:disabled),
+[data-theme="light"] .profile-header .btn-gold:hover:not(:disabled) {
+    background-color: #E0BE4A;
+    box-shadow: 0 10px 24px rgba(212, 175, 55, 0.40);
+}
+
 /* 3. Secondary Outline Action (Neutral surface + clean accent hover) */
 .btn-outline {
     background-color: var(--surface);
