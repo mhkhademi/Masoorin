@@ -1,55 +1,45 @@
 <footer class="site-footer">
     <div class="footer-inner">
-        <div>
+        <div class="footer-brand-col">
             <div class="brand">
                 <div class="brand-icon">
                     {% include 'atelier/partials/_brand_mark.html' %}
                 </div>
                 <div>
                     <div class="brand-name">{% include 'atelier/partials/_brand_wordmark.html' %}</div>
-                    <div class="brand-sub">دستیار هوشمند خیاطی و مزون</div>
+                    <div class="brand-sub">مدیریت هوشمند مزون و خیاطی</div>
                 </div>
             </div>
-            <p class="footer-brand-desc">
-                ماسورین (برگرفته از ماسوره خیاطی)؛ نرم‌افزار ابری و موبایلی برای مدیریت اندازه‌ها، نوبت‌های پرو و ارسال خودکار پیامک به مشتریان مزون‌ها و خیاطی‌های سفارشی‌دوز.
-            </p>
+            <div class="footer-contact-row">
+                <a href="tel:+989375944801" dir="ltr">09375944801</a>
+                <span class="footer-dot" aria-hidden="true">·</span>
+                <a href="mailto:mhkhademi87@gmail.com" dir="ltr">mhkhademi87@gmail.com</a>
+            </div>
         </div>
 
         <div class="footer-col">
-            <h3>امکانات و مقایسه</h3>
+            <h3>محصول</h3>
             <ul class="footer-links">
                 <li><a href="{% url 'atelier:feature_measurements' %}">دفترچه دیجیتال اندازه‌ها</a></li>
                 <li><a href="{% url 'atelier:feature_fitting_calendar' %}">تقویم هوشمند نوبت پرو</a></li>
                 <li><a href="{% url 'atelier:feature_sms_tracking' %}">پیامک خودکار و کوک‌نما</a></li>
-                <li><a href="{% url 'atelier:compare_notebook' %}">دفترچه کاغذی در برابر ماسورین</a></li>
-                <li><a href="{% url 'atelier:guides_index' %}">راهنمای مزون‌داری</a></li>
                 <li><a href="{% url 'atelier:landing' %}#pricing">تعرفه‌ها و پلن‌ها</a></li>
             </ul>
         </div>
 
         <div class="footer-col">
-            <h3>حساب کاربری و قوانین</h3>
+            <h3>منابع و قوانین</h3>
             <ul class="footer-links">
-                <li><a href="{% url 'atelier:register' %}">شروع رایگان (۱۴ روز تست)</a></li>
-                <li><a href="{% url 'atelier:login' %}">ورود به پنل مزون</a></li>
+                <li><a href="{% url 'atelier:compare_notebook' %}">دفترچه کاغذی در برابر ماسورین</a></li>
+                <li><a href="{% url 'atelier:guides_index' %}">راهنمای مزون‌داری</a></li>
                 <li><a href="{% url 'atelier:privacy' %}#security">امنیت اطلاعات مزون‌ها</a></li>
                 <li><a href="{% url 'atelier:privacy' %}">قوانین و حریم خصوصی</a></li>
-            </ul>
-        </div>
-
-        <div class="footer-col">
-            <h3>پشتیبانی و ارتباط</h3>
-            <ul class="footer-links">
-                <li><a href="tel:+989375944801" dir="ltr" style="display:inline-block;">09375944801</a></li>
-                <li><a href="mailto:mhkhademi87@gmail.com" dir="ltr" style="display:inline-block;">mhkhademi87@gmail.com</a></li>
-                <li>شنبه تا پنج‌شنبه (۹ تا ۱۸) · همدان و سراسر ایران</li>
-                <li><a href="{% url 'atelier:landing' %}#consultation">درخواست مشاوره تلفنی</a></li>
             </ul>
         </div>
     </div>
 
     <div class="footer-bottom">
-        <span>© ۱۴۰۵ ماسورین — تمامی حقوق محفوظ است.</span>
+        <span>© ۱۴۰۵ ماسورین — همدان و سراسر ایران</span>
         <span>ساخته شده با عشق برای مزون‌های ایران</span>
     </div>
 </footer>
