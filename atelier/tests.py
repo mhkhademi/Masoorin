@@ -1674,7 +1674,18 @@ class OrderWorkflowBranchingTests(TestCase):
         self.assertIsNotNone(o_alt.last_delivery_sms_sent_at)
         self.assertEqual(self.atelier.current_sms_used, 1)
 
-        # 1-click resend delivery SMS
+        # Immediate resend is blocked by cooldown so SMS credit is not wasted
+        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+            cooldown_resp = self.client.post(
+                reverse("atelier:send_delivery_sms", args=[o_alt.tracking_code])
+            )
+        self.assertContains(cooldown_resp, "به‌تازگی ارسال شده")
+        self.atelier.refresh_from_db()
+        self.assertEqual(self.atelier.current_sms_used, 1)
+
+        # Once cooldown passes, 1-click resend succeeds and consumes 1 SMS
+        o_alt.last_delivery_sms_sent_at = timezone.now() - timedelta(minutes=10)
+        o_alt.save(update_fields=["last_delivery_sms_sent_at"])
         with override_settings(DEBUG=True, SMS_PROVIDER=""):
             resend_resp = self.client.post(
                 reverse("atelier:send_delivery_sms", args=[o_alt.tracking_code])
@@ -2093,7 +2104,7 @@ class PWATests(TestCase):
         sw = self.client.get(reverse("atelier:service_worker"))
         self.assertEqual(sw.status_code, 200)
         self.assertIn("javascript", sw["Content-Type"])
-        self.assertIn("masoorin-pwa-v1", sw.content.decode("utf-8"))
+        self.assertRegex(sw.content.decode("utf-8"), r"masoorin-pwa-v\d+")
 
         robots = self.client.get(reverse("atelier:robots_txt"))
         self.assertIn("Disallow: /pwa-start/", robots.content.decode("utf-8"))
@@ -3300,3 +3311,274 @@ class InfrastructureDiagnosticsTests(TestCase):
                 self.assertEqual(self.client.get(pay.receipt_image.url).status_code, 200)
         finally:
             shutil.rmtree(tmp_media, ignore_errors=True)
+
+
+class SeoGeoAndAnalyticsTests(TestCase):
+    """Comprehensive tests for SEO endpoints, feature/guide pages, UTM/traffic tracking, and /hq/?tab=seo."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username="09370000001", password="pw", email="")
+        self.owner = User.objects.create_user(username="09120000002", password="pw")
+        self.atelier = Atelier.objects.create(
+            owner=self.owner,
+            name="مزون سئو",
+            phone="09120000002",
+            plan=Atelier.Plan.PRO,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+
+    def _extract_jsonld_graph(self, html: str):
+        import json
+        import re
+
+        m = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(m, "Expected JSON-LD script block")
+        return json.loads(m.group(1))["@graph"]
+
+    def test_robots_llms_and_sitemap_xml(self):
+        import xml.etree.ElementTree as ET
+
+        robots = self.client.get(reverse("atelier:robots_txt"))
+        self.assertEqual(robots.status_code, 200)
+        rt = robots.content.decode("utf-8")
+        for private in ("/dashboard/", "/hq/", "/admin/", "/track/", "/auth/", "/pwa-start/"):
+            self.assertIn(f"Disallow: {private}", rt)
+        for bot in ("GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot"):
+            self.assertIn(f"User-agent: {bot}", rt)
+        self.assertIn("Sitemap:", rt)
+
+        llms = self.client.get(reverse("atelier:llms_txt"))
+        self.assertEqual(llms.status_code, 200)
+        lt = llms.content.decode("utf-8")
+        self.assertIn("برگرفته از ماسوره خیاطی", lt)
+        self.assertIn("کوک‌نما", lt)
+        self.assertNotIn("پرتال VIP", lt)
+        for expected_path in (
+            "/features/measurements/",
+            "/features/fitting-calendar/",
+            "/features/sms-tracking/",
+            "/compare/notebook-vs-masoorin/",
+            "/guides/",
+            "/guides/measurement-checklist/",
+            "/guides/reduce-fitting-no-shows/",
+            "/guides/deposit-tracking-guide/",
+        ):
+            self.assertIn(expected_path, lt)
+
+        sm = self.client.get(reverse("atelier:sitemap_xml"))
+        self.assertEqual(sm.status_code, 200)
+        root = ET.fromstring(sm.content)
+        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        locs = [el.text.strip() for el in root.findall(".//sm:loc", ns)]
+        self.assertEqual(len(locs), 11)
+        self.assertEqual(len(root.findall(".//sm:lastmod", ns)), 11)
+        for forbidden in ("/login/", "/terms/", "/dashboard/", "/hq/", "/track/"):
+            self.assertFalse(any(forbidden in u for u in locs), f"Forbidden URL in sitemap: {forbidden}")
+
+    def test_landing_seo_accessibility_and_brand_identity(self):
+        r = self.client.get(reverse("atelier:landing"))
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode("utf-8")
+
+        self.assertIn('lang="fa" dir="rtl"', html)
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertIn('htmx.min.js" defer', html)
+        self.assertIn('persian-digits.js" defer', html)
+        self.assertEqual(html.count('rel="preload" href="/static/fonts/IRANSansXFaNum-'), 3)
+        self.assertIn('role="tab"', html)
+        self.assertIn('aria-selected="true"', html)
+        self.assertIn("og-masoorin.jpg", html)
+        self.assertIn("برگرفته از ماسوره خیاطی", html)
+        self.assertIn("09375944801", html)
+        self.assertIn("mhkhademi87@gmail.com", html)
+        self.assertNotIn("color:var(--gold);", html)
+        self.assertNotIn("پرتال VIP", html)
+        self.assertNotIn("←", html)
+        self.assertNotIn("→", html)
+
+        graph = self._extract_jsonld_graph(html)
+        by_type = {node.get("@type"): node for node in graph}
+        self.assertIn("Organization", by_type)
+        self.assertIn("WebSite", by_type)
+        self.assertIn("SoftwareApplication", by_type)
+        self.assertIn("FAQPage", by_type)
+        self.assertEqual(len(by_type["FAQPage"]["mainEntity"]), 4)
+        self.assertEqual(by_type["Organization"]["telephone"], "+989375944801")
+        self.assertEqual(by_type["Organization"]["email"], "mhkhademi87@gmail.com")
+
+    def test_canonical_noindex_and_error_page_favicons(self):
+        terms = self.client.get(reverse("atelier:terms"))
+        self.assertEqual(terms.status_code, 200)
+        self.assertIn('rel="canonical" href="http://testserver/privacy/"', terms.content.decode("utf-8"))
+
+        login_page = self.client.get(reverse("atelier:login"))
+        self.assertEqual(login_page.status_code, 200)
+        self.assertIn("noindex, nofollow", login_page.content.decode("utf-8"))
+
+        for err_tpl in ("400.html", "403.html", "404.html", "500.html"):
+            from django.template.loader import render_to_string
+
+            rendered = render_to_string(err_tpl)
+            self.assertIn("/static/images/favicon.svg", rendered, f"Missing favicon in {err_tpl}")
+            self.assertIn("noindex, nofollow", rendered, f"Missing noindex in {err_tpl}")
+
+    def test_feature_and_compare_pages(self):
+        paths = [
+            "/features/measurements/",
+            "/features/fitting-calendar/",
+            "/features/sms-tracking/",
+            "/compare/notebook-vs-masoorin/",
+        ]
+        titles = set()
+        for path in paths:
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            html = r.content.decode("utf-8")
+            self.assertEqual(html.count("<h1"), 1, path)
+            self.assertIn('class="fp-trust-item"', html, path)
+            self.assertIn("m-arrow is-left", html, path)
+            self.assertNotIn("←", html, path)
+            self.assertNotIn("→", html, path)
+            self.assertNotIn("پرتال VIP", html, path)
+
+            import re
+
+            t = re.search(r"<title>(.*?)</title>", html, re.S)
+            self.assertIsNotNone(t)
+            titles.add(t.group(1).strip())
+
+            graph = self._extract_jsonld_graph(html)
+            types = {n.get("@type") for n in graph}
+            self.assertTrue({"BreadcrumbList", "SoftwareApplication", "FAQPage"}.issubset(types))
+
+        self.assertEqual(len(titles), 4, "Every feature/compare page must have a unique title")
+
+    def test_guides_hub_articles_and_no_dict_items_bug(self):
+        hub = self.client.get(reverse("atelier:guides_index"))
+        self.assertEqual(hub.status_code, 200)
+        hub_html = hub.content.decode("utf-8")
+        self.assertIn("m-arrow is-left", hub_html)
+        self.assertNotIn("←", hub_html)
+        hub_types = {n.get("@type") for n in self._extract_jsonld_graph(hub_html)}
+        self.assertTrue({"BreadcrumbList", "CollectionPage"}.issubset(hub_types))
+
+        for slug in ("measurement-checklist", "reduce-fitting-no-shows", "deposit-tracking-guide"):
+            r = self.client.get(reverse("atelier:guide_detail", args=[slug]))
+            self.assertEqual(r.status_code, 200, slug)
+            html = r.content.decode("utf-8")
+            # Regression guard: dict.items() must never leak into rendered HTML
+            self.assertNotIn("('heading'", html, slug)
+            self.assertNotIn("('text'", html, slug)
+            self.assertNotIn("\\u200c", html, slug)
+            self.assertIn("m-arrow is-left", html, slug)
+            self.assertNotIn("←", html, slug)
+            self.assertNotIn("→", html, slug)
+            self.assertNotIn("پرتال VIP", html, slug)
+            types = {n.get("@type") for n in self._extract_jsonld_graph(html)}
+            self.assertTrue({"BreadcrumbList", "Article", "FAQPage"}.issubset(types))
+
+        self.assertEqual(self.client.get("/guides/nonexistent-guide/").status_code, 404)
+
+    def test_utm_attribution_and_page_visit_tracking(self):
+        from .models import ConsultationRequest, PageVisitStat
+
+        # Bot hits must be ignored
+        bot_client = self.client_class()
+        bot_client.get("/?utm_source=bot_test", HTTP_USER_AGENT="Googlebot/2.1 (+http://www.google.com/bot.html)")
+        self.assertEqual(PageVisitStat.objects.filter(source="bot_test").count(), 0)
+
+        # Real visitor with UTM params lands on feature page
+        real_client = self.client_class()
+        r = real_client.get(
+            "/features/measurements/?utm_source=instagram&utm_medium=bio&utm_campaign=launch_1405",
+            HTTP_USER_AGENT="Mozilla/5.0",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(
+            PageVisitStat.objects.get(path="/features/measurements/", source="instagram").hits, 1
+        )
+        # Repeat hit increments in place without duplicating rows
+        real_client.get("/features/measurements/?utm_source=instagram", HTTP_USER_AGENT="Mozilla/5.0")
+        self.assertEqual(
+            PageVisitStat.objects.get(path="/features/measurements/", source="instagram").hits, 2
+        )
+
+        # Submitting consultation preserves full UTM + first landing page
+        c_resp = real_client.post(reverse("atelier:consultation"), {"phone": "09128887766"})
+        self.assertEqual(c_resp.status_code, 200)
+        cr = ConsultationRequest.objects.get(phone="09128887766")
+        self.assertEqual(cr.acquisition_source, "instagram")
+        self.assertEqual(cr.utm_medium, "bio")
+        self.assertEqual(cr.utm_campaign, "launch_1405")
+        self.assertEqual(cr.landing_page, "/features/measurements/")
+
+        # Google referer classified as 'google'
+        c2 = self.client_class()
+        c2.get(
+            "/guides/",
+            HTTP_USER_AGENT="Mozilla/5.0",
+            HTTP_REFERER="https://www.google.com/search?q=masoorin",
+        )
+        self.assertEqual(PageVisitStat.objects.get(path="/guides/", source="google").hits, 1)
+
+    def test_hq_seo_panel_permissions_scan_actions_and_traffic(self):
+        from .models import PageVisitStat, SeoActionItem, SeoAuditSnapshot
+
+        # Anonymous blocked
+        self.assertEqual(self.client.get("/hq/?tab=seo").status_code, 302)
+        self.assertEqual(self.client.post(reverse("atelier:hq_seo_run_scan")).status_code, 302)
+
+        # Regular atelier owner blocked
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get("/hq/?tab=seo").status_code, 403)
+        self.assertEqual(self.client.post(reverse("atelier:hq_seo_run_scan")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("atelier:hq_seo_action_add"), {"title": "x"}).status_code, 403)
+
+        # Superuser runs live scan
+        self.client.force_login(self.admin)
+        scan_resp = self.client.post(reverse("atelier:hq_seo_run_scan"), HTTP_HX_REQUEST="true")
+        self.assertEqual(scan_resp.status_code, 200)
+        snap = SeoAuditSnapshot.objects.order_by("-id").first()
+        self.assertIsNotNone(snap)
+        self.assertGreaterEqual(snap.overall_score, 90)
+        self.assertEqual(snap.critical_count, 0)
+        self.assertEqual(snap.high_count, 0)
+
+        # Auto action cannot be deleted via manual delete endpoint
+        auto_item = SeoActionItem.objects.filter(is_manual=False).first()
+        self.assertIsNotNone(auto_item)
+        self.assertEqual(
+            self.client.post(reverse("atelier:hq_seo_action_delete", args=[auto_item.id])).status_code,
+            404,
+        )
+
+        # Toggle action item
+        orig = auto_item.is_done
+        self.client.post(reverse("atelier:hq_seo_action_toggle"), {"item_id": auto_item.id}, HTTP_HX_REQUEST="true")
+        auto_item.refresh_from_db()
+        self.assertNotEqual(auto_item.is_done, orig)
+
+        # Add & delete manual action
+        self.client.post(
+            reverse("atelier:hq_seo_action_add"),
+            {"title": "اقدام تستی سئو", "category": "content", "severity": "high"},
+            HTTP_HX_REQUEST="true",
+        )
+        manual = SeoActionItem.objects.get(title="اقدام تستی سئو", is_manual=True)
+        del_resp = self.client.post(reverse("atelier:hq_seo_action_delete", args=[manual.id]), HTTP_HX_REQUEST="true")
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertFalse(SeoActionItem.objects.filter(pk=manual.pk).exists())
+
+        # Traffic & reports subtabs render cleanly
+        PageVisitStat.objects.create(day=timezone.localdate(), path="/", source="google", hits=5)
+        r_traffic = self.client.get("/hq/?tab=seo&sub=traffic")
+        self.assertEqual(r_traffic.status_code, 200)
+        t_html = r_traffic.content.decode("utf-8")
+        self.assertIn("بازدید امروز", t_html)
+        self.assertIn("بازدید روزانه (۱۴ روز اخیر)", t_html)
+        self.assertIn("بازدید ماهانه (۱۲ ماه اخیر)", t_html)
+
+        r_reports = self.client.get("/hq/?tab=seo&sub=reports")
+        self.assertEqual(r_reports.status_code, 200)
+        self.assertIn("seo-geo-audit-report.md", r_reports.content.decode("utf-8"))
+
