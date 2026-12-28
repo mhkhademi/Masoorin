@@ -185,6 +185,12 @@ def privacy_policy(request):
     return render(request, "atelier/privacy.html")
 
 
+def story_page(request):
+    """Render the editorial 'Story of Masoorin' page (/story/)."""
+    _capture_acq_source(request, track_visit=True)
+    return render(request, "atelier/story.html")
+
+
 def robots_txt(request):
     """Serve robots.txt instructing search engines and AI crawlers on public vs private routes."""
     sitemap_url = request.build_absolute_uri(reverse("atelier:sitemap_xml"))
@@ -282,6 +288,7 @@ def sitemap_xml(request):
             for slug, g in GUIDES.items()
         ],
         (request.build_absolute_uri(reverse("atelier:register")), today, "monthly", "0.8"),
+        (request.build_absolute_uri(reverse("atelier:story")), today, "monthly", "0.7"),
         (request.build_absolute_uri(reverse("atelier:privacy")), today, "monthly", "0.6"),
     ]
     items = "\n".join(

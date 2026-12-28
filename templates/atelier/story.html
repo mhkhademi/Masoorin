@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}داستان ماسورین | از دفترچه‌های کاغذی تا یک میز کار آرام{% endblock %}
+{% block meta_description %}داستان شکل‌گیری ماسورین؛ چگونه ایده ساخت یک دستیار ساده، دقیق و موبایلی برای مدیریت مزون‌ها و خیاطی‌های سفارشی‌دوز در ایران شکل گرفت.{% endblock %}
+{% block og_title %}داستان ماسورین | از دفترچه‌های کاغذی تا یک میز کار آرام{% endblock %}
+{% block og_description %}روایتی کوتاه و صمیمی از مسیری که به ساخت ماسورین انجامید؛ برگرفته از ماسوره، برای نظم آرام پشت صحنه‌ی مزون‌ها.{% endblock %}
+{% block twitter_title %}داستان ماسورین{% endblock %}
+{% block twitter_description %}پشت صحنه‌ی شکل‌گیری پلتفرم مدیریت هوشمند مزون و خیاطی ماسورین.{% endblock %}
+{% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:story' %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/landing.css' %}">
+<link rel="stylesheet" href="{% static 'css/story.css' %}">
+{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "ماسورین", "item": "{{ request.scheme }}://{{ request.get_host }}/" },
+        { "@type": "ListItem", "position": 2, "name": "داستان ماسورین", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:story' %}" }
+      ]
+    },
+    {
+      "@type": "AboutPage",
+      "name": "داستان ماسورین",
+      "description": "روایت شکل‌گیری نرم‌افزار مدیریت هوشمند مزون و خیاطی ماسورین",
+      "inLanguage": "fa-IR",
+      "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'atelier:story' %}",
+      "mainEntity": {
+        "@type": "Person",
+        "name": "محمد حسین خادمی",
+        "jobTitle": "بنیان‌گذار ماسورین",
+        "url": "https://mhkhademi87.ir",
+        "sameAs": [
+          "https://mhkhademi87.ir",
+          "https://www.linkedin.com/in/mohammad-hossein-khademi-a63401227/"
+        ],
+        "worksFor": {
+          "@type": "Organization",
+          "name": "ماسورین",
+          "url": "{{ request.scheme }}://{{ request.get_host }}/"
+        }
+      }
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block full_content %}
+<main class="story-shell">
+    <section class="story-hero">
+        <div class="story-kicker">روایت شکل‌گیری یک برند ایرانی</div>
+        <h1>داستان <span>ماسورین</span></h1>
+        <p class="story-lead">
+            هر لباسِ سفارشی پشت سرش ساعت‌ها دقت، سلیقه و صبوری دارد. اما یک سؤال ساده باعث شد ماسورین متولد شود:
+            چرا وقتی هنرِ دوخت تا این حد ظریف است، مدیریتِ کارگاه هنوز باید میان برگه‌های خط‌خطی و پیام‌های پراکنده گم شود؟
+        </p>
+    </section>
+
+    <div class="story-thread" aria-label="فصل‌های داستان ماسورین">
+        <article class="story-chapter story-reveal">
+            <span class="story-node" aria-hidden="true"></span>
+            <div class="chapter-meta">
+                <span class="chapter-num">فصل اول</span>
+                <span class="chapter-sep">·</span>
+                <span>پشت پرده‌ی یک کارگاه</span>
+            </div>
+            <h2>همه‌چیز از یک دفترچه‌ی شلوغ شروع شد</h2>
+            <p>
+                در هر مزون و خیاطی سفارشی‌دوز، همه‌چیز در ظاهر آرام و زیباست؛ پارچه‌های خوش‌رنگ، الگوهای دقیق و مشتری‌هایی که با شوق منتظر لباسشان هستند.
+            </p>
+            <p>
+                اما کافی بود کمی نزدیک‌تر نگاه کنیم: اندازه‌هایی که لابه‌لای سررسیدهای سال قبل گم می‌شدند، عکس مدل‌هایی که وسط چت‌های واتساپ و ایتا دفن می‌شدند و رسید بیعانه‌هایی که سر موقع تحویل، هم خیاط را خسته می‌کردند و هم مشتری را معطل.
+            </p>
+        </article>
+
+        <article class="story-chapter story-reveal">
+            <span class="story-node" aria-hidden="true"></span>
+            <div class="chapter-meta">
+                <span class="chapter-num">فصل دوم</span>
+                <span class="chapter-sep">·</span>
+                <span>دغدغه‌ای که دیده نمی‌شد</span>
+            </div>
+            <h2>صدای زنگ‌هایی که تمرکز دوخت را می‌برد</h2>
+            <p>
+                بزرگ‌ترین فرسایش در کارگاه، فقط خودِ دوخت نیست؛ وقفه‌هایی است که هر روز وسط کار پیش می‌آید.
+            </p>
+            <div class="story-quote">
+                «سلام، ببخشید لباسم حاضر شد؟ پرو کی بیام؟ بیعانه‌م چقدر بود؟»
+            </div>
+            <p>
+                یک تماس ساده شاید سی ثانیه طول بکشد، اما وقتی در یک روز شلوغ ده‌ها بار تکرار شود، رشته تمرکز پاره می‌شود و گاهی یک سفارش مهم، درست شبِ قبل از مراسم از قلم می‌افتد.
+            </p>
+        </article>
+
+        <article class="story-chapter story-reveal">
+            <span class="story-node" aria-hidden="true"></span>
+            <div class="chapter-meta">
+                <span class="chapter-num">فصل سوم</span>
+                <span class="chapter-sep">·</span>
+                <span>نقطه‌ی چرخش</span>
+            </div>
+            <h2>نه یک بازار شلوغ؛ یک میز کار آرام</h2>
+            <p>
+                در آغاز، فکر می‌کردیم شاید راه‌حل ساختن یک بازار دوطرفه باشد که مشتری را به خیاط وصل کند. اما با بررسی عمیق‌تر خیلی زود به یک حقیقت ساده رسیدیم: خیاط حرفه‌ای دنبال یک واسطه‌ی دیگر نیست.
+            </p>
+            <p>
+                او یک <strong>ابزار اختصاصی و بی‌دردسر</strong> می‌خواهد که روی گوشی خودش باز شود، مشتریانش تماماً متعلق به خودش بمانند، و همه‌ی اندازه‌ها، نوبت‌های پرو، حساب‌کتاب و اطلاع‌رسانی پیامکی یک‌جا و بی‌سروصدا جلو برود.
+            </p>
+        </article>
+
+        <article class="story-chapter is-highlight story-reveal">
+            <span class="story-node" aria-hidden="true"></span>
+            <div class="chapter-meta">
+                <span class="chapter-num">فصل چهارم</span>
+                <span class="chapter-sep">·</span>
+                <span>معنای یک نام</span>
+            </div>
+            <h2>چرا اسمش شد «ماسورین»؟</h2>
+            <p>
+                <strong>ماسوره</strong> قطعه‌ای کوچک و دوست‌داشتنی در قلب چرخ خیاطی است؛ دیده نمی‌شود، سروصدا ندارد، اما اگر دقیق و منظم نباشد، هیچ کوکی صاف و تمیز درنمی‌آید.
+            </p>
+            <p>
+                ماسورین قرار بود دقیقاً همان نقش را در مزون بازی کند: نظم آرامِ پشت صحنه، تا خیاط فقط روی هنر خودش تمرکز کند و مشتری با خیال راحت، مرحله‌به‌مرحله خبر لباسش را روی لینک پیامکی ببیند.
+            </p>
+        </article>
+
+        <article class="story-chapter story-reveal">
+            <span class="story-node" aria-hidden="true"></span>
+            <div class="chapter-meta">
+                <span class="chapter-num">فصل پنجم</span>
+                <span class="chapter-sep">·</span>
+                <span>مسیر پیش رو</span>
+            </div>
+            <h2>از همدان، برای تمام مزون‌های ایران</h2>
+            <p>
+                نخواستیم یک نرم‌افزار پیچیده‌ی اداری بسازیم که برای کار کردن با آن نیاز به آموزش طولانی باشد. قدم اول با هدف ساده و روشن در <strong>همدان</strong> برداشته شد: ساخت محصولی که به ظرافت یک مزون لوکس باشد و به سادگی یک دفترچه در جیب خیاط جا بگیرد.
+            </p>
+            <p>
+                امروز ماسورین برای مزون‌های مانتو، لباس شب، عروس و خیاطی‌های شخصی‌دوز در سراسر ایران ساخته می‌شود — و هر روز با بازخوردهای واقعی شما، تمیزتر و پخته‌تر می‌شود.
+            </p>
+        </article>
+    </div>
+
+    <section class="founder-card story-reveal" aria-label="بنیان‌گذار ماسورین">
+        <div class="founder-info">
+            <div class="founder-mark" aria-hidden="true">
+                {% include 'atelier/partials/_brand_mark.html' %}
+            </div>
+            <div>
+                <div class="founder-role">بنیان‌گذار و طراح محصول ماسورین</div>
+                <div class="founder-name">محمد حسین خادمی</div>
+                <p class="founder-bio">
+                    باور من این است که تکنولوژی خوب نباید کارگاه را شلوغ‌تر کند؛ باید مثل یک دستیار صبور، اضطرابِ هماهنگی را بردارد و آرامش را به هنر دوخت برگرداند.
+                </p>
+            </div>
+        </div>
+        <div class="founder-links">
+            <a href="https://mhkhademi87.ir" target="_blank" rel="noopener" class="founder-link">
+                سایت شخصی
+            </a>
+            <a href="https://www.linkedin.com/in/mohammad-hossein-khademi-a63401227/" target="_blank" rel="noopener" class="founder-link">
+                لینکدین
+            </a>
+        </div>
+    </section>
+
+    <section class="story-closing story-reveal">
+        <h2>فصل بعدی، با مزون شما نوشته می‌شود</h2>
+        <p>۱۴ روز رایگان امتحان کنید؛ بدون کارت بانکی، ساده و کاملاً موبایلی.</p>
+        <div class="story-actions">
+            <a href="{% url 'atelier:register' %}" class="btn btn-wine">شروع رایگان ۱۴ روزه</a>
+            <a href="{% url 'atelier:guides_index' %}" class="btn btn-outline">مطالعه راهنماهای مزون‌داری</a>
+        </div>
+    </section>
+</main>
+
+<script>
+(function() {
+    var els = document.querySelectorAll('.story-reveal');
+    if (!('IntersectionObserver' in window)) {
+        els.forEach(function(el) { el.classList.add('is-visible'); });
+        return;
+    }
+    var io = new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                io.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.14 });
+    els.forEach(function(el) { io.observe(el); });
+})();
+</script>
+{% endblock %}

@@ -3372,8 +3372,9 @@ class SeoGeoAndAnalyticsTests(TestCase):
         root = ET.fromstring(sm.content)
         ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         locs = [el.text.strip() for el in root.findall(".//sm:loc", ns)]
-        self.assertEqual(len(locs), 11)
-        self.assertEqual(len(root.findall(".//sm:lastmod", ns)), 11)
+        self.assertEqual(len(locs), 12)
+        self.assertEqual(len(root.findall(".//sm:lastmod", ns)), 12)
+        self.assertTrue(any("/story/" in u for u in locs))
         for forbidden in ("/login/", "/terms/", "/dashboard/", "/hq/", "/track/"):
             self.assertFalse(any(forbidden in u for u in locs), f"Forbidden URL in sitemap: {forbidden}")
 

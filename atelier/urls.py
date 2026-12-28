@@ -47,6 +47,7 @@ urlpatterns = [
     path("compare/notebook-vs-masoorin/", views.compare_notebook_page, name="compare_notebook"),
     path("guides/", views.guides_index, name="guides_index"),
     path("guides/<slug:slug>/", views.guide_detail, name="guide_detail"),
+    path("story/", views.story_page, name="story"),
     path("privacy/", views.privacy_policy, name="privacy"),
     path("terms/", views.privacy_policy, name="terms"),
     path("robots.txt", views.robots_txt, name="robots_txt"),

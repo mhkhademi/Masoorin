@@ -1,0 +1,322 @@
+/* Masoorin Story Page — Editorial Chapter-by-Chapter Journey */
+.story-shell {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 36px 20px 24px;
+}
+
+.story-hero {
+    text-align: center;
+    padding: 44px 20px 52px;
+    position: relative;
+}
+
+.story-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--gold-text);
+    background: var(--gold-soft);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    padding: 5px 16px;
+    border-radius: 999px;
+    margin-bottom: 22px;
+}
+
+.story-hero h1 {
+    font-size: clamp(28px, 4.4vw, 42px);
+    font-weight: 900;
+    color: var(--heading);
+    line-height: 1.45;
+    margin-bottom: 18px;
+}
+
+.story-hero h1 span {
+    color: var(--wine);
+}
+
+:root:not([data-theme="light"]) .story-hero h1 span {
+    color: var(--gold-light);
+}
+
+.story-lead {
+    font-size: 16px;
+    color: var(--text-muted);
+    line-height: 1.95;
+    max-width: 610px;
+    margin: 0 auto;
+}
+
+/* Continuous Gold Thread Timeline */
+.story-thread {
+    position: relative;
+    padding-right: 44px;
+    margin-top: 12px;
+}
+
+.story-thread::before {
+    content: "";
+    position: absolute;
+    top: 16px;
+    bottom: 28px;
+    right: 15px;
+    width: 2px;
+    background: linear-gradient(
+        180deg,
+        rgba(212, 175, 55, 0.15) 0%,
+        rgba(212, 175, 55, 0.65) 18%,
+        rgba(139, 38, 62, 0.55) 55%,
+        rgba(212, 175, 55, 0.65) 85%,
+        rgba(212, 175, 55, 0.1) 100%
+    );
+    border-radius: 99px;
+}
+
+.story-chapter {
+    position: relative;
+    margin-bottom: 42px;
+    padding: 28px 30px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    box-shadow: var(--card-shadow);
+    transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.story-chapter:hover {
+    transform: translateY(-2px);
+    border-color: var(--wine-border);
+}
+
+.story-chapter.is-highlight {
+    background: var(--featured-bg);
+    border-color: rgba(212, 175, 55, 0.42);
+}
+
+.story-node {
+    position: absolute;
+    top: 30px;
+    right: -40px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 2px solid var(--gold);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 0 5px var(--bg);
+}
+
+.story-node::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--wine);
+}
+
+:root:not([data-theme="light"]) .story-node::after {
+    background: var(--gold);
+}
+
+.chapter-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold-text);
+}
+
+.chapter-num {
+    letter-spacing: 0;
+}
+
+.chapter-sep {
+    opacity: 0.45;
+}
+
+.story-chapter h2 {
+    font-size: 21px;
+    font-weight: 800;
+    color: var(--heading);
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+
+.story-chapter p {
+    font-size: 15px;
+    color: var(--text);
+    line-height: 2;
+    margin-bottom: 10px;
+}
+
+.story-chapter p:last-child {
+    margin-bottom: 0;
+}
+
+.story-quote {
+    margin: 16px 0 4px;
+    padding: 14px 18px;
+    border-right: 3px solid var(--gold);
+    background: rgba(212, 175, 55, 0.06);
+    border-radius: 0 12px 12px 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--heading);
+    line-height: 1.9;
+}
+
+/* Founder Card */
+.founder-card {
+    margin-top: 56px;
+    padding: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    box-shadow: var(--card-shadow);
+}
+
+.founder-info {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex: 1;
+    min-width: 260px;
+}
+
+.founder-mark {
+    width: 60px;
+    height: 60px;
+    border-radius: 16px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 10px 24px rgba(139, 38, 62, 0.25);
+}
+
+.founder-mark svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.founder-role {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold-text);
+    margin-bottom: 2px;
+}
+
+.founder-name {
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--heading);
+    margin-bottom: 6px;
+}
+
+.founder-bio {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    line-height: 1.85;
+    max-width: 460px;
+}
+
+.founder-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.founder-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 16px;
+    border-radius: 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-deep);
+    color: var(--heading);
+    font-size: 13px;
+    font-weight: 700;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.founder-link:hover {
+    border-color: var(--gold);
+    transform: translateY(-1px);
+}
+
+/* Closing Chapter CTA */
+.story-closing {
+    margin-top: 44px;
+    text-align: center;
+    padding: 42px 24px;
+    background: var(--final-cta-bg);
+    border: 1px solid var(--wine-border);
+    border-radius: 24px;
+}
+
+.story-closing h2 {
+    font-size: 24px;
+    font-weight: 900;
+    color: var(--heading);
+    margin-bottom: 10px;
+}
+
+.story-closing p {
+    font-size: 14.5px;
+    color: var(--text-muted);
+    margin-bottom: 22px;
+}
+
+.story-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+/* Scroll reveal */
+.story-reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.story-reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .story-reveal { opacity: 1; transform: none; transition: none; }
+}
+
+@media (max-width: 680px) {
+    .story-shell { padding: 20px 14px 12px; }
+    .story-hero { padding: 28px 6px 34px; }
+    .story-lead { font-size: 14.5px; }
+    .story-thread { padding-right: 30px; }
+    .story-thread::before { right: 9px; }
+    .story-node { right: -32px; width: 20px; height: 20px; top: 24px; }
+    .story-node::after { width: 6px; height: 6px; }
+    .story-chapter { padding: 20px 18px; border-radius: 18px; margin-bottom: 26px; }
+    .story-chapter h2 { font-size: 17.5px; }
+    .story-chapter p { font-size: 14px; line-height: 1.9; }
+    .founder-card { padding: 22px 18px; }
+    .founder-info { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .founder-links { width: 100%; }
+    .founder-link { flex: 1; justify-content: center; }
+    .story-closing { padding: 30px 18px; }
+    .story-closing h2 { font-size: 20px; }
+}
