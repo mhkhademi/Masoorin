@@ -14,6 +14,12 @@ services:
     networks:
       - masoorin_net
     mem_limit: 512m
+    pids_limit: 200
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   web:
     build: .
@@ -30,9 +36,17 @@ services:
       - ./logs:/app/logs
     security_opt:
       - "no-new-privileges:true"
+    cap_drop:
+      - ALL
     networks:
       - masoorin_net
     mem_limit: 768m
+    pids_limit: 200
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   masoorin_postgres_data:

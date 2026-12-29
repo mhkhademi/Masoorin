@@ -4,6 +4,10 @@ __pycache__/
 *$py.class
 db.sqlite3
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 *.log
 .DS_Store
 media/

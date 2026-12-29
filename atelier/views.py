@@ -17,7 +17,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape as html_escape
 from django.views.decorators.http import require_POST
+from xml.sax.saxutils import escape as xml_escape
 from .ratelimit import check_rate_limit, format_wait_fa, get_client_ip, reset_rate_limit
 from .feature_pages import ALL_MARKETING_PAGES, COMPARE_PAGE, FEATURE_PAGES
 from .guides import GUIDES
@@ -60,7 +62,38 @@ from .templatetags.jalali_tags import gregorian_to_jalali, parse_jalali_or_iso, 
 User = get_user_model()
 
 
-_BOT_UA_MARKERS = ("bot", "spider", "crawl", "slurp", "headless", "lighthouse", "curl/", "python-requests")
+_BOT_UA_MARKERS = (
+    "bot", "spider", "crawl", "slurp", "headless", "lighthouse", "pagespeed",
+    "gtmetrix", "curl", "wget", "python", "httpx", "aiohttp", "urllib",
+    "go-http-client", "java/", "scrapy", "axios", "node-fetch", "okhttp",
+    "libwww", "perl", "ruby", "php/", "postman", "insomnia", "uptime",
+    "monitor", "pingdom", "statuscake", "betterstack", "checkly", "probe",
+    "scanner", "censys", "shodan", "zgrab", "masscan", "nmap", "nikto",
+    "nuclei", "sqlmap", "preview", "whatsapp", "telegram", "facebookexternalhit",
+    "twitterbot", "linkedinbot", "discordbot", "slackbot", "archive.org",
+    "selenium", "playwright", "puppeteer", "phantomjs", "chrome-lighthouse",
+)
+
+def _is_likely_bot(request) -> bool:
+    """Filter out empty/non-browser UAs, scanners, uptime checks, and link previewers."""
+    ua = (request.META.get("HTTP_USER_AGENT") or "").strip().lower()
+    if not ua or len(ua) < 20 or "mozilla/" not in ua:
+        return True
+    if any(m in ua for m in _BOT_UA_MARKERS):
+        return True
+    # Skip non-document prefetches/subresource probes when browser sends Sec-Fetch-Dest
+    sec_dest = (request.META.get("HTTP_SEC_FETCH_DEST") or "").strip().lower()
+    if sec_dest and sec_dest not in ("document", "empty"):
+        return True
+    return False
+
+
+def _sanitize_visit_source(raw: str) -> str:
+    """Allow only compact, clean attribution labels to prevent DB bloat from random query strings."""
+    import re
+
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "", (raw or "").strip()).lower()
+    return cleaned[:40] if cleaned else "direct"
 
 
 def _capture_acq_source(request, track_visit=False):
@@ -86,13 +119,12 @@ def _capture_acq_source(request, track_visit=False):
 
     user = getattr(request, "user", None)
     if track_visit and request.method == "GET" and not (user and user.is_authenticated and user.is_superuser):
-        ua = (request.META.get("HTTP_USER_AGENT") or "").lower()
-        if not any(m in ua for m in _BOT_UA_MARKERS):
+        if not _is_likely_bot(request):
             # Classify source cleanly without storing any PII
             if raw_source:
-                src_label = raw_source
+                src_label = _sanitize_visit_source(raw_source)
             elif request.session.get("acq_source"):
-                src_label = request.session["acq_source"][:60]
+                src_label = _sanitize_visit_source(request.session["acq_source"])
             else:
                 ref_hdr = (request.META.get("HTTP_REFERER") or "").strip()
                 if ref_hdr:
@@ -110,7 +142,7 @@ def _capture_acq_source(request, track_visit=False):
                         elif "aparat." in ref_host:
                             src_label = "aparat"
                         else:
-                            src_label = ref_host[:60]
+                            src_label = _sanitize_visit_source(ref_host)
                     else:
                         src_label = "internal"
                 else:
@@ -118,6 +150,16 @@ def _capture_acq_source(request, track_visit=False):
 
             if src_label != "internal":
                 today = timezone.localdate()
+                # Cap unique sources per day so random ?ref= spam cannot bloat PageVisitStat
+                if not PageVisitStat.objects.filter(day=today, source=src_label).exists():
+                    distinct_sources = (
+                        PageVisitStat.objects.filter(day=today)
+                        .values("source")
+                        .distinct()
+                        .count()
+                    )
+                    if distinct_sources >= 50:
+                        src_label = "other"
                 stat, created = PageVisitStat.objects.get_or_create(
                     day=today,
                     path=clean_path,
@@ -293,7 +335,7 @@ def sitemap_xml(request):
         (request.build_absolute_uri(reverse("atelier:privacy")), today, "monthly", "0.6"),
     ]
     items = "\n".join(
-        f"  <url>\n    <loc>{loc}</loc>\n    <lastmod>{lastmod}</lastmod>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
+        f"  <url>\n    <loc>{xml_escape(loc)}</loc>\n    <lastmod>{xml_escape(lastmod)}</lastmod>\n    <changefreq>{freq}</changefreq>\n    <priority>{prio}</priority>\n  </url>"
         for loc, lastmod, freq, prio in urls
     )
     xml = (
@@ -614,6 +656,26 @@ def login_submit(request):
     return resp
 
 
+def _is_weak_password(password: str, phone: str = "") -> str | None:
+    """Block trivial passwords while still allowing simple non-trivial numeric/text passwords for staff."""
+    from django.contrib.auth.password_validation import CommonPasswordValidator
+    from django.core.exceptions import ValidationError
+
+    if len(password) < 8:
+        return "رمز عبور باید حداقل ۸ کاراکتر باشد."
+    if len(set(password)) <= 2:
+        return "رمز عبور خیلی ساده است (تکرار یک یا دو کاراکتر). لطفاً رمز دیگری انتخاب کنید."
+    norm_p = normalize_phone(phone) if phone else ""
+    pw_lower = password.strip().lower()
+    if norm_p and (pw_lower == norm_p or (len(norm_p) >= 8 and norm_p[-8:] in pw_lower)):
+        return "رمز عبور نباید شبیه شماره موبایل شما باشد."
+    try:
+        CommonPasswordValidator().validate(password)
+    except ValidationError:
+        return "این رمز عبور خیلی رایج و قابل حدس است. لطفاً رمز دیگری انتخاب کنید."
+    return None
+
+
 @require_POST
 def register_send_otp(request):
     """Validate registration data, store in session, and send OTP (HTMX)."""
@@ -633,10 +695,9 @@ def register_send_otp(request):
         return HttpResponse(
             '<div class="auth-alert auth-alert-error">شماره موبایل معتبر نیست (مثال: 09123456789).</div>'
         )
-    if len(password) < 8:
-        return HttpResponse(
-            '<div class="auth-alert auth-alert-error">رمز عبور باید حداقل ۸ کاراکتر باشد.</div>'
-        )
+    pw_err = _is_weak_password(password, phone)
+    if pw_err:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{pw_err}</div>')
     ok_probe, wait_probe = check_rate_limit("otp_probe_ip", get_client_ip(request), limit=20, window_seconds=600)
     if not ok_probe:
         return HttpResponse(
@@ -653,11 +714,15 @@ def register_send_otp(request):
 
     code = f"{10000 + secrets.randbelow(90000)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.REGISTER, is_used=False).update(is_used=True)
-    OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.REGISTER)
+    OTPCode.objects.create(
+        phone=phone,
+        code=OTPCode.hash_code(phone, OTPCode.Purpose.REGISTER, code),
+        purpose=OTPCode.Purpose.REGISTER,
+    )
 
     ok, mode = send_otp_sms(phone, code)
     if not ok:
-        return HttpResponse(f'<div class="auth-alert auth-alert-error">{mode}</div>')
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{html_escape(mode)}</div>')
 
     request.session["pending_register"] = {
         "atelier_name": atelier_name,
@@ -696,7 +761,7 @@ def register_verify_otp(request):
                 '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
             )
 
-        if otp.code != code_input:
+        if not otp.matches(code_input):
             otp.attempts += 1
             if otp.attempts >= 5:
                 otp.is_used = True
@@ -717,21 +782,35 @@ def register_verify_otp(request):
         else:
             user.set_password(pending.get("password", ""))
         user.save()
-        acq_source = request.session.get("acq_source", "")
-        referrer = None
-        if acq_source.upper().startswith("A-"):
-            referrer = Atelier.objects.filter(public_id=acq_source.upper()).first()
-        Atelier.objects.create(
-            name=pending["atelier_name"],
-            owner=user,
-            phone=phone,
-            province=pending.get("province", ""),
-            acquisition_source=acq_source,
-            utm_medium=request.session.get("utm_medium", ""),
-            utm_campaign=request.session.get("utm_campaign", ""),
-            landing_page=request.session.get("landing_page", ""),
-            referred_by=referrer,
+        pending_invites = list(
+            AtelierMember.objects.select_for_update().filter(
+                phone=phone,
+                is_active=True,
+                atelier__is_active=True,
+                atelier__plan=Atelier.Plan.BUSINESS,
+            )
         )
+        if pending_invites:
+            for inv in pending_invites:
+                if inv.user_id != user.id:
+                    inv.user = user
+                    inv.save(update_fields=["user"])
+        else:
+            acq_source = request.session.get("acq_source", "")
+            referrer = None
+            if acq_source.upper().startswith("A-"):
+                referrer = Atelier.objects.filter(public_id=acq_source.upper()).first()
+            Atelier.objects.create(
+                name=pending["atelier_name"],
+                owner=user,
+                phone=phone,
+                province=pending.get("province", ""),
+                acquisition_source=acq_source,
+                utm_medium=request.session.get("utm_medium", ""),
+                utm_campaign=request.session.get("utm_campaign", ""),
+                landing_page=request.session.get("landing_page", ""),
+                referred_by=referrer,
+            )
 
     request.session.pop("pending_register", None)
     login(request, user)
@@ -765,11 +844,15 @@ def reset_send_otp(request):
 
     code = f"{10000 + secrets.randbelow(90000)}"
     OTPCode.objects.filter(phone=phone, purpose=OTPCode.Purpose.RESET, is_used=False).update(is_used=True)
-    OTPCode.objects.create(phone=phone, code=code, purpose=OTPCode.Purpose.RESET)
+    OTPCode.objects.create(
+        phone=phone,
+        code=OTPCode.hash_code(phone, OTPCode.Purpose.RESET, code),
+        purpose=OTPCode.Purpose.RESET,
+    )
 
     ok, mode = send_otp_sms(phone, code)
     if not ok:
-        return HttpResponse(f'<div class="auth-alert auth-alert-error">{mode}</div>')
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{html_escape(mode)}</div>')
 
     request.session["pending_reset_phone"] = phone
     return render(
@@ -790,10 +873,9 @@ def reset_verify_otp(request):
 
     code_input = normalize_phone(request.POST.get("code", ""))
     new_password = request.POST.get("new_password", "")
-    if len(new_password) < 8:
-        return HttpResponse(
-            '<div class="auth-alert auth-alert-error">رمز عبور جدید باید حداقل ۸ کاراکتر باشد.</div>'
-        )
+    pw_err = _is_weak_password(new_password, phone)
+    if pw_err:
+        return HttpResponse(f'<div class="auth-alert auth-alert-error">{pw_err}</div>')
 
     with transaction.atomic():
         otp = (
@@ -806,7 +888,7 @@ def reset_verify_otp(request):
                 '<div class="auth-alert auth-alert-error">کد تایید منقضی شده است. لطفاً دوباره کد بگیرید.</div>'
             )
 
-        if otp.code != code_input:
+        if not otp.matches(code_input):
             otp.attempts += 1
             if otp.attempts >= 5:
                 otp.is_used = True
@@ -833,8 +915,9 @@ def reset_verify_otp(request):
     )
 
 
+@require_POST
 def logout_view(request):
-    """Log out the current user and redirect to landing page."""
+    """Log out the current user via POST+CSRF and redirect to landing page."""
     logout(request)
     return redirect("atelier:landing")
 
@@ -1565,7 +1648,7 @@ def customers_export_csv(request):
     if q:
         qs = qs.filter(Q(full_name__icontains=q) | Q(phone__icontains=q) | Q(notes__icontains=q))
     if filter_type == "active":
-        qs = qs.filter(orders__status__in=Order.ACTIVE_STATUSES).distinct()
+        qs = qs.filter(orders__in=Order.objects.filter(atelier=atelier).exclude(status=Order.Status.DELIVERED)).distinct()
     elif filter_type == "measured":
         qs = qs.filter(measurements__isnull=False).distinct()
 
@@ -1863,8 +1946,9 @@ def change_password(request):
     if not request.user.check_password(current_pw):
         messages.error(request, "رمز عبور فعلی اشتباه است.")
         return redirect("atelier:atelier_settings")
-    if len(new_pw) < 8:
-        messages.error(request, "رمز عبور جدید باید حداقل ۸ کاراکتر باشد.")
+    pw_err = _is_weak_password(new_pw, request.user.username)
+    if pw_err:
+        messages.error(request, pw_err)
         return redirect("atelier:atelier_settings")
     if new_pw != confirm_pw:
         messages.error(request, "رمز عبور جدید و تکرار آن مطابقت ندارند.")
@@ -1891,6 +1975,10 @@ def team_member_add(request):
     if not atelier.can_use_multi_user:
         messages.error(request, "افزودن همکار فقط در پلن ویژه فعال و منقضی‌نشده امکان‌پذیر است.")
         return redirect("atelier:atelier_settings")
+    ok_rl, wait_rl = check_rate_limit("team_add", f"u:{request.user.id}", limit=10, window_seconds=900)
+    if not ok_rl:
+        messages.error(request, f"تعداد درخواست‌ها زیاد است. لطفاً {format_wait_fa(wait_rl)} دیگر تلاش کنید.")
+        return redirect("atelier:atelier_settings")
     if atelier.total_users_count >= atelier.max_users_limit:
         messages.error(request, f"سقف هم‌زمان {atelier.max_users_limit} کاربر (مالک + ۴ همکار) تکمیل شده است.")
         return redirect("atelier:atelier_settings")
@@ -1898,7 +1986,6 @@ def team_member_add(request):
     full_name = request.POST.get("full_name", "").strip()
     phone = normalize_phone(request.POST.get("phone", ""))
     role = request.POST.get("role", AtelierMember.Role.TAILOR).strip()
-    password = request.POST.get("password", "")
 
     if role not in AtelierMember.Role.values:
         role = AtelierMember.Role.TAILOR
@@ -1919,8 +2006,8 @@ def team_member_add(request):
         return redirect("atelier:atelier_settings")
 
     existing_user = User.objects.filter(username=phone).first()
-    if not existing_user and len(password) < 8:
-        messages.error(request, "برای همکار جدید رمز عبور حداقل ۸ کاراکتری تعیین کنید.")
+    if existing_user and (existing_user.is_staff or existing_user.is_superuser):
+        messages.error(request, "امکان افزودن این شماره موبایل به‌عنوان همکار وجود ندارد.")
         return redirect("atelier:atelier_settings")
 
     with transaction.atomic():
@@ -1928,25 +2015,18 @@ def team_member_add(request):
         if locked_atelier.total_users_count >= locked_atelier.max_users_limit:
             messages.error(request, f"سقف هم‌زمان {locked_atelier.max_users_limit} کاربر (مالک + ۴ همکار) تکمیل شده است.")
             return redirect("atelier:atelier_settings")
-        if existing_user:
-            member_user = existing_user
-            note_msg = " (این شماره از قبل حساب کاربری داشت و با رمز فعلی خود وارد می‌شود.)"
-        else:
-            member_user = User.objects.create_user(
-                username=phone,
-                password=password,
-                first_name=full_name,
-            )
-            note_msg = ""
         AtelierMember.objects.create(
             atelier=locked_atelier,
-            user=member_user,
+            user=existing_user,
             full_name=full_name,
             phone=phone,
             role=role,
             is_active=True,
         )
-    messages.success(request, f"همکار «{full_name}» با دسترسی فعال اضافه شد.{note_msg}")
+    messages.success(
+        request,
+        f"همکار «{full_name}» ثبت شد. اگر از قبل حساب کاربری ندارد، با همین شماره در صفحه ثبت‌نام کد تایید بگیرد تا خودکار به مزون متصل شود.",
+    )
     return redirect("atelier:atelier_settings")
 
 
@@ -2056,6 +2136,11 @@ def subscription_page(request):
                 "perks": "دسترسی هم‌زمان تا ۵ کاربر + پشتیبانی اختصاصی",
             }
 
+    payment_msg = ""
+    if request.GET.get("status") == "error":
+        queued_msgs = [str(m) for m in messages.get_messages(request) if m.level >= messages.ERROR]
+        payment_msg = queued_msgs[-1] if queued_msgs else ""
+
     return render(
         request,
         "atelier/subscription.html",
@@ -2072,9 +2157,15 @@ def subscription_page(request):
             "card_settings": PlatformSettings.get_solo(),
             "gateway_name": get_active_gateway_name(),
             "payment_status": request.GET.get("status", ""),
-            "payment_msg": request.GET.get("msg", ""),
+            "payment_msg": payment_msg,
         },
     )
+
+
+def _sub_error_redirect(request, msg: str):
+    """Redirect to subscription page with error passed via session messages (never raw URL query)."""
+    messages.error(request, msg)
+    return redirect(f"{reverse('atelier:subscription_page')}?status=error")
 
 
 @login_required
@@ -2140,7 +2231,7 @@ def subscription_checkout(request):
     if pack_key:
         pack = get_sms_pack(pack_key)
         if not pack:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=بسته+پیامکی+معتبر+نیست.")
+            return _sub_error_redirect(request, "بسته پیامکی معتبر نیست.")
         target_type = PromoCode.AppliesTo.SMS_PACK
         base_payable = pack["price"]
         plan_val = atelier.plan
@@ -2156,7 +2247,7 @@ def subscription_checkout(request):
 
         info = calculate_plan_checkout(atelier, plan_key, billing_cycle)
         if not info["allowed"]:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={info['error']}")
+            return _sub_error_redirect(request, info["error"])
 
         target_type = PromoCode.AppliesTo.PLAN
         base_payable = info["payable_amount"]
@@ -2172,12 +2263,12 @@ def subscription_checkout(request):
         if raw_promo:
             promo_candidate = PromoCode.objects.select_for_update().filter(code=raw_promo).first()
             if not promo_candidate:
-                return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=کد+تخفیف+واردشده+معتبر+نیست.")
+                return _sub_error_redirect(request, "کد تخفیف واردشده معتبر نیست.")
             ok_promo, discount_amount, promo_err = promo_candidate.compute_discount(
                 base_payable, target_type, atelier=atelier
             )
             if not ok_promo:
-                return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={promo_err}")
+                return _sub_error_redirect(request, promo_err)
             promo_obj = promo_candidate
 
         final_amount = max(base_payable - discount_amount, 1_000)
@@ -2209,7 +2300,7 @@ def subscription_checkout(request):
     if not ok:
         payment.status = SubscriptionPayment.Status.FAILED
         payment.save(update_fields=["status"])
-        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
+        return _sub_error_redirect(request, err_msg)
 
     payment.authority = authority
     payment.save(update_fields=["authority"])
@@ -2257,7 +2348,11 @@ def card_payment_submit(request, authority):
     if payment.status == SubscriptionPayment.Status.PAID:
         return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
     if payment.status != SubscriptionPayment.Status.PENDING:
-        return redirect(f"{reverse('atelier:subscription_page')}?status=review" if payment.status == SubscriptionPayment.Status.WAITING_REVIEW else f"{reverse('atelier:subscription_page')}?status=error&msg=این+تراکنش+قابل+ویرایش+نیست.")
+        return (
+            redirect(f"{reverse('atelier:subscription_page')}?status=review")
+            if payment.status == SubscriptionPayment.Status.WAITING_REVIEW
+            else _sub_error_redirect(request, "این تراکنش قابل ویرایش نیست.")
+        )
 
     receipt_note = request.POST.get("receipt_note", "").strip()
     if len(receipt_note) < 3:
@@ -2315,7 +2410,30 @@ def card_payment_submit(request, authority):
         if locked_payment.status == SubscriptionPayment.Status.PAID:
             return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
         if locked_payment.status != SubscriptionPayment.Status.PENDING:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=review" if locked_payment.status == SubscriptionPayment.Status.WAITING_REVIEW else f"{reverse('atelier:subscription_page')}?status=error&msg=این+تراکنش+قابل+ویرایش+نیست.")
+            return (
+                redirect(f"{reverse('atelier:subscription_page')}?status=review")
+                if locked_payment.status == SubscriptionPayment.Status.WAITING_REVIEW
+                else _sub_error_redirect(request, "این تراکنش قابل ویرایش نیست.")
+            )
+        if locked_payment.promo_code_id and locked_payment.created_at < timezone.now() - timedelta(minutes=30):
+            promo = PromoCode.objects.select_for_update().filter(pk=locked_payment.promo_code_id).first()
+            if promo and promo.max_uses > 0:
+                pending_cutoff = timezone.now() - timedelta(minutes=30)
+                waiting_uses = SubscriptionPayment.objects.filter(
+                    promo_code=promo, status=SubscriptionPayment.Status.WAITING_REVIEW
+                ).count()
+                other_pending = SubscriptionPayment.objects.filter(
+                    promo_code=promo,
+                    status=SubscriptionPayment.Status.PENDING,
+                    created_at__gte=pending_cutoff,
+                ).exclude(pk=locked_payment.pk).count()
+                if promo.used_count + waiting_uses + other_pending >= promo.max_uses:
+                    locked_payment.status = SubscriptionPayment.Status.FAILED
+                    locked_payment.save(update_fields=["status"])
+                    return _sub_error_redirect(
+                        request,
+                        "مهلت ۳۰ دقیقه‌ای رزرو کد تخفیف به پایان رسیده و ظرفیت آن تکمیل شده است. لطفاً سفارش پرداخت جدید ثبت کنید.",
+                    )
         if compressed_receipt:
             if locked_payment.receipt_image:
                 locked_payment.receipt_image.delete(save=False)
@@ -2356,7 +2474,7 @@ def card_payment_cancel(request, authority):
         if payment.status == SubscriptionPayment.Status.PENDING:
             payment.status = SubscriptionPayment.Status.FAILED
             payment.save(update_fields=["status"])
-    return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=سفارش+پرداخت+لغو+شد.")
+    return _sub_error_redirect(request, "سفارش پرداخت لغو شد.")
 
 
 @login_required
@@ -2371,7 +2489,7 @@ def subscription_callback(request):
     authority = request.GET.get("Authority", "").strip()
     gw_status = request.GET.get("Status", "").strip()
     if not authority:
-        return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=کد+پیگیری+تراکنش+نامعتبر+است.")
+        return _sub_error_redirect(request, "کد پیگیری تراکنش نامعتبر است.")
 
     with transaction.atomic():
         payment = (
@@ -2380,25 +2498,25 @@ def subscription_callback(request):
             .first()
         )
         if not payment:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=تراکنش+یافت+نشد.")
+            return _sub_error_redirect(request, "تراکنش یافت نشد.")
 
         if payment.status == SubscriptionPayment.Status.PAID:
             return redirect(f"{reverse('atelier:subscription_page')}?status=ok")
         if payment.status != SubscriptionPayment.Status.PENDING:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=این+تراکنش+در+وضعیت+قابل+تایید+نیست.")
+            return _sub_error_redirect(request, "این تراکنش در وضعیت قابل تایید نیست.")
         if payment.gateway not in {"zarinpal", "sandbox"}:
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=روش+پرداخت+این+تراکنش+آنلاین+نیست.")
+            return _sub_error_redirect(request, "روش پرداخت این تراکنش آنلاین نیست.")
 
         if gw_status != "OK":
             payment.status = SubscriptionPayment.Status.FAILED
             payment.save(update_fields=["status"])
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg=پرداخت+لغو+شد.")
+            return _sub_error_redirect(request, "پرداخت لغو شد.")
 
         ok, ref_id, err_msg = verify_gateway_payment(payment.amount, authority, gateway=payment.gateway)
         if not ok:
             payment.status = SubscriptionPayment.Status.FAILED
             payment.save(update_fields=["status"])
-            return redirect(f"{reverse('atelier:subscription_page')}?status=error&msg={err_msg}")
+            return _sub_error_redirect(request, err_msg)
 
         now = timezone.now()
         if payment.sms_pack_count > 0:
@@ -2637,7 +2755,7 @@ def create_order(request):
         messages.success(request, f"سفارش «{garment_type}» برای {customer.full_name} ثبت شد.")
 
     next_url = request.POST.get("next_url", "").strip()
-    if next_url.startswith("/") and not next_url.startswith("//"):
+    if next_url.startswith("/") and not next_url.startswith("//") and "\\" not in next_url:
         return redirect(next_url)
     return redirect("atelier:dashboard")
 
@@ -2705,6 +2823,8 @@ def edit_order(request, tracking_code):
         update_fields.append("model_image")
     new_image = _extract_valid_image(request.FILES.get("model_image"))
     if new_image:
+        if order.model_image:
+            order.model_image.delete(save=False)
         order.model_image = new_image
         if "model_image" not in update_fields:
             update_fields.append("model_image")
@@ -2726,6 +2846,8 @@ def delete_order(request, tracking_code):
     blocked = _require_active_subscription(request, atelier)
     if blocked:
         return blocked
+    if order.model_image:
+        order.model_image.delete(save=False)
     order.delete()
     resp = _render_orders_mutation(request, atelier)
     resp["HX-Trigger"] = json.dumps({"masoorinToast": {"message": "سفارش حذف شد"}})

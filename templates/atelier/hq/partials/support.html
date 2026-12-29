@@ -342,7 +342,7 @@
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                     <a href="{% url 'atelier:track_order' o.tracking_code %}" target="_blank" class="hq-mini-btn">کوک‌نما ↗</a>
-                    <a href="/admin/atelier/order/{{ o.id }}/change/" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
+                    <a href="{% url 'admin:atelier_order_change' o.id %}" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
                 </div>
             </div>
         </article>
@@ -382,7 +382,7 @@
                     </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                    <a href="/admin/atelier/customer/{{ c.id }}/change/" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
+                    <a href="{% url 'admin:atelier_customer_change' c.id %}" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
                 </div>
             </div>
         </article>
@@ -422,7 +422,7 @@
                        hx-swap="innerHTML"
                        hx-push-url="true"
                        class="hq-mini-btn">جزئیات مزون</a>
-                    <a href="/admin/atelier/atelier/{{ a.id }}/change/" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
+                    <a href="{% url 'admin:atelier_atelier_change' a.id %}" target="_blank" class="hq-mini-btn is-primary">ویرایش در ادمین ↗</a>
                 </div>
             </div>
         </article>

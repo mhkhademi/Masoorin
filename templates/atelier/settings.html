@@ -160,6 +160,9 @@
                         {% else %}
                         <span class="team-state-dot is-off">غیرفعال</span>
                         {% endif %}
+                        {% if not m.user_id %}
+                        <span class="team-role-pill">در انتظار ثبت‌نام</span>
+                        {% endif %}
                     </div>
                     <div class="team-member-sub" dir="ltr">{{ m.phone }}</div>
                 </div>
@@ -193,7 +196,7 @@
         {% csrf_token %}
         <div class="team-add-head">
             <h3>افزودن همکار جدید</h3>
-            <p>همکار پس از ثبت، می‌تواند با شماره موبایل و رمز زیر وارد پنل مزون شود.</p>
+            <p>همکار پس از ثبت، خودش با این شماره در صفحه ثبت‌نام کد تایید پیامکی می‌گیرد، رمز دلخواه می‌گذارد و خودکار به مزون متصل می‌شود.</p>
         </div>
         <div class="modal-grid-2">
             <div class="m-group">
@@ -205,19 +208,13 @@
                 <input type="tel" name="phone" class="m-input" dir="ltr" placeholder="09123334455" required>
             </div>
         </div>
-        <div class="modal-grid-2">
-            <div class="m-group">
-                <label class="m-label">نقش در کارگاه</label>
-                <select name="role" class="m-input">
-                    {% for r_val, r_label in role_choices %}
-                    <option value="{{ r_val }}">{{ r_label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="m-group">
-                <label class="m-label">رمز عبور اولیه (حداقل ۸ کاراکتر)</label>
-                <input type="password" name="password" class="m-input" dir="ltr" placeholder="••••••••" minlength="8">
-            </div>
+        <div class="m-group">
+            <label class="m-label">نقش در کارگاه</label>
+            <select name="role" class="m-input">
+                {% for r_val, r_label in role_choices %}
+                <option value="{{ r_val }}">{{ r_label }}</option>
+                {% endfor %}
+            </select>
         </div>
         <div class="team-add-foot">
             <button type="submit" class="btn btn-gold">+ افزودن همکار به مزون</button>
