@@ -562,6 +562,7 @@ def list_available_reports():
     docs_dir = Path(settings.BASE_DIR) / "docs"
     reports = []
     candidates = [
+        ("seo-telegram-strategy", "seo-and-telegram-strategy.md", "نقشه راه سئو و استراتژی کانال تلگرام"),
         ("seo-geo-audit", "seo-geo-audit-report.md", "گزارش جامع آدیت سئو، GEO و CRO"),
         ("security-audit", "security-audit-report.md", "گزارش آدیت امنیتی"),
     ]
