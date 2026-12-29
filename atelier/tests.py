@@ -5,6 +5,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -1075,7 +1076,9 @@ class FounderHQTests(TestCase):
         self.assertFalse(ConsultationRequest.objects.filter(id=lead.id).exists())
 
     def test_province_saved_on_registration_and_rendered_on_hq_iran_map(self):
-        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+        with override_settings(DEBUG=True, SMS_PROVIDER=""), patch(
+            "atelier.views.send_otp_sms", return_value=(True, "dev")
+        ) as mock_sms:
             self.client.post(
                 reverse("atelier:register_send_otp"),
                 {
@@ -1083,13 +1086,16 @@ class FounderHQTests(TestCase):
                     "owner_name": "مینا کریمی",
                     "phone": "09181112233",
                     "province": Atelier.Province.HAMEDAN,
-                    "password": "password123",
+                    "password": "84927153",
                 },
             )
             from .models import OTPCode
 
+            sent_code = mock_sms.call_args[0][1]
             otp = OTPCode.objects.get(phone="09181112233")
-            self.client.post(reverse("atelier:register_verify_otp"), {"code": otp.code})
+            self.assertNotEqual(otp.code, sent_code)
+            self.assertEqual(len(otp.code), 64)
+            self.client.post(reverse("atelier:register_verify_otp"), {"code": sent_code})
         created_at = Atelier.objects.get(phone="09181112233")
         self.assertEqual(created_at.province, Atelier.Province.HAMEDAN)
 
@@ -1202,7 +1208,7 @@ class MultiUserTeamTests(TestCase):
         self.atelier.plan = Atelier.Plan.BUSINESS
         self.atelier.save(update_fields=["plan"])
 
-        # Add 4 active staff members (total 5 users including owner)
+        # Add 4 active staff invites (total 5 users including owner) without pre-creating User accounts
         for i in range(1, 5):
             self.client.post(
                 reverse("atelier:team_member_add"),
@@ -1210,27 +1216,41 @@ class MultiUserTeamTests(TestCase):
                     "full_name": f"همکار {i}",
                     "phone": f"0912111000{i}",
                     "role": AtelierMember.Role.TAILOR,
-                    "password": "pass12345",
                 },
             )
         self.assertEqual(self.atelier.total_users_count, 5)
+        self.assertFalse(User.objects.filter(username="09121110001").exists())
 
         # Adding 5th staff member (6th user) is blocked
         resp_limit = self.client.post(
             reverse("atelier:team_member_add"),
-            {"full_name": "نفر ششم", "phone": "09121110009", "role": "cutter", "password": "pass12345"},
+            {"full_name": "نفر ششم", "phone": "09121110009", "role": "cutter"},
             follow=True,
         )
         self.assertEqual(AtelierMember.objects.count(), 4)
         self.assertIn("تکمیل شده است", resp_limit.content.decode("utf-8"))
 
-        # Staff member #1 logs in via mobile + password
+        # Staff member #1 self-registers via OTP and auto-joins inviting atelier without creating a duplicate atelier
+        from .models import OTPCode
+
+        atelier_count_before = Atelier.objects.count()
         self.client.logout()
-        login_resp = self.client.post(
-            reverse("atelier:login_submit"),
-            {"phone": "09121110001", "password": "pass12345"},
-        )
-        self.assertEqual(login_resp.headers.get("HX-Redirect"), "/dashboard/")
+        with patch("atelier.views.send_otp_sms", return_value=(True, "dev")) as mock_sms:
+            self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون موقت",
+                    "owner_name": "همکار ۱",
+                    "phone": "09121110001",
+                    "password": "StrongStaffPassword1!",
+                },
+            )
+        sent_code = mock_sms.call_args[0][1]
+        verify_resp = self.client.post(reverse("atelier:register_verify_otp"), {"code": sent_code})
+        self.assertEqual(verify_resp.headers.get("HX-Redirect"), "/dashboard/")
+        self.assertEqual(Atelier.objects.count(), atelier_count_before)
+        m1 = AtelierMember.objects.get(phone="09121110001")
+        self.assertIsNotNone(m1.user_id)
 
         # Staff member can access dashboard & see their role, and create a customer
         dash_html = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
@@ -1252,7 +1272,7 @@ class MultiUserTeamTests(TestCase):
 
         # Owner disables member #1 -> member loses atelier access, freeing 1 slot
         self.client.force_login(self.owner)
-        m1 = AtelierMember.objects.get(phone="09121110001")
+        m1.refresh_from_db()
         self.client.post(reverse("atelier:team_member_toggle", args=[m1.id]))
         m1.refresh_from_db()
         self.assertFalse(m1.is_active)
@@ -1262,10 +1282,19 @@ class MultiUserTeamTests(TestCase):
         staff_dash = self.client.get(reverse("atelier:dashboard")).content.decode("utf-8")
         self.assertNotIn("مشتری همکار", staff_dash)
 
-        # Owner can delete a member
+        # Owner can delete a member; adding a staff/superuser phone is blocked
         self.client.force_login(self.owner)
         self.client.post(reverse("atelier:team_member_delete", args=[m1.id]))
         self.assertFalse(AtelierMember.objects.filter(id=m1.id).exists())
+
+        User.objects.create_superuser("09129998877", "s@example.com", "SuperPass123!")
+        resp_su = self.client.post(
+            reverse("atelier:team_member_add"),
+            {"full_name": "ادمین کل", "phone": "09129998877", "role": "manager"},
+            follow=True,
+        )
+        self.assertFalse(AtelierMember.objects.filter(phone="09129998877").exists())
+        self.assertIn("امکان افزودن این شماره", resp_su.content.decode("utf-8"))
 
 
 class FittingReminderTests(TestCase):
@@ -1818,18 +1847,20 @@ class MarketingCampaignTests(TestCase):
 
         # 2. Register a new atelier via referral ?ref=<ref_atelier.public_id>
         self.client.get(reverse("atelier:register"), {"ref": ref_atelier.public_id})
-        with override_settings(DEBUG=True, SMS_PROVIDER=""):
+        with override_settings(DEBUG=True, SMS_PROVIDER=""), patch(
+            "atelier.views.send_otp_sms", return_value=(True, "dev")
+        ) as mock_sms:
             self.client.post(
                 reverse("atelier:register_send_otp"),
                 {
                     "atelier_name": "مزون معرفی‌شده",
                     "owner_name": "مهناز",
                     "phone": "09182223344",
-                    "password": "password123",
+                    "password": "84927153",
                 },
             )
-            otp = OTPCode.objects.get(phone="09182223344")
-            self.client.post(reverse("atelier:register_verify_otp"), {"code": otp.code})
+            sent_code = mock_sms.call_args[0][1]
+            self.client.post(reverse("atelier:register_verify_otp"), {"code": sent_code})
 
         new_at = Atelier.objects.get(phone="09182223344")
         self.assertEqual(new_at.acquisition_source, ref_atelier.public_id)
@@ -2059,7 +2090,7 @@ class RateLimitAndErrorPagesTests(TestCase):
             "atelier_name": "مزون تست محدودیت",
             "owner_name": "سارا",
             "phone": "09127778899",
-            "password": "password123",
+            "password": "84927153",
         }
         with override_settings(DEBUG=True, SMS_PROVIDER=""):
             r1 = self.client.post(reverse("atelier:register_send_otp"), payload)
@@ -3491,17 +3522,18 @@ class SeoGeoAndAnalyticsTests(TestCase):
         self.assertEqual(PageVisitStat.objects.filter(source="bot_test").count(), 0)
 
         # Real visitor with UTM params lands on feature page
+        real_ua = "Mozilla/5.0 (Linux; Android 13; SM-A536B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
         real_client = self.client_class()
         r = real_client.get(
             "/features/measurements/?utm_source=instagram&utm_medium=bio&utm_campaign=launch_1405",
-            HTTP_USER_AGENT="Mozilla/5.0",
+            HTTP_USER_AGENT=real_ua,
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(
             PageVisitStat.objects.get(path="/features/measurements/", source="instagram").hits, 1
         )
         # Repeat hit increments in place without duplicating rows
-        real_client.get("/features/measurements/?utm_source=instagram", HTTP_USER_AGENT="Mozilla/5.0")
+        real_client.get("/features/measurements/?utm_source=instagram", HTTP_USER_AGENT=real_ua)
         self.assertEqual(
             PageVisitStat.objects.get(path="/features/measurements/", source="instagram").hits, 2
         )
@@ -3519,7 +3551,7 @@ class SeoGeoAndAnalyticsTests(TestCase):
         c2 = self.client_class()
         c2.get(
             "/guides/",
-            HTTP_USER_AGENT="Mozilla/5.0",
+            HTTP_USER_AGENT=real_ua,
             HTTP_REFERER="https://www.google.com/search?q=masoorin",
         )
         self.assertEqual(PageVisitStat.objects.get(path="/guides/", source="google").hits, 1)
@@ -3586,4 +3618,239 @@ class SeoGeoAndAnalyticsTests(TestCase):
         r_reports = self.client.get("/hq/?tab=seo&sub=reports")
         self.assertEqual(r_reports.status_code, 200)
         self.assertIn("seo-geo-audit-report.md", r_reports.content.decode("utf-8"))
+
+
+class AdminSecurityMiddlewareTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_admin_headers_and_login_rate_limits(self):
+        get_resp = self.client.get("/admin/login/")
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertEqual(get_resp["X-Robots-Tag"], "noindex, nofollow")
+        self.assertEqual(get_resp["Cache-Control"], "no-store")
+
+        for _ in range(5):
+            r = self.client.post("/admin/login/", {"username": "boss", "password": "wrong"})
+            self.assertNotEqual(r.status_code, 429)
+
+        blocked_acct = self.client.post("/admin/login/", {"username": "boss", "password": "wrong"})
+        self.assertEqual(blocked_acct.status_code, 429)
+        self.assertIn("Retry-After", blocked_acct)
+
+        cache.clear()
+        for i in range(10):
+            r = self.client.post("/admin/login/", {"username": f"u{i}", "password": "wrong"})
+            self.assertNotEqual(r.status_code, 429)
+
+        blocked_ip = self.client.post("/admin/login/", {"username": "u99", "password": "wrong"})
+        self.assertEqual(blocked_ip.status_code, 429)
+        self.assertIn("Retry-After", blocked_ip)
+
+    def test_hq_support_uses_dynamic_admin_url(self):
+        su = User.objects.create_superuser("rootadmin", "r@example.com", "Str0ngPass!123")
+        at = Atelier.objects.create(name="تست ادمین", owner=su, phone="09120001122")
+        cust = Customer.objects.create(atelier=at, full_name="سارا", phone="09123334455")
+        order = Order.objects.create(atelier=at, customer=cust, garment_type="مانتو")
+        self.client.force_login(su)
+        resp = self.client.get(f"/hq/?tab=support&q={order.tracking_code}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, reverse("admin:atelier_order_change", args=[order.id]))
+
+    def test_logout_requires_post(self):
+        user = User.objects.create_user("09124445566", password="StrongPassword1!")
+        self.client.force_login(user)
+        get_resp = self.client.get(reverse("atelier:logout"))
+        self.assertEqual(get_resp.status_code, 405)
+        self.assertTrue(int(self.client.session["_auth_user_id"]) == user.id)
+        post_resp = self.client.post(reverse("atelier:logout"))
+        self.assertRedirects(post_resp, reverse("atelier:landing"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_pragmatic_password_check_blocks_trivial_allows_numeric(self):
+        from .views import _is_weak_password
+
+        self.assertIsNotNone(_is_weak_password("12345678", "09123334455"))
+        self.assertIsNotNone(_is_weak_password("11111111", "09123334455"))
+        self.assertIsNotNone(_is_weak_password("09123334455", "09123334455"))
+        self.assertIsNotNone(_is_weak_password("password", "09123334455"))
+        self.assertIsNone(_is_weak_password("84927153", "09123334455"))
+        self.assertIsNone(_is_weak_password("48291736", "09123334455"))
+
+    def test_customers_export_csv_active_filter(self):
+        owner = User.objects.create_user("09127770011", password="84927153")
+        at = Atelier.objects.create(
+            name="مزون صادرات",
+            owner=owner,
+            phone="09127770011",
+            plan=Atelier.Plan.BUSINESS,
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        c_active = Customer.objects.create(atelier=at, full_name="مریم فعال", phone="09121110099")
+        c_done = Customer.objects.create(atelier=at, full_name="زهرا تمام‌شده", phone="09121110098")
+        Order.objects.create(atelier=at, customer=c_active, garment_type="مانتو", status=Order.Status.SEWING)
+        Order.objects.create(atelier=at, customer=c_active, garment_type="شلوار", status=Order.Status.DELIVERED)
+        Order.objects.create(atelier=at, customer=c_done, garment_type="کت", status=Order.Status.DELIVERED)
+
+        self.client.force_login(owner)
+        resp = self.client.get(reverse("atelier:customers_export"), {"filter": "active"})
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode("utf-8-sig")
+        self.assertIn("مریم فعال", body)
+        self.assertNotIn("زهرا تمام‌شده", body)
+
+    def test_step8_redirect_escape_and_session_msg(self):
+        owner = User.objects.create_user("09128880011", password="84927153")
+        at = Atelier.objects.create(
+            name="مزون امن",
+            owner=owner,
+            phone="09128880011",
+            subscription_ends_at=timezone.now() + timedelta(days=30),
+        )
+        cust = Customer.objects.create(atelier=at, full_name="سارا", phone="09128880022")
+        self.client.force_login(owner)
+
+        # Backslash open redirect is blocked
+        r_order = self.client.post(
+            reverse("atelier:create_order"),
+            {"customer_id": cust.id, "garment_type": "مانتو", "next_url": "/\\evil.com"},
+        )
+        self.assertRedirects(r_order, reverse("atelier:dashboard"))
+
+        # Subscription msg spoofing via URL query is ignored; server-side message works
+        r_spoof = self.client.get(reverse("atelier:subscription_page"), {"status": "error", "msg": "کارت‌به‌کارت جعلی"})
+        self.assertNotIn("کارت‌به‌کارت جعلی", r_spoof.content.decode("utf-8"))
+
+        r_bad_cb = self.client.get(reverse("atelier:subscription_callback"), follow=True)
+        self.assertNotIn("msg=", r_bad_cb.redirect_chain[0][0])
+        self.assertIn("کد پیگیری تراکنش نامعتبر است.", r_bad_cb.content.decode("utf-8"))
+
+        # SMS provider error text is HTML-escaped
+        self.client.logout()
+        with patch("atelier.views.send_otp_sms", return_value=(False, "<script>alert(1)</script>")):
+            r_sms = self.client.post(
+                reverse("atelier:register_send_otp"),
+                {
+                    "atelier_name": "مزون تست",
+                    "owner_name": "نرگس",
+                    "phone": "09128880099",
+                    "password": "84927153",
+                },
+            )
+        sms_html = r_sms.content.decode("utf-8")
+        self.assertNotIn("<script>alert(1)</script>", sms_html)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", sms_html)
+
+    def test_step9_bot_filtering_and_source_cap(self):
+        from .models import PageVisitStat
+
+        PageVisitStat.objects.all().delete()
+        # Empty UA, Go HTTP client, and curl should NOT be counted
+        for ua in ("", "Go-http-client/1.1", "Mozilla/5.0 (compatible; UptimeRobot/2.0)", "curl/8.4.0"):
+            self.client.get(reverse("atelier:landing"), HTTP_USER_AGENT=ua)
+        self.assertEqual(PageVisitStat.objects.count(), 0)
+
+        # Real browser UA IS counted with sanitized source
+        real_ua = "Mozilla/5.0 (Linux; Android 13; SM-A536B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        self.client.get(reverse("atelier:landing"), {"ref": "My Campaign!@#"}, HTTP_USER_AGENT=real_ua)
+        stat = PageVisitStat.objects.get(path="/")
+        self.assertEqual(stat.source, "mycampaign")
+        self.assertEqual(stat.hits, 1)
+
+        # Daily unique source cap prevents unbounded DB growth
+        today = timezone.localdate()
+        PageVisitStat.objects.bulk_create(
+            [PageVisitStat(day=today, path="/", source=f"s{i}", hits=1) for i in range(50)]
+        )
+        self.client.get(reverse("atelier:landing"), {"ref": "spam999"}, HTTP_USER_AGENT=real_ua)
+        self.assertFalse(PageVisitStat.objects.filter(day=today, source="spam999").exists())
+        self.assertTrue(PageVisitStat.objects.filter(day=today, source="other").exists())
+
+    def test_promo_pending_30min_reservation_and_release(self):
+        from .models import PlatformSettings
+
+        cfg = PlatformSettings.get_solo()
+        cfg.card_number = "6037991122334455"
+        cfg.save(update_fields=["card_number"])
+
+        u1 = User.objects.create_user("09126660001", password="84927153")
+        a1 = Atelier.objects.create(name="مزون اول", owner=u1, phone="09126660001")
+        u2 = User.objects.create_user("09126660002", password="84927153")
+        a2 = Atelier.objects.create(name="مزون دوم", owner=u2, phone="09126660002")
+        promo = PromoCode.objects.create(code="ONEONLY", discount_percent=20, max_uses=1)
+
+        # User 1 reserves the single promo slot in PENDING
+        self.client.force_login(u1)
+        r1 = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": "pro", "billing_cycle": "monthly", "promo_code": "ONEONLY"},
+        )
+        pay1 = SubscriptionPayment.objects.get(atelier=a1)
+        self.assertRedirects(r1, reverse("atelier:card_payment_page", args=[pay1.authority]))
+
+        # User 1 can still retry their own checkout without self-blocking
+        r1_retry = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": "business", "billing_cycle": "monthly", "promo_code": "ONEONLY"},
+        )
+        pay1_new = SubscriptionPayment.objects.get(atelier=a1, status=SubscriptionPayment.Status.PENDING)
+        self.assertRedirects(r1_retry, reverse("atelier:card_payment_page", args=[pay1_new.authority]))
+
+        # User 2 is blocked while User 1 holds the 30-min PENDING slot
+        self.client.force_login(u2)
+        r2_blocked = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": "pro", "billing_cycle": "monthly", "promo_code": "ONEONLY"},
+            follow=True,
+        )
+        self.assertIn("در حال رزرو", r2_blocked.content.decode("utf-8"))
+        self.assertFalse(SubscriptionPayment.objects.filter(atelier=a2).exists())
+
+        # If User 1 cancels -> slot is immediately released for User 2
+        self.client.force_login(u1)
+        self.client.post(reverse("atelier:card_payment_cancel", args=[pay1_new.authority]))
+        self.client.force_login(u2)
+        r2_ok = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": "pro", "billing_cycle": "monthly", "promo_code": "ONEONLY"},
+        )
+        pay2 = SubscriptionPayment.objects.get(atelier=a2)
+        self.assertRedirects(r2_ok, reverse("atelier:card_payment_page", args=[pay2.authority]))
+
+        # If User 2's PENDING is older than 30 min -> slot expires and User 1 can claim it
+        SubscriptionPayment.objects.filter(pk=pay2.pk).update(created_at=timezone.now() - timedelta(minutes=35))
+        self.client.force_login(u1)
+        r1_after_exp = self.client.post(
+            reverse("atelier:subscription_checkout"),
+            {"plan": "pro", "billing_cycle": "monthly", "promo_code": "ONEONLY"},
+        )
+        pay1_final = SubscriptionPayment.objects.get(atelier=a1, status=SubscriptionPayment.Status.PENDING)
+        self.assertRedirects(r1_after_exp, reverse("atelier:card_payment_page", args=[pay1_final.authority]))
+
+        # Late receipt submission by User 2 after losing the expired slot is rejected
+        self.client.force_login(u2)
+        r2_late = self.client.post(
+            reverse("atelier:card_payment_submit", args=[pay2.authority]),
+            {"receipt_note": "123456"},
+            follow=True,
+        )
+        pay2.refresh_from_db()
+        self.assertEqual(pay2.status, SubscriptionPayment.Status.FAILED)
+        self.assertIn("مهلت ۳۰ دقیقه‌ای", r2_late.content.decode("utf-8"))
+
+    def test_step10_csp_and_track_privacy_headers(self):
+        owner = User.objects.create_user("09125550088", password="84927153")
+        at = Atelier.objects.create(name="مزون هدر", owner=owner, phone="09125550088")
+        cust = Customer.objects.create(atelier=at, full_name="نازنین", phone="09125550089")
+        order = Order.objects.create(atelier=at, customer=cust, garment_type="مانتو")
+
+        home = self.client.get(reverse("atelier:landing"))
+        self.assertIn("Content-Security-Policy", home)
+        self.assertNotIn("Content-Security-Policy-Report-Only", home)
+        self.assertIn("form-action 'self' https://www.zarinpal.com", home["Content-Security-Policy"])
+
+        track = self.client.get(reverse("atelier:track_order", args=[order.tracking_code]))
+        self.assertEqual(track["X-Robots-Tag"], "noindex, nofollow, noarchive")
+        self.assertEqual(track["Referrer-Policy"], "no-referrer")
+        self.assertEqual(track["Cache-Control"], "private, no-store")
 

@@ -1285,9 +1285,20 @@ def _apply_paid_payment(payment: SubscriptionPayment, ref_id: str):
     payment.save(update_fields=["status", "ref_id", "paid_at"])
 
     if payment.promo_code_id:
-        promo = PromoCode.objects.select_for_update().get(pk=payment.promo_code_id)
-        promo.used_count += 1
-        promo.save(update_fields=["used_count"])
+        from django.db.models import F, Q
+
+        updated_promo = PromoCode.objects.filter(pk=payment.promo_code_id).filter(
+            Q(max_uses=0) | Q(used_count__lt=F("max_uses"))
+        ).update(used_count=F("used_count") + 1)
+        if not updated_promo:
+            import logging
+
+            logging.getLogger("django.security").warning(
+                "HQ promo code max_uses exhausted during manual approval: promo_id=%s payment_id=%s atelier=%s",
+                payment.promo_code_id,
+                payment.id,
+                atelier.public_id,
+            )
 
     send_subscription_sms(
         atelier.phone,

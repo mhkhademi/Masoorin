@@ -38,6 +38,9 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()
 ]
 
+_env_admin_url = os.environ.get('DJANGO_ADMIN_URL', '').strip().strip('/')
+ADMIN_URL = f'{_env_admin_url}/' if _env_admin_url else 'admin/'
+
 # Reverse-proxy & Security Hardening
 TRUST_X_FORWARDED_FOR = os.environ.get('DJANGO_TRUST_X_FORWARDED_FOR', '0').lower() in {'1', 'true', 'yes'}
 SESSION_COOKIE_HTTPONLY = True

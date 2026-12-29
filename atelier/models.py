@@ -570,7 +570,7 @@ class OTPCode(models.Model):
         RESET = "reset", "بازیابی رمز عبور"
 
     phone = models.CharField(max_length=15, db_index=True, verbose_name="شماره موبایل")
-    code = models.CharField(max_length=6, verbose_name="کد تایید")
+    code = models.CharField(max_length=64, verbose_name="هش کد تایید")
     purpose = models.CharField(
         max_length=12, choices=Purpose.choices, default=Purpose.REGISTER, verbose_name="نوع"
     )
@@ -592,6 +592,19 @@ class OTPCode(models.Model):
         if not self.expires_at:
             self.expires_at = timezone.now() + timedelta(minutes=2)
         super().save(*args, **kwargs)
+
+    @staticmethod
+    def hash_code(phone: str, purpose: str, raw_code: str) -> str:
+        """Compute keyed HMAC-SHA256 digest so raw OTP codes are never stored in DB."""
+        import hashlib
+        import hmac
+
+        msg = f"{purpose}:{phone}:{raw_code}".encode("utf-8")
+        return hmac.new(settings.SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+    def matches(self, raw_code: str) -> bool:
+        """Constant-time verification against stored HMAC-SHA256 OTP digest."""
+        return secrets.compare_digest(self.code, self.hash_code(self.phone, self.purpose, raw_code))
 
     @property
     def is_valid(self) -> bool:
@@ -638,11 +651,19 @@ class PromoCode(models.Model):
         if self.expires_at and self.expires_at < timezone.now():
             return False, 0, "مهلت استفاده از این کد تخفیف به پایان رسیده است."
         if self.max_uses > 0:
+            pending_cutoff = timezone.now() - timedelta(minutes=30)
             waiting_uses = SubscriptionPayment.objects.filter(
                 promo_code=self, status=SubscriptionPayment.Status.WAITING_REVIEW
             ).count()
-            if self.used_count + waiting_uses >= self.max_uses:
-                return False, 0, "سقف مجاز استفاده از این کد تخفیف تکمیل شده است."
+            pending_qs = SubscriptionPayment.objects.filter(
+                promo_code=self,
+                status=SubscriptionPayment.Status.PENDING,
+                created_at__gte=pending_cutoff,
+            )
+            if atelier is not None:
+                pending_qs = pending_qs.exclude(atelier=atelier)
+            if self.used_count + waiting_uses + pending_qs.count() >= self.max_uses:
+                return False, 0, "سقف مجاز استفاده از این کد تخفیف تکمیل یا در حال رزرو است."
         if self.applies_to != self.AppliesTo.ALL and self.applies_to != target_type:
             return False, 0, "این کد تخفیف برای این نوع خرید قابل استفاده نیست."
         if atelier and SubscriptionPayment.objects.filter(

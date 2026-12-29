@@ -134,7 +134,10 @@
                 {% if request.path|slice:":10" != "/dashboard" and request.path|slice:":4" != "/hq/" %}
                 <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold">پنل مزون</a>
                 {% endif %}
-                <a href="{% url 'atelier:logout' %}" class="btn btn-danger-outline">خروج</a>
+                <form method="post" action="{% url 'atelier:logout' %}" style="display:inline;margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger-outline">خروج</button>
+                </form>
                 {% else %}
                 <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
                 <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع رایگان</a>
@@ -155,7 +158,10 @@
             <div class="landing-mobile-actions">
                 {% if request.user.is_authenticated %}
                 <a href="{% url 'atelier:dashboard' %}" class="btn btn-gold" onclick="toggleLandingMenu(true)">پنل مزون</a>
-                <a href="{% url 'atelier:logout' %}" class="btn btn-danger-outline">خروج از حساب</a>
+                <form method="post" action="{% url 'atelier:logout' %}" style="margin:0;width:100%;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger-outline" style="width:100%;">خروج از حساب</button>
+                </form>
                 {% else %}
                 <a href="{% url 'atelier:register' %}" class="btn btn-gold">شروع ۱۴ روز رایگان</a>
                 <a href="{% url 'atelier:login' %}" class="btn btn-outline">ورود مزون</a>
@@ -555,10 +561,13 @@
                 </div>
             </div>
             <div class="mobile-more-logout-wrap">
-                <a href="{% url 'atelier:logout' %}" class="mobile-more-item is-danger">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                    <span>خروج از حساب کاربری</span>
-                </a>
+                <form method="post" action="{% url 'atelier:logout' %}" style="margin:0;width:100%;">
+                    {% csrf_token %}
+                    <button type="submit" class="mobile-more-item is-danger" style="width:100%;border:0;background:none;text-align:right;cursor:pointer;font-family:inherit;">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        <span>خروج از حساب کاربری</span>
+                    </button>
+                </form>
             </div>
         </div>
     </div>
